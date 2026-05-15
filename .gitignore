@@ -1,6 +1,10 @@
 # Created by https://www.toptal.com/developers/gitignore/api/windows,linux,macos,visualstudiocode,intellij,eclipse,node,python,jupyternotebooks,git
 # Edit at https://www.toptal.com/developers/gitignore?templates=windows,linux,macos,visualstudiocode,intellij,eclipse,node,python,jupyternotebooks,git
 
+### Claude Code ###
+.claude/settings.json
+.claude/settings.local.json
+
 ### Eclipse ###
 .metadata
 bin/

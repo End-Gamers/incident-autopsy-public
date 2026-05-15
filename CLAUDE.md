@@ -98,36 +98,6 @@ DB에 키 없음                       →  .env 환경변수 폴백
 
 `.env`는 개발 초기 편의용이며, 프로덕션에서는 UI 등록 또는 Secrets Manager만 사용.
 
-### git 제외 파일
-
-`.gitignore`에 반드시 포함:
-```
-.env
-incident_autopsy.db
-```
-
-## DB 스키마
-
-### `incident_reports` — 장애 분석 이력
-
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `id` | UUID | 고유 식별자 |
-| `created_at` | TIMESTAMP | 등록 시각 |
-| `log_filename` | VARCHAR | 업로드된 로그 파일명 |
-| `ai_provider` | VARCHAR | `claude` / `grok` / `gemini` / `openai` |
-| `status` | VARCHAR | `analyzing` / `completed` / `failed` |
-| `analysis_result` | JSON | AI 분석 결과 (구조는 AI마다 다를 수 있음) |
-| `report_content` | TEXT | 최종 생성 보고서 |
-
-### `api_settings` — AI API 키 저장
-
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `provider` | VARCHAR | `claude` / `grok` / `gemini` / `openai` (PK) |
-| `api_key` | VARCHAR | API 키 값 (프로토타입: 평문 / AWS: Secrets Manager로 대체) |
-| `updated_at` | TIMESTAMP | 마지막 수정 시각 |
-
 ## AI 제공사 값 매핑
 
 | `ai_provider` 값 | 환경변수 | 구현체 파일 |
@@ -137,12 +107,3 @@ incident_autopsy.db
 | `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
 | `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
 
-## AWS 배포 구조 (예정)
-
-```
-Route53 → CloudFront → S3 (HTML/JS 정적)
-                     → API Gateway → Lambda or ECS (app.py)
-                                           │
-                                     Secrets Manager (.env + api_settings 대체)
-                                     DynamoDB (DB_TYPE=dynamodb)
-```
