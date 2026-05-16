@@ -1,0 +1,307 @@
+from __future__ import annotations
+import json
+import sqlite3
+import uuid
+from datetime import datetime
+
+from db.base import BaseDBRepo
+
+DB_PATH = "incident_autopsy.db"
+
+
+class SQLiteRepo(BaseDBRepo):
+    """SQLite를 사용하는 DB 레포지토리 구현체"""
+
+    def init_db(self):
+        """데이터베이스 및 4개 테이블을 초기화한다."""
+        with self._connect() as conn:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS incident_reports (
+                    id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    log_filename TEXT NOT NULL,
+                    ai_provider TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    analysis_result TEXT,
+                    report_content TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS api_settings (
+                    provider TEXT PRIMARY KEY,
+                    api_key TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS report_types (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    template_content TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS generated_reports (
+                    id TEXT PRIMARY KEY,
+                    incident_id TEXT NOT NULL,
+                    report_type_id TEXT,
+                    report_type_name TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+            """)
+
+    def _connect(self) -> sqlite3.Connection:
+        """SQLite 연결을 반환한다."""
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _now(self) -> str:
+        """현재 시각을 ISO 형식 문자열로 반환한다."""
+        return datetime.now().isoformat()
+
+    # ── incident_reports ──
+
+    def create_incident(self, data: dict) -> str:
+        """장애 분석 이력을 생성하고 생성된 ID를 반환한다.
+
+        Args:
+            data: log_filename, ai_provider, status, analysis_result, report_content
+        Returns:
+            생성된 이력 ID
+        """
+        incident_id = str(uuid.uuid4())
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO incident_reports
+                   (id, created_at, log_filename, ai_provider, status, analysis_result, report_content)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    incident_id,
+                    self._now(),
+                    data["log_filename"],
+                    data["ai_provider"],
+                    data["status"],
+                    json.dumps(data.get("analysis_result"), ensure_ascii=False),
+                    data.get("report_content"),
+                ),
+            )
+        return incident_id
+
+    def get_incidents(self) -> list:
+        """장애 분석 이력 목록을 최신순으로 반환한다 (보고서 건수 포함).
+
+        Returns:
+            이력 딕셔너리 리스트
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT r.*,
+                          COUNT(g.id) AS generated_report_count
+                   FROM incident_reports r
+                   LEFT JOIN generated_reports g ON g.incident_id = r.id
+                   GROUP BY r.id
+                   ORDER BY r.created_at DESC"""
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_incident(self, incident_id: str) -> dict | None:
+        """특정 장애 분석 이력을 반환한다.
+
+        Args:
+            incident_id: 이력 UUID
+        Returns:
+            이력 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM incident_reports WHERE id = ?", (incident_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def update_incident(self, incident_id: str, data: dict):
+        """장애 분석 이력을 수정한다.
+
+        Args:
+            incident_id: 이력 UUID
+            data: 수정할 필드 딕셔너리
+        """
+        fields = ", ".join(f"{k} = ?" for k in data)
+        values = list(data.values()) + [incident_id]
+        with self._connect() as conn:
+            conn.execute(
+                f"UPDATE incident_reports SET {fields} WHERE id = ?", values
+            )
+
+    # ── api_settings ──
+
+    def get_api_key(self, provider: str) -> str | None:
+        """특정 AI 제공사의 API 키를 반환한다.
+
+        Args:
+            provider: AI 제공사 식별자
+        Returns:
+            API 키 문자열 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT api_key FROM api_settings WHERE provider = ?", (provider,)
+            ).fetchone()
+        return row["api_key"] if row else None
+
+    def get_all_api_keys(self) -> dict:
+        """저장된 모든 AI API 키를 반환한다 (마스킹 없음).
+
+        Returns:
+            제공사별 API 키 딕셔너리
+        """
+        with self._connect() as conn:
+            rows = conn.execute("SELECT provider, api_key FROM api_settings").fetchall()
+        return {row["provider"]: row["api_key"] for row in rows}
+
+    def save_api_keys(self, settings: dict):
+        """AI API 키를 저장한다. 빈 값이면 해당 키를 삭제한다.
+
+        Args:
+            settings: 제공사별 API 키 딕셔너리
+        """
+        with self._connect() as conn:
+            for provider, api_key in settings.items():
+                if api_key:
+                    conn.execute(
+                        """INSERT INTO api_settings (provider, api_key, updated_at)
+                           VALUES (?, ?, ?)
+                           ON CONFLICT(provider) DO UPDATE SET api_key=?, updated_at=?""",
+                        (provider, api_key, self._now(), api_key, self._now()),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM api_settings WHERE provider = ?", (provider,)
+                    )
+
+    # ── report_types ──
+
+    def create_report_type(self, name: str, content: str) -> str:
+        """보고서 타입을 등록하고 생성된 ID를 반환한다.
+
+        Args:
+            name: 파일명 (타입명)
+            content: 파일 내용 (템플릿)
+        Returns:
+            생성된 타입 ID
+        """
+        type_id = str(uuid.uuid4())
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO report_types (id, name, template_content, created_at) VALUES (?, ?, ?, ?)",
+                (type_id, name, content, self._now()),
+            )
+        return type_id
+
+    def get_report_types(self) -> list:
+        """등록된 보고서 타입 목록을 최신순으로 반환한다.
+
+        Returns:
+            타입 딕셔너리 리스트
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, name, created_at FROM report_types ORDER BY created_at DESC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_report_type(self, type_id: str) -> dict | None:
+        """특정 보고서 타입을 반환한다 (template_content 포함).
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            타입 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM report_types WHERE id = ?", (type_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def delete_report_type(self, type_id: str):
+        """보고서 타입을 삭제한다.
+
+        Args:
+            type_id: 타입 UUID
+        """
+        with self._connect() as conn:
+            conn.execute("DELETE FROM report_types WHERE id = ?", (type_id,))
+
+    # ── generated_reports ──
+
+    def create_generated_report(
+        self, incident_id: str, type_id: str, type_name: str, content: str
+    ) -> dict:
+        """생성된 보고서를 저장하고 반환한다.
+
+        Args:
+            incident_id: 장애 이력 UUID
+            type_id: 보고서 타입 UUID
+            type_name: 보고서 타입명 스냅샷
+            content: 보고서 전문
+        Returns:
+            저장된 보고서 딕셔너리
+        """
+        gen_id = str(uuid.uuid4())
+        created_at = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO generated_reports
+                   (id, incident_id, report_type_id, report_type_name, content, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (gen_id, incident_id, type_id, type_name, content, created_at),
+            )
+        return {
+            "id": gen_id,
+            "incident_id": incident_id,
+            "report_type_id": type_id,
+            "report_type_name": type_name,
+            "created_at": created_at,
+        }
+
+    def get_generated_reports(self, incident_id: str) -> list:
+        """특정 장애 이력의 생성된 보고서 목록을 반환한다.
+
+        Args:
+            incident_id: 장애 이력 UUID
+        Returns:
+            보고서 딕셔너리 리스트 (content 제외)
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT id, incident_id, report_type_id, report_type_name, created_at
+                   FROM generated_reports WHERE incident_id = ?
+                   ORDER BY created_at DESC""",
+                (incident_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_generated_report(self, incident_id: str, gen_id: str) -> dict | None:
+        """생성된 특정 보고서를 반환한다 (content 포함).
+
+        Args:
+            incident_id: 장애 이력 UUID
+            gen_id: 생성된 보고서 UUID
+        Returns:
+            보고서 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM generated_reports WHERE id = ? AND incident_id = ?",
+                (gen_id, incident_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def delete_generated_report(self, gen_id: str):
+        """생성된 보고서를 삭제한다.
+
+        Args:
+            gen_id: 생성된 보고서 UUID
+        """
+        with self._connect() as conn:
+            conn.execute("DELETE FROM generated_reports WHERE id = ?", (gen_id,))

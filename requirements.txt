@@ -2,3 +2,8 @@ fastapi
 uvicorn[standard]
 python-dotenv
 python-multipart
+anthropic
+openai
+google-generativeai
+python-docx
+openpyxl
