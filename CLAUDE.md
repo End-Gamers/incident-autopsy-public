@@ -20,11 +20,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 코드 작성 규칙
 
 - 클래스와 함수를 생성할 때 반드시 **한글 주석**을 추가한다.
-- 클래스: 역할과 책임을 docstring 한 줄로 설명
-- 함수: 기능, 파라미터, 반환값을 한글로 설명
+- Python 클래스: 역할과 책임을 docstring 한 줄로 설명
+- Python 함수: 기능, 파라미터, 반환값을 한글로 설명
+- JavaScript 함수: `/** */` JSDoc 형식으로 기능과 파라미터를 한글로 설명
 
 ```python
-# 예시
+# Python 예시
 
 class AIDispatcher:
     """선택된 AI 제공사에 맞는 클라이언트를 호출하는 디스패처"""
@@ -38,6 +39,18 @@ class AIDispatcher:
         Returns:
             분석 결과 딕셔너리 (cause, impact, recommendation)
         """
+```
+
+```javascript
+// JavaScript 예시
+
+/** 탭을 전환하고 해당 탭의 데이터를 로드한다.
+ * @param {string} tabName - 전환할 탭 식별자 (analyze/history/manage)
+ */
+function switchTab(tabName) { ... }
+
+/** 로그 분석 API를 호출하고 결과를 화면에 렌더링한다. */
+async function runAnalyze() { ... }
 ```
 
 ## 실행 명령어
