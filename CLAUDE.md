@@ -56,8 +56,8 @@ async function runAnalyze() { ... }
 ## 실행 명령어
 
 ```bash
-pip install -r requirements.txt
-python app.py   # http://localhost:8000
+pip3.12 install -r requirements.txt --break-system-packages
+python3.12 app.py   # http://localhost:8000
 ```
 
 ## 코드 아키텍처

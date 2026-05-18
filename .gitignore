@@ -5,6 +5,10 @@
 .claude/settings.json
 .claude/settings.local.json
 
+### Project Specific ###
+incident_autopsy.db
+*.pyc
+
 ### Eclipse ###
 .metadata
 bin/
