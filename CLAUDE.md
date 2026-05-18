@@ -55,6 +55,8 @@ async function runAnalyze() { ... }
 
 ## 실행 명령어
 
+> **요구 환경**: Python 3.12.13
+
 ```bash
 pip3.12 install -r requirements.txt --break-system-packages
 python3.12 app.py   # http://localhost:8000
