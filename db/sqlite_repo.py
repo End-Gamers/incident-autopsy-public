@@ -80,7 +80,7 @@ class SQLiteRepo(BaseDBRepo):
         Returns:
             생성된 이력 ID
         """
-        incident_id = str(uuid.uuid4())
+        incident_id = data.get("id") or str(uuid.uuid4())
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO incident_reports
