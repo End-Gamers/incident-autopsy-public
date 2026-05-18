@@ -1,0 +1,85 @@
+import logging
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from db.sqlite_repo import SQLiteRepo
+from storage.s3_client import S3Client
+from tasks.notify_task import notify_rca_approved_task
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/v2", tags=["rca-v2"])
+
+db = SQLiteRepo()
+
+# 최종 승인본 버전 번호 — S3 조회 시 동일 상수 사용
+RCA_FINAL_VERSION = 999
+
+
+@router.get("/incidents/{incident_id}/rca")
+def get_rca(incident_id: str):
+    """RCA 검수 화면에 필요한 인시던트 데이터를 반환한다.
+
+    Args:
+        incident_id: 인시던트 ID
+    Returns:
+        분석 결과, 보고서 초안, RCA 상태
+    """
+    incident = db.get_incident(incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="인시던트를 찾을 수 없습니다.")
+
+    s3 = S3Client()
+    analysis = s3.get_analysis(incident_id)
+    report = s3.get_report(incident_id, version=1)
+
+    return {
+        "incident_id": incident_id,
+        "status": incident.get("status"),
+        "log_filename": incident.get("log_filename"),
+        "analysis": analysis or incident.get("analysis_result"),
+        "report": report,
+        "rca_status": incident.get("rca_status", "pending"),
+    }
+
+
+@router.post("/incidents/{incident_id}/rca/approve")
+def approve_rca(incident_id: str, body: "RCAApproveBody"):
+    """RCA 담당자의 최종 승인을 처리하고 Slack 전파 알림을 발송한다.
+
+    Args:
+        incident_id: 인시던트 ID
+        body: 승인자, 전파 채널 목록, 검토 노트
+    Returns:
+        승인 처리 결과
+    """
+    incident = db.get_incident(incident_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="인시던트를 찾을 수 없습니다.")
+
+    if incident.get("status") != "completed":
+        raise HTTPException(status_code=400, detail="AI 분석이 완료된 인시던트만 승인할 수 있습니다.")
+
+    notify_rca_approved_task.delay(incident_id, body.approver, body.channels)
+
+    s3 = S3Client()
+    report = s3.get_report(incident_id, version=1) or {}
+    report.update({
+        "rca_approver": body.approver,
+        "rca_channels": body.channels,
+        "rca_notes": body.notes,
+    })
+    try:
+        s3.save_report(incident_id, report, version=RCA_FINAL_VERSION)
+    except Exception:
+        logger.warning("RCA 최종 보고서 S3 저장 실패 — 승인 처리는 완료됨", exc_info=True)
+
+    return {"ok": True, "incident_id": incident_id, "approver": body.approver}
+
+
+class RCAApproveBody(BaseModel):
+    """RCA 최종 승인 요청 바디"""
+    approver: str
+    channels: list[str] = []
+    notes: str = ""

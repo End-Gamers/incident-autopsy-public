@@ -1,0 +1,95 @@
+import json
+import logging
+import uuid
+
+import redis.asyncio as aioredis
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+
+from db.sqlite_repo import SQLiteRepo
+from services.log_parser import LogParser
+from services.settings_service import SettingsService
+from storage.s3_client import S3Client
+from tasks.analyze_task import analyze_log_task
+from tasks.celery_app import REDIS_URL
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/v2", tags=["incident-v2"])
+
+db = SQLiteRepo()
+log_parser = LogParser()
+settings_service = SettingsService(db)
+
+
+@router.post("/incidents")
+async def upload_incident(
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+):
+    """로그 파일을 업로드하고 비동기 AI 분석 작업을 큐에 등록한다.
+
+    Args:
+        file: 업로드된 로그 파일 (.log, .txt)
+        ai_provider: 사용할 AI 제공사 식별자
+    Returns:
+        incident_id: 생성된 인시던트 ID (WebSocket 연결에 사용)
+    """
+    api_key = settings_service.get_api_key(ai_provider)
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    file_content = await file.read()
+    try:
+        log_content = log_parser.parse(file_content, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    incident_id = str(uuid.uuid4())
+
+    try:
+        S3Client().upload_log(incident_id, file_content, file.filename)
+    except Exception:
+        logger.warning("S3 로그 업로드 실패 — 로컬 환경에서 계속 진행", exc_info=True)
+
+    db.create_incident({
+        "id": incident_id,
+        "log_filename": file.filename,
+        "ai_provider": ai_provider,
+        "status": "pending",
+        "analysis_result": None,
+        "report_content": None,
+    })
+
+    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key)
+
+    return {"incident_id": incident_id, "status": "pending"}
+
+
+@router.websocket("/ws/incidents/{incident_id}")
+async def incident_ws(websocket: WebSocket, incident_id: str):
+    """인시던트 분석 진행상황을 실시간으로 스트리밍하는 WebSocket 엔드포인트.
+
+    Args:
+        incident_id: 구독할 인시던트 ID
+    """
+    await websocket.accept()
+
+    r = aioredis.from_url(REDIS_URL)
+    pubsub = r.pubsub()
+    await pubsub.subscribe(f"incident:{incident_id}")
+
+    try:
+        async for message in pubsub.listen():
+            if message["type"] != "message":
+                continue
+            data = json.loads(message["data"])
+            await websocket.send_json(data)
+            if data.get("status") in ("complete", "error"):
+                break
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.warning("WebSocket 스트리밍 중 오류 발생", exc_info=True)
+    finally:
+        await pubsub.unsubscribe(f"incident:{incident_id}")
+        await r.aclose()

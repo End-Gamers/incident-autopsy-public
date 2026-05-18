@@ -47,6 +47,17 @@ class SQLiteRepo(BaseDBRepo):
                     content TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS improvements (
+                    id TEXT PRIMARY KEY,
+                    incident_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT DEFAULT '',
+                    assignee TEXT DEFAULT '',
+                    due_date TEXT DEFAULT '',
+                    status TEXT DEFAULT 'open',
+                    created_at TEXT NOT NULL
+                );
             """)
 
     def _connect(self) -> sqlite3.Connection:
@@ -69,7 +80,7 @@ class SQLiteRepo(BaseDBRepo):
         Returns:
             생성된 이력 ID
         """
-        incident_id = str(uuid.uuid4())
+        incident_id = data.get("id") or str(uuid.uuid4())
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO incident_reports
@@ -305,3 +316,133 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             conn.execute("DELETE FROM generated_reports WHERE id = ?", (gen_id,))
+
+    # ── improvements ──
+
+    def create_improvement(self, incident_id: str, data: dict) -> dict:
+        """개선방안을 등록하고 생성된 항목을 반환한다.
+
+        Args:
+            incident_id: 인시던트 ID
+            data: title, description, assignee, due_date, status
+        Returns:
+            생성된 개선방안 딕셔너리
+        """
+        item_id = str(uuid.uuid4())
+        created_at = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO improvements
+                   (id, incident_id, title, description, assignee, due_date, status, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (item_id, incident_id, data["title"], data.get("description", ""),
+                 data.get("assignee", ""), data.get("due_date", ""),
+                 data.get("status", "open"), created_at),
+            )
+        return {"id": item_id, "incident_id": incident_id, "created_at": created_at, **data}
+
+    def get_improvements(self, incident_id: str) -> list:
+        """인시던트의 개선방안 목록을 반환한다.
+
+        Args:
+            incident_id: 인시던트 ID
+        Returns:
+            개선방안 딕셔너리 리스트
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM improvements WHERE incident_id = ? ORDER BY created_at ASC",
+                (incident_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_improvement(self, item_id: str, data: dict) -> dict | None:
+        """개선방안을 수정하고 수정된 항목을 반환한다.
+
+        Args:
+            item_id: 개선방안 ID
+            data: 수정할 필드 딕셔너리
+        Returns:
+            수정된 개선방안 딕셔너리 또는 None
+        """
+        fields = ", ".join(f"{k} = ?" for k in data)
+        values = list(data.values()) + [item_id]
+        with self._connect() as conn:
+            conn.execute(f"UPDATE improvements SET {fields} WHERE id = ?", values)
+            row = conn.execute("SELECT * FROM improvements WHERE id = ?", (item_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_improvement(self, item_id: str) -> bool:
+        """개선방안을 삭제한다.
+
+        Args:
+            item_id: 개선방안 ID
+        Returns:
+            삭제 성공 여부
+        """
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM improvements WHERE id = ?", (item_id,))
+        return cursor.rowcount > 0
+
+    def get_incidents_filtered(
+        self, status: str | None = None, q: str | None = None,
+        limit: int = 20, offset: int = 0
+    ) -> tuple[list, int]:
+        """필터·페이지네이션을 DB 레벨에서 처리하여 이력 목록과 전체 건수를 반환한다.
+
+        Args:
+            status: 상태 필터 (None이면 전체)
+            q: 로그 파일명 검색어 (부분 일치)
+            limit: 페이지당 항목 수
+            offset: 페이지 오프셋
+        Returns:
+            (이력 리스트, 전체 건수) 튜플
+        """
+        where, params = [], []
+        if status:
+            where.append("r.status = ?")
+            params.append(status)
+        if q:
+            where.append("r.log_filename LIKE ?")
+            params.append(f"%{q}%")
+
+        where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+
+        with self._connect() as conn:
+            total = conn.execute(
+                f"SELECT COUNT(*) FROM incident_reports r {where_sql}", params
+            ).fetchone()[0]
+
+            rows = conn.execute(
+                f"""SELECT r.*, COUNT(g.id) AS generated_report_count
+                    FROM incident_reports r
+                    LEFT JOIN generated_reports g ON g.incident_id = r.id
+                    {where_sql}
+                    GROUP BY r.id
+                    ORDER BY r.created_at DESC
+                    LIMIT ? OFFSET ?""",
+                params + [limit, offset],
+            ).fetchall()
+
+        return [dict(row) for row in rows], total
+
+    def get_incidents_stats(self) -> dict:
+        """상태별·AI 제공사별 집계를 DB 쿼리로 반환한다.
+
+        Returns:
+            {"by_status": {...}, "by_provider": {...}, "total": int} 딕셔너리
+        """
+        with self._connect() as conn:
+            status_rows = conn.execute(
+                "SELECT status, COUNT(*) as cnt FROM incident_reports GROUP BY status"
+            ).fetchall()
+            provider_rows = conn.execute(
+                "SELECT ai_provider, COUNT(*) as cnt FROM incident_reports GROUP BY ai_provider"
+            ).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM incident_reports").fetchone()[0]
+
+        return {
+            "total": total,
+            "by_status": {row["status"]: row["cnt"] for row in status_rows},
+            "by_provider": {row["ai_provider"]: row["cnt"] for row in provider_rows},
+        }
