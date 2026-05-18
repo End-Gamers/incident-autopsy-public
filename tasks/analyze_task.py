@@ -1,0 +1,59 @@
+import json
+import logging
+import os
+
+import redis
+
+from tasks.celery_app import app, REDIS_URL
+
+logger = logging.getLogger(__name__)
+
+# Redis 연결 풀: Celery worker 프로세스당 한 번만 생성
+_redis_pool = redis.ConnectionPool.from_url(REDIS_URL)
+
+
+@app.task(bind=True, max_retries=3, default_retry_delay=10)
+def analyze_log_task(self, incident_id: str, log_content: str, provider: str, api_key: str):
+    """로그 분석을 비동기 백그라운드 작업으로 실행한다.
+
+    Args:
+        incident_id: 인시던트 ID (WebSocket 채널 식별용)
+        log_content: 분석할 로그 텍스트
+        provider: AI 제공사 식별자 (bedrock/grok 등)
+        api_key: 해당 제공사의 API 키
+    Returns:
+        분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
+    """
+    from services.ai_dispatcher import AIDispatcher
+    from storage.s3_client import S3Client
+    from tasks.notify_task import notify_analysis_complete_task
+
+    try:
+        _publish_progress(incident_id, "analyzing", "AI 분석 중...")
+
+        dispatcher = AIDispatcher()
+        result = dispatcher.dispatch(provider, log_content, api_key)
+
+        S3Client().save_analysis(incident_id, result)
+
+        _publish_progress(incident_id, "complete", "분석 완료")
+
+        notify_analysis_complete_task.delay(incident_id, result.get("cause", ""))
+
+        return result
+
+    except Exception as exc:
+        _publish_progress(incident_id, "error", f"분석 실패: {str(exc)}")
+        raise self.retry(exc=exc)
+
+
+def _publish_progress(incident_id: str, status: str, message: str):
+    """Redis Pub/Sub으로 WebSocket 진행상황을 발행한다.
+
+    Args:
+        incident_id: 인시던트 ID
+        status: 상태 코드 (analyzing/complete/error)
+        message: 사용자에게 표시할 메시지
+    """
+    r = redis.Redis(connection_pool=_redis_pool)
+    r.publish(f"incident:{incident_id}", json.dumps({"status": status, "message": message}))

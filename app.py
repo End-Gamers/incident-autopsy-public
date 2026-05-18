@@ -16,6 +16,7 @@ from services.ai_dispatcher import AIDispatcher
 from services.log_parser import LogParser
 from services.report_generator import ReportGenerator
 from services.settings_service import SettingsService
+from routers import incident, report, rca, improvement, dashboard
 
 load_dotenv()
 
@@ -35,6 +36,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+app.include_router(incident.router)
+app.include_router(report.router)
+app.include_router(rca.router)
+app.include_router(improvement.router)
+app.include_router(dashboard.router)
 
 
 # ── 루트 ──

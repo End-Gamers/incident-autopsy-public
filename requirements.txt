@@ -7,3 +7,9 @@ openai
 google-generativeai
 python-docx
 openpyxl
+# v2 추가
+boto3
+celery[redis]
+redis
+httpx
+chromadb
