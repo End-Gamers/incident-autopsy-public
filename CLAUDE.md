@@ -78,6 +78,7 @@ app.py (FastAPI)
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
     ├── ai/claude_client.py           ← Anthropic API 구현체
     ├── ai/grok_client.py             ← xAI API 구현체
+    ├── ai/groq_client.py             ← Groq API 구현체
     ├── ai/gemini_client.py           ← Google API 구현체
     ├── ai/openai_client.py           ← OpenAI API 구현체
     │
@@ -97,6 +98,7 @@ app.py (FastAPI)
 ```env
 ANTHROPIC_API_KEY=
 XAI_API_KEY=
+GROQ_API_KEY=
 GEMINI_API_KEY=
 OPENAI_API_KEY=
 DB_TYPE=sqlite        # sqlite | dynamodb
@@ -119,6 +121,7 @@ DB에 키 없음                       →  .env 환경변수 폴백
 |-----------------|---------|------------|
 | `claude` | `ANTHROPIC_API_KEY` | `ai/claude_client.py` |
 | `grok` | `XAI_API_KEY` | `ai/grok_client.py` |
+| `groq` | `GROQ_API_KEY` | `ai/groq_client.py` |
 | `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
 | `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
 
