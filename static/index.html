@@ -456,6 +456,7 @@ function handleLogFile(file) {
 }
 
 document.getElementById('aiSelect').addEventListener('change', checkReady);
+loadAvailableProviders();
 
 /** 파일 선택 및 AI 선택 여부를 확인하여 분석 시작 버튼을 활성화/비활성화한다. */
 function checkReady() {
