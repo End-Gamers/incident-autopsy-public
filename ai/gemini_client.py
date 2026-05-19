@@ -43,4 +43,4 @@ class GeminiClient(BaseAIClient):
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
-            return {"cause": raw, "impact": "", "recommendation": ""}
+            return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}

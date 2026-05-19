@@ -1,6 +1,7 @@
 from ai.claude_client import ClaudeClient
 from ai.gemini_client import GeminiClient
 from ai.grok_client import GrokClient
+from ai.groq_client import GroqClient
 from ai.openai_client import OpenAIClient
 
 
@@ -11,17 +12,18 @@ class AIDispatcher:
         """AI 제공사에 로그 분석 요청을 전달하고 결과를 반환한다.
 
         Args:
-            provider: AI 제공사 식별자 (claude/grok/gemini/openai)
+            provider: AI 제공사 식별자 (claude/grok/groq/gemini/openai)
             log_content: 분석할 로그 텍스트
             api_key: 해당 제공사의 API 키
         Returns:
-            분석 결과 딕셔너리 (cause, impact, recommendation)
+            분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
         Raises:
             ValueError: 지원하지 않는 제공사인 경우
         """
         clients = {
             "claude": ClaudeClient,
             "grok": GrokClient,
+            "groq": GroqClient,
             "gemini": GeminiClient,
             "openai": OpenAIClient,
         }

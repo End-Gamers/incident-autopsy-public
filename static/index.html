@@ -293,6 +293,16 @@
     </div>
     <div class="card">
       <div class="key-card-header">
+        <div class="card-title">Groq</div>
+        <span id="badgeGroq"></span>
+      </div>
+      <div class="input-row">
+        <input type="password" id="keyGroq" placeholder="API 키 입력">
+        <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="key-card-header">
         <div class="card-title">ChatGPT (OpenAI)</div>
         <span id="badgeOpenai"></span>
       </div>
@@ -386,7 +396,7 @@
 </div>
 
 <script>
-const PROVIDER_LABEL = { claude:'Claude', grok:'Grok', gemini:'Gemini', openai:'ChatGPT' };
+const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT' };
 
 // ── 탭 전환 ──
 document.querySelectorAll('.tab').forEach(tab => {
@@ -456,6 +466,7 @@ function handleLogFile(file) {
 }
 
 document.getElementById('aiSelect').addEventListener('change', checkReady);
+loadAvailableProviders();
 
 /** 파일 선택 및 AI 선택 여부를 확인하여 분석 시작 버튼을 활성화/비활성화한다. */
 function checkReady() {
@@ -845,7 +856,7 @@ function showApiKeyError(provider) {
 async function loadApiKeys() {
   const res = await fetch('/api/settings');
   const data = await res.json();
-  ['claude','grok','gemini','openai'].forEach(p => {
+  ['claude','grok','groq','gemini','openai'].forEach(p => {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
     const input = document.getElementById('key' + cap);
     const badge = document.getElementById('badge' + cap);
@@ -865,7 +876,7 @@ async function loadApiKeys() {
  * - 새 값이 입력되면 유효성 검사 후 유효한 경우에만 저장
  */
 async function saveApiKeys() {
-  const providers = ['claude','grok','gemini','openai'];
+  const providers = ['claude','grok','groq','gemini','openai'];
   const btn = document.getElementById('saveApiKeysBtn');
   btn.disabled = true;
   btn.textContent = '검사 중...';

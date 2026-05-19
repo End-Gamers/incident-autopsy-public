@@ -235,6 +235,9 @@ def validate_api_key(body: dict):
         elif provider == "grok":
             from openai import OpenAI
             OpenAI(api_key=api_key, base_url="https://api.x.ai/v1").models.list()
+        elif provider == "groq":
+            from groq import Groq
+            Groq(api_key=api_key).models.list()
         elif provider == "gemini":
             import google.generativeai as genai
             genai.configure(api_key=api_key)
