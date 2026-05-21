@@ -1,10 +1,6 @@
-import io
 import json
 import os
 from contextlib import asynccontextmanager
-
-import docx
-import openpyxl
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -15,6 +11,8 @@ from db.sqlite_repo import SQLiteRepo
 from services.ai_dispatcher import AIDispatcher
 from services.log_parser import LogParser
 from services.report_generator import ReportGenerator
+from services.report_parser import ReportParser
+from services.report_type_analyzer import ReportTypeAnalyzer
 from services.settings_service import SettingsService
 from routers import incident, report, rca, improvement, dashboard
 
@@ -22,6 +20,8 @@ load_dotenv()
 
 db = SQLiteRepo()
 log_parser = LogParser()
+report_parser = ReportParser()
+report_type_analyzer = ReportTypeAnalyzer()
 ai_dispatcher = AIDispatcher()
 report_generator = ReportGenerator()
 settings_service = SettingsService(db)
@@ -259,54 +259,74 @@ def save_settings(body: dict):
 
 # ── 보고서 타입 ──
 
+MIME_MAP = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".md": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+}
+
+
 @app.get("/api/report-types")
 def get_report_types():
-    """등록된 보고서 타입 목록을 반환한다."""
+    """등록된 보고서 타입 목록을 반환한다 (형식 파일명 포함)."""
     return db.get_report_types()
 
 
 @app.post("/api/report-types")
-async def create_report_type(file: UploadFile = File(...)):
-    """보고서 양식 파일을 업로드하여 보고서 타입을 등록한다.
+async def create_report_type(
+    name: str = Form(...),
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+):
+    """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
 
     Args:
-        file: 업로드된 보고서 양식 파일 (.md, .txt, .docx)
+        name: 보고서 타입명 (사용자 입력)
+        file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
+        ai_provider: 분석에 사용할 AI 제공사 식별자
     """
-    import io
-    import docx
+    name = name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="보고서 타입명을 입력해주세요.")
+    if db.get_type_name_exists(name):
+        raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
+    if not ai_provider:
+        raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
 
-    allowed = {".md", ".txt", ".docx", ".xlsx"}
+    api_key = settings_service.get_api_key(ai_provider)
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    file_bytes = await file.read()
     ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in allowed:
-        raise HTTPException(status_code=400, detail=".md, .txt, .docx, .xlsx 파일만 업로드 가능합니다.")
+    file_mime = MIME_MAP.get(ext, "application/octet-stream")
 
-    content = await file.read()
+    try:
+        text = report_parser.parse(file_bytes, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
-    if ext == ".docx":
-        doc = docx.Document(io.BytesIO(content))
-        text = "\n".join(p.text for p in doc.paragraphs)
-    elif ext == ".xlsx":
-        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True)
-        lines = []
-        for sheet in wb.worksheets:
-            for row in sheet.iter_rows(values_only=True):
-                line = "\t".join(str(c) if c is not None else "" for c in row)
-                if line.strip():
-                    lines.append(line)
-        text = "\n".join(lines)
-    else:
-        try:
-            text = content.decode("utf-8")
-        except UnicodeDecodeError:
-            text = content.decode("cp949", errors="replace")
+    try:
+        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"보고서 분석 중 오류가 발생했습니다. ({e})")
 
-    type_id = db.create_report_type(file.filename, text)
-    return {"id": type_id, "name": file.filename}
+    if not analysis.get("is_blank_form", True):
+        raise HTTPException(
+            status_code=400,
+            detail="내용이 입력된 파일은 등록할 수 없습니다. 빈 양식 파일을 업로드해주세요.",
+        )
+
+    type_id, _ = db.create_report_type_with_template(
+        name, file_bytes, file_mime, file.filename, analysis
+    )
+    return {"id": type_id, "name": name}
 
 
 @app.get("/api/report-types/{type_id}")
 def get_report_type(type_id: str):
-    """특정 보고서 타입의 상세 내용을 반환한다 (template_content 포함).
+    """보고서 타입 상세를 반환한다 (형식 파일 분석 + 완료 보고서 + 종합 분석 포함).
 
     Args:
         type_id: 타입 UUID
@@ -314,12 +334,43 @@ def get_report_type(type_id: str):
     report_type = db.get_report_type(type_id)
     if not report_type:
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    return report_type
+
+    template = db.get_template_by_type(type_id)
+    completed = db.get_completed_reports(type_id)
+    synthesis_list = db.get_synthesis_history(type_id)
+
+    return {
+        "id": report_type["id"],
+        "name": report_type["name"],
+        "template": template,
+        "completed_reports": completed,
+        "synthesis_latest": synthesis_list[0]["content"] if synthesis_list else None,
+        "synthesis_count": len(synthesis_list),
+        "synthesis_history": synthesis_list,
+    }
+
+
+@app.patch("/api/report-types/{type_id}/name")
+def update_report_type_name(type_id: str, body: dict):
+    """보고서 타입명을 수정한다.
+
+    Args:
+        type_id: 타입 UUID
+        body: {"name": "새 타입명"}
+    """
+    name = (body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="타입명을 입력해주세요.")
+    if db.get_type_name_exists(name, exclude_id=type_id):
+        raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
+    if not db.update_report_type_name(type_id, name):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    return {"ok": True, "name": name}
 
 
 @app.delete("/api/report-types/{type_id}")
 def delete_report_type(type_id: str):
-    """보고서 타입을 삭제한다.
+    """보고서 타입과 연결된 모든 데이터를 삭제한다.
 
     Args:
         type_id: 타입 UUID
@@ -328,6 +379,124 @@ def delete_report_type(type_id: str):
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
     db.delete_report_type(type_id)
     return {"ok": True}
+
+
+@app.get("/api/report-types/{type_id}/template/download")
+def download_template(type_id: str):
+    """보고서 형식 파일을 다운로드한다.
+
+    Args:
+        type_id: 타입 UUID
+    """
+    from fastapi.responses import Response
+    data = db.get_template_bytes(type_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="형식 파일을 찾을 수 없습니다.")
+    return Response(
+        content=data["file_bytes"],
+        media_type=data["file_mime"],
+        headers={"Content-Disposition": f'attachment; filename="{data["filename"]}"'},
+    )
+
+
+@app.post("/api/report-types/{type_id}/completed-reports")
+async def create_completed_report(
+    type_id: str,
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+):
+    """완료 보고서를 업로드하고 AI로 분석한 뒤 종합 분석을 갱신한다.
+
+    Args:
+        type_id: 보고서 타입 UUID
+        file: 작성된 완료 보고서 파일
+        ai_provider: 분석에 사용할 AI 제공사 식별자
+    """
+    report_type = db.get_report_type(type_id)
+    if not report_type:
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+
+    api_key = settings_service.get_api_key(ai_provider)
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    file_bytes = await file.read()
+    ext = os.path.splitext(file.filename)[1].lower()
+    file_mime = MIME_MAP.get(ext, "application/octet-stream")
+
+    try:
+        text = report_parser.parse(file_bytes, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    template = db.get_template_by_type(type_id)
+    template_analysis = template["analysis"] if template else {}
+
+    try:
+        analysis = report_type_analyzer.analyze_completed_report(
+            text, report_type["name"], template_analysis, ai_provider, api_key
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"완료 보고서 분석 중 오류가 발생했습니다. ({e})")
+
+    is_mismatched = bool(analysis.get("is_mismatched", False))
+    record = db.create_completed_report(
+        type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched
+    )
+
+    # 종합 분석 갱신
+    try:
+        completed_analyses = db.get_completed_analyses(type_id)
+        synthesis = report_type_analyzer.synthesize(
+            report_type["name"], template_analysis, completed_analyses, ai_provider, api_key
+        )
+        db.create_synthesis(type_id, synthesis)
+    except Exception:
+        pass  # 종합 분석 실패는 완료 보고서 등록 성공에 영향 없음
+
+    return record
+
+
+@app.get("/api/completed-reports/{report_id}/download")
+def download_completed_report(report_id: str):
+    """완료 보고서 파일을 다운로드한다.
+
+    Args:
+        report_id: 완료 보고서 UUID
+    """
+    from fastapi.responses import Response
+    data = db.get_completed_report_bytes(report_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="완료 보고서를 찾을 수 없습니다.")
+    return Response(
+        content=data["file_bytes"],
+        media_type=data["file_mime"],
+        headers={"Content-Disposition": f'attachment; filename="{data["filename"]}"'},
+    )
+
+
+@app.delete("/api/completed-reports/{report_id}")
+def delete_completed_report(report_id: str):
+    """완료 보고서를 삭제한다.
+
+    Args:
+        report_id: 완료 보고서 UUID
+    """
+    if not db.delete_completed_report(report_id):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    return {"ok": True}
+
+
+@app.get("/api/report-types/{type_id}/synthesis")
+def get_synthesis_history(type_id: str):
+    """보고서 타입의 종합 분석 히스토리를 반환한다.
+
+    Args:
+        type_id: 타입 UUID
+    """
+    if not db.get_report_type(type_id):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    return db.get_synthesis_history(type_id)
 
 
 # ── 사용 가능한 AI 제공사 ──
