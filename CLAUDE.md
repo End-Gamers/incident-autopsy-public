@@ -81,6 +81,7 @@ app.py (FastAPI)
     ├── ai/groq_client.py             ← Groq API 구현체
     ├── ai/gemini_client.py           ← Google API 구현체
     ├── ai/openai_client.py           ← OpenAI API 구현체
+    ├── ai/bedrock_client.py          ← AWS Bedrock (Claude Sonnet 4.6) 구현체
     │
     ├── db/base.py                    ← DB 레포지토리 공통 인터페이스
     ├── db/sqlite_repo.py             ← SQLite 구현체 (DB_TYPE=sqlite)
@@ -101,6 +102,9 @@ XAI_API_KEY=
 GROQ_API_KEY=
 GEMINI_API_KEY=
 OPENAI_API_KEY=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_REGION=us-east-1
 DB_TYPE=sqlite        # sqlite | dynamodb
 ```
 
@@ -124,4 +128,5 @@ DB에 키 없음                       →  .env 환경변수 폴백
 | `groq` | `GROQ_API_KEY` | `ai/groq_client.py` |
 | `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
 | `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
+| `bedrock` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `ai/bedrock_client.py` |
 

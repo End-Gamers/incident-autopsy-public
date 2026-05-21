@@ -1,3 +1,4 @@
+from ai.bedrock_client import BedrockClient
 from ai.claude_client import ClaudeClient
 from ai.gemini_client import GeminiClient
 from ai.grok_client import GrokClient
@@ -26,6 +27,7 @@ class AIDispatcher:
             "groq": GroqClient,
             "gemini": GeminiClient,
             "openai": OpenAIClient,
+            "bedrock": BedrockClient,
         }
         if provider not in clients:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")

@@ -3,13 +3,15 @@ import os
 
 from db.base import BaseDBRepo
 
-PROVIDERS = ["claude", "grok", "groq", "gemini", "openai"]
+PROVIDERS = ["claude", "grok", "groq", "gemini", "openai", "bedrock"]
 ENV_KEY_MAP = {
     "claude": "ANTHROPIC_API_KEY",
     "grok": "XAI_API_KEY",
     "groq": "GROQ_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "openai": "OPENAI_API_KEY",
+    # bedrock은 AWS_ACCESS_KEY_ID 설정 여부로 사용 가능 여부를 판단한다
+    "bedrock": "AWS_ACCESS_KEY_ID",
 }
 
 

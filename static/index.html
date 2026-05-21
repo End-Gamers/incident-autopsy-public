@@ -311,6 +311,14 @@
         <button class="btn-toggle" onclick="toggleKey('keyOpenai', this)">표시</button>
       </div>
     </div>
+    <div class="card">
+      <div class="key-card-header">
+        <div class="card-title">Bedrock (AWS Claude Sonnet)</div>
+        <span id="badgeBedrock"></span>
+      </div>
+      <div style="color:#8B8FA8;font-size:13px;">AWS 자격증명은 <code>.env</code> 파일로 설정합니다.</div>
+      <div style="color:#8B8FA8;font-size:12px;margin-top:6px;">AWS_ACCESS_KEY_ID · AWS_SECRET_ACCESS_KEY · AWS_REGION</div>
+    </div>
     <div style="text-align:right;">
       <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">저장</button>
     </div>
@@ -396,7 +404,7 @@
 </div>
 
 <script>
-const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT' };
+const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT', bedrock:'Bedrock (Claude Sonnet)' };
 
 // ── 탭 전환 ──
 document.querySelectorAll('.tab').forEach(tab => {
@@ -868,6 +876,10 @@ async function loadApiKeys() {
       badge.innerHTML = '';
     }
   });
+  // bedrock은 입력 필드 없이 배지 상태만 갱신
+  document.getElementById('badgeBedrock').innerHTML = data['bedrock']
+    ? '<span class="badge badge-valid">사용가능</span>'
+    : '<span style="color:#8B8FA8;font-size:12px;">환경변수 미설정</span>';
 }
 
 /** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다.
