@@ -1,7 +1,7 @@
 import json
 import os
 
-import anthropic
+import boto3
 
 from ai.base import BaseAIClient
 
@@ -17,20 +17,21 @@ PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 
 
 class BedrockClient(BaseAIClient):
-    """AWS Bedrock을 통해 Claude Sonnet 4.6에 요청하는 AI 클라이언트"""
+    """AWS Bedrock을 통해 Claude 모델에 요청하는 AI 클라이언트 (boto3 직접 호출)"""
 
-    def __init__(self, api_key: str):
+    def __init__(self, _api_key: str):
         """Bedrock 클라이언트를 초기화한다.
-        AWS 자격증명은 환경변수(AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION)에서 읽는다.
+        AWS 자격증명은 환경변수(AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN)에서 읽는다.
 
         Args:
             api_key: 미사용. Bedrock은 AWS 자격증명으로 인증하므로 무시된다.
         """
-        self.client = anthropic.AnthropicBedrock(
-            aws_access_key=os.getenv("AWS_ACCESS_KEY_ID"),
-            aws_secret_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            aws_session_token=os.getenv("AWS_SESSION_TOKEN"),
-            aws_region=os.getenv("AWS_REGION", "ap-northeast-2"),
+        self.client = boto3.client(
+            "bedrock-runtime",
+            region_name=os.getenv("AWS_REGION", "ap-northeast-2"),
+            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            aws_session_token=os.getenv("AWS_SESSION_TOKEN") or None,
         )
 
     def analyze(self, log_content: str) -> dict:
@@ -41,12 +42,18 @@ class BedrockClient(BaseAIClient):
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
         """
-        message = self.client.messages.create(
-            model=MODEL_ID,
-            max_tokens=1024,
-            messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
+        body = json.dumps({
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
+        })
+        response = self.client.invoke_model(
+            modelId=MODEL_ID,
+            body=body,
+            contentType="application/json",
+            accept="application/json",
         )
-        raw = message.content[0].text.strip()
+        raw = json.loads(response["body"].read())["content"][0]["text"].strip()
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
