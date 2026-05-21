@@ -1,4 +1,5 @@
 import json
+import os
 
 import anthropic
 
@@ -25,7 +26,12 @@ class BedrockClient(BaseAIClient):
         Args:
             api_key: 미사용. Bedrock은 AWS 자격증명으로 인증하므로 무시된다.
         """
-        self.client = anthropic.AnthropicBedrock()
+        self.client = anthropic.AnthropicBedrock(
+            aws_access_key=os.getenv("AWS_ACCESS_KEY_ID"),
+            aws_secret_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            aws_session_token=os.getenv("AWS_SESSION_TOKEN"),
+            aws_region=os.getenv("AWS_REGION", "ap-northeast-2"),
+        )
 
     def analyze(self, log_content: str) -> dict:
         """Bedrock Claude API로 로그를 분석하고 결과를 반환한다.
