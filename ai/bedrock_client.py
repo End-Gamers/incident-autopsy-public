@@ -8,7 +8,7 @@ import httpx
 
 from ai.base import BaseAIClient
 
-MODEL_ID = "anthropic.claude-haiku-4-5-20251001-v1:0"
+MODEL_ID = "anthropic.claude-sonnet-4-5-20250929-v1:0"
 
 PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 아래 제니퍼 AMP 로그를 분석하여 다음 항목을 JSON 형식으로만 응답해주세요. 다른 텍스트는 포함하지 마세요.
@@ -20,11 +20,10 @@ PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 
 
 class BedrockClient(BaseAIClient):
-    """AWS Bedrock Claude 모델에 SigV4 직접 서명으로 요청하는 AI 클라이언트"""
+    """AWS Bedrock Claude 모델에 SigV4 서명으로 직접 요청하는 AI 클라이언트"""
 
     def __init__(self, _api_key: str):
         """Bedrock 클라이언트를 초기화한다.
-        boto3의 URL 이중 인코딩 버그를 우회하기 위해 botocore + httpx로 직접 요청한다.
         AWS 자격증명은 환경변수(AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN)에서 읽는다.
 
         Args:
@@ -37,14 +36,33 @@ class BedrockClient(BaseAIClient):
             token=os.getenv("AWS_SESSION_TOKEN") or None,
         )
 
+    def _sign(self, url: str, payload: bytes) -> dict:
+        """SigV4 서명 헤더를 생성하여 반환한다.
+
+        Args:
+            url: 요청 URL
+            payload: 요청 바디 바이트
+        Returns:
+            Authorization 등 서명 헤더 딕셔너리
+        """
+        req = botocore.awsrequest.AWSRequest(
+            method="POST",
+            url=url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        botocore.auth.SigV4Auth(self.creds, "bedrock", self.region).add_auth(req)
+        return dict(req.headers)
+
     def analyze(self, log_content: str) -> dict:
         """Bedrock Claude API로 로그를 분석하고 결과를 반환한다.
-        URL 경로에 모델 ID를 리터럴(':' 미인코딩)로 전달하여 SigV4 서명 불일치를 방지한다.
 
         Args:
             log_content: 분석할 로그 텍스트
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
+        Raises:
+            RuntimeError: API 호출 실패 시 Bedrock 응답 메시지 포함
         """
         url = f"https://bedrock-runtime.{self.region}.amazonaws.com/model/{MODEL_ID}/invoke"
         payload = json.dumps({
@@ -53,18 +71,15 @@ class BedrockClient(BaseAIClient):
             "messages": [{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
         }).encode()
 
-        # botocore로 SigV4 서명 생성 (URL의 ':' 를 인코딩 없이 그대로 사용)
-        aws_req = botocore.awsrequest.AWSRequest(
-            method="POST",
-            url=url,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-        )
-        botocore.auth.SigV4Auth(self.creds, "bedrock", self.region).add_auth(aws_req)
+        with httpx.Client(timeout=60) as http:
+            resp = http.post(url, content=payload, headers=self._sign(url, payload))
 
-        with httpx.Client() as http:
-            resp = http.post(url, content=payload, headers=dict(aws_req.headers))
-            resp.raise_for_status()
+        if resp.status_code != 200:
+            try:
+                msg = resp.json().get("message", resp.text)
+            except Exception:
+                msg = resp.text
+            raise RuntimeError(f"Bedrock {resp.status_code}: {msg}")
 
         raw = resp.json()["content"][0]["text"].strip()
         try:
