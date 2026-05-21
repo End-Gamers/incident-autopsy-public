@@ -4,7 +4,7 @@ import anthropic
 
 from ai.base import BaseAIClient
 
-MODEL_ID = "anthropic.claude-sonnet-4-6"
+MODEL_ID = "anthropic.claude-haiku-4-5-20251001-v1:0"
 
 PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 아래 제니퍼 AMP 로그를 분석하여 다음 항목을 JSON 형식으로만 응답해주세요. 다른 텍스트는 포함하지 마세요.
