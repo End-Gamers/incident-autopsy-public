@@ -42,18 +42,12 @@ class BedrockClient(BaseAIClient):
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
         """
-        body = json.dumps({
-            "anthropic_version": "bedrock-2023-05-31",
-            "max_tokens": 1024,
-            "messages": [{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
-        })
-        response = self.client.invoke_model(
+        response = self.client.converse(
             modelId=MODEL_ID,
-            body=body,
-            contentType="application/json",
-            accept="application/json",
+            messages=[{"role": "user", "content": [{"text": PROMPT_TEMPLATE.format(log_content=log_content)}]}],
+            inferenceConfig={"maxTokens": 1024},
         )
-        raw = json.loads(response["body"].read())["content"][0]["text"].strip()
+        raw = response["output"]["message"]["content"][0]["text"].strip()
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
