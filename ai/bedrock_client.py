@@ -1,7 +1,10 @@
 import json
 import os
 
-import boto3
+import botocore.auth
+import botocore.awsrequest
+import botocore.credentials
+import httpx
 
 from ai.base import BaseAIClient
 
@@ -17,37 +20,53 @@ PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 
 
 class BedrockClient(BaseAIClient):
-    """AWS Bedrock을 통해 Claude 모델에 요청하는 AI 클라이언트 (boto3 직접 호출)"""
+    """AWS Bedrock Claude 모델에 SigV4 직접 서명으로 요청하는 AI 클라이언트"""
 
     def __init__(self, _api_key: str):
         """Bedrock 클라이언트를 초기화한다.
+        boto3의 URL 이중 인코딩 버그를 우회하기 위해 botocore + httpx로 직접 요청한다.
         AWS 자격증명은 환경변수(AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN)에서 읽는다.
 
         Args:
-            api_key: 미사용. Bedrock은 AWS 자격증명으로 인증하므로 무시된다.
+            _api_key: 미사용. Bedrock은 AWS 자격증명으로 인증하므로 무시된다.
         """
-        self.client = boto3.client(
-            "bedrock-runtime",
-            region_name=os.getenv("AWS_REGION", "ap-northeast-2"),
-            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            aws_session_token=os.getenv("AWS_SESSION_TOKEN") or None,
+        self.region = os.getenv("AWS_REGION", "ap-northeast-2")
+        self.creds = botocore.credentials.Credentials(
+            access_key=os.getenv("AWS_ACCESS_KEY_ID"),
+            secret_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            token=os.getenv("AWS_SESSION_TOKEN") or None,
         )
 
     def analyze(self, log_content: str) -> dict:
         """Bedrock Claude API로 로그를 분석하고 결과를 반환한다.
+        URL 경로에 모델 ID를 리터럴(':' 미인코딩)로 전달하여 SigV4 서명 불일치를 방지한다.
 
         Args:
             log_content: 분석할 로그 텍스트
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
         """
-        response = self.client.converse(
-            modelId=MODEL_ID,
-            messages=[{"role": "user", "content": [{"text": PROMPT_TEMPLATE.format(log_content=log_content)}]}],
-            inferenceConfig={"maxTokens": 1024},
+        url = f"https://bedrock-runtime.{self.region}.amazonaws.com/model/{MODEL_ID}/invoke"
+        payload = json.dumps({
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
+        }).encode()
+
+        # botocore로 SigV4 서명 생성 (URL의 ':' 를 인코딩 없이 그대로 사용)
+        aws_req = botocore.awsrequest.AWSRequest(
+            method="POST",
+            url=url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
         )
-        raw = response["output"]["message"]["content"][0]["text"].strip()
+        botocore.auth.SigV4Auth(self.creds, "bedrock", self.region).add_auth(aws_req)
+
+        with httpx.Client() as http:
+            resp = http.post(url, content=payload, headers=dict(aws_req.headers))
+            resp.raise_for_status()
+
+        raw = resp.json()["content"][0]["text"].strip()
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
