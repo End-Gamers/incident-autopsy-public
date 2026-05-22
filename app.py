@@ -1,7 +1,13 @@
 import io
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
+
+logging.basicConfig(
+    level=logging.DEBUG if os.getenv("DEBUG") else logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 import docx
 import openpyxl
@@ -238,6 +244,12 @@ def validate_api_key(body: dict):
         elif provider == "groq":
             from groq import Groq
             Groq(api_key=api_key).models.list()
+        elif provider == "bedrock":
+            import boto3
+            boto3.client(
+                "bedrock",
+                region_name=os.getenv("AWS_REGION", "us-east-1"),
+            ).list_foundation_models()
         elif provider == "gemini":
             import google.generativeai as genai
             genai.configure(api_key=api_key)
