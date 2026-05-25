@@ -1,8 +1,6 @@
-import json
-
 from groq import Groq
 
-from ai.base import BaseAIClient
+from ai.base import BaseAIClient, extract_json
 
 PROMPT_TEMPLATE = """당신은 시니어 백엔드 엔지니어이자 SRE(Site Reliability Engineer)입니다.
 아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요. JSON 이외의 텍스트는 포함하지 마세요.
@@ -39,7 +37,4 @@ class GroqClient(BaseAIClient):
             messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
         )
         raw = response.choices[0].message.content.strip()
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}
+        return extract_json(raw)

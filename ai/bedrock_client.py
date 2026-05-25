@@ -1,10 +1,9 @@
-import json
 import logging
 import os
 
 import boto3
 
-from ai.base import BaseAIClient
+from ai.base import BaseAIClient, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +256,4 @@ class BedrockClient(BaseAIClient):
                     })
                 messages.append({"role": "user", "content": tool_results})
 
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}
+        return extract_json(raw)
