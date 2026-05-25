@@ -112,6 +112,20 @@
     /* ── 분석 결과 ── */
     .result-section { display: none; }
 
+    /* 분석 항목 카드 그리드 */
+    .analysis-grid { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+    .analysis-item { border-radius: 8px; padding: 14px 16px; background: #141720; border-left: 4px solid transparent; }
+    .analysis-item-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+    .analysis-item-content { font-size: 13px; color: #C9D1E0; line-height: 1.7; white-space: pre-wrap; }
+    .analysis-item--cause     { border-left-color: #EF4444; }
+    .analysis-item--cause     .analysis-item-label { color: #EF4444; }
+    .analysis-item--evidence  { border-left-color: #4F8EF7; }
+    .analysis-item--evidence  .analysis-item-label { color: #4F8EF7; }
+    .analysis-item--impact    { border-left-color: #F59E0B; }
+    .analysis-item--impact    .analysis-item-label { color: #F59E0B; }
+    .analysis-item--recommend { border-left-color: #22C55E; }
+    .analysis-item--recommend .analysis-item-label { color: #22C55E; }
+
     /* ── 피드백 ── */
     .save-feedback { color: #22C55E; font-size: 13px; margin-top: 12px; display: none; }
 
@@ -193,7 +207,7 @@
           <span id="resultMeta" style="font-size:13px;color:#8B8FA8;"></span>
         </div>
         <div class="modal-section-title">AI 분석 결과</div>
-        <div class="output-area" id="resultAnalysis" style="margin-bottom:16px;"></div>
+        <div id="resultAnalysis"></div>
         <div class="modal-section-title">생성된 보고서</div>
         <div class="output-area" id="resultReport"></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
@@ -425,6 +439,27 @@ document.querySelectorAll('.tab').forEach(tab => {
  */
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
+/** AI 분석 결과 객체를 4개 항목 카드 HTML로 렌더링하여 반환한다.
+ * runAnalyze()와 openDetail() 양쪽에서 공통으로 사용한다.
+ * @param {{cause: string, evidence: string, impact: string, recommendation: string}} ar - 분석 결과 객체
+ * @returns {string} 렌더링할 HTML 문자열
+ */
+function renderAnalysisResult(ar) {
+  const escape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const items = [
+    { cls: 'cause',     label: '장애 원인',          value: ar.cause           || '' },
+    { cls: 'evidence',  label: '원인 추정 근거',      value: ar.evidence        || '' },
+    { cls: 'impact',    label: '영향 범위',           value: ar.impact          || '' },
+    { cls: 'recommend', label: '재발 방지 권고사항',   value: ar.recommendation  || '' },
+  ];
+  return '<div class="analysis-grid">' + items.map(it =>
+    `<div class="analysis-item analysis-item--${it.cls}">` +
+    `<div class="analysis-item-label">${it.label}</div>` +
+    `<div class="analysis-item-content">${escape(it.value)}</div>` +
+    `</div>`
+  ).join('') + '</div>';
+}
+
 /** 오버레이 배경 클릭 시 모달을 닫는다. 모달 내부 클릭은 무시한다.
  * @param {MouseEvent} e - 클릭 이벤트
  * @param {string} id - 닫을 모달 오버레이 요소의 ID
@@ -515,8 +550,7 @@ async function runAnalyze() {
     document.getElementById('resultMeta').textContent = `${file.name}  |  ${PROVIDER_LABEL[provider]}`;
 
     const ar = data.analysis_result;
-    document.getElementById('resultAnalysis').textContent =
-      `장애 원인: ${ar.cause}\n\n원인 추정 근거: ${ar.evidence}\n\n영향 범위: ${ar.impact}\n\n재발 방지: ${ar.recommendation}`;
+    document.getElementById('resultAnalysis').innerHTML = renderAnalysisResult(ar);
     document.getElementById('resultReport').textContent = data.report_content;
   } catch (e) {
     document.getElementById('analyzingBox').style.display = 'none';
@@ -610,7 +644,7 @@ async function openDetail(incidentId, status) {
   const incident = await res.json();
 
   const ar = incident.analysis_result || {};
-  const analysisText = `장애 원인: ${ar.cause || ''}\n\n원인 추정 근거: ${ar.evidence || ''}\n\n영향 범위: ${ar.impact || ''}\n\n재발 방지: ${ar.recommendation || ''}`;
+  const analysisHTML = renderAnalysisResult(ar);
 
   const dt = new Date(incident.created_at);
   const dateStr = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
@@ -653,7 +687,7 @@ async function openDetail(incidentId, status) {
     <div class="modal-meta">상태: ${statusBadge}</div>
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
-    <div class="output-area" style="margin-bottom:16px;">${analysisText}</div>
+    ${analysisHTML}
     ${generateSection}`;
 
   if (status === 'completed') {
