@@ -130,3 +130,60 @@ DB에 키 없음                       →  .env 환경변수 폴백
 | `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
 | `bedrock` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `ai/bedrock_client.py` |
 
+## MCP 레퍼런스 서버
+
+로그 분석 시 등장하는 직원 ID / 거래코드 / 도메인 ID를 실시간으로 조회하는 MCP 서버.
+Claude Code / Claude Desktop에서 자동 연결되어 로그 분석 컨텍스트를 보강한다.
+
+### 디렉토리 구조
+
+```
+reference_mcp/
+├── server.py                  ← FastMCP 서버 진입점 (STDIO)
+├── data/
+│   ├── employees.json         ← 직원 마스터 데이터
+│   ├── transaction_codes.json ← 거래코드 마스터 데이터
+│   └── domains.json           ← 도메인 마스터 데이터
+└── repositories/
+    ├── base.py                ← 레포지토리 추상 인터페이스
+    └── json_repo.py           ← JSON 파일 기반 구현체
+```
+
+### 제공 Tool
+
+| Tool | 인자 | 설명 |
+|------|------|------|
+| `lookup_employee` | `employee_id` | 직원 ID → 이름/부서/역할/이메일 |
+| `lookup_transaction_code` | `code` | 거래코드 → 거래명/시스템/중요도 |
+| `lookup_domain` | `domain_id` | 도메인 ID → 도메인명/담당팀/연락처 |
+| `list_all_employees` | — | 전체 직원 목록 |
+| `list_all_transaction_codes` | — | 전체 거래코드 목록 |
+| `list_all_domains` | — | 전체 도메인 목록 |
+
+### 실행 및 테스트
+
+```bash
+# 직접 실행 (테스트용)
+python3.12 reference_mcp/server.py
+
+# 단위 테스트
+python3.12 -c "
+from reference_mcp.repositories.json_repo import JsonReferenceRepo
+r = JsonReferenceRepo()
+assert r.find_employee('EMP001') is not None
+assert r.find_employee('emp001') is not None
+assert r.find_employee('EMP999') is None
+print('OK')
+"
+```
+
+### Claude Code 연동
+
+`.claude/settings.json`에 MCP 서버가 등록되어 있어 Claude Code 시작 시 자동 연결된다.
+`/mcp` 명령으로 연결 상태를 확인할 수 있다.
+
+### 데이터 소스 교체
+
+`reference_mcp/repositories/base.py`의 `BaseReferenceRepo`를 구현하는 새 클래스를 작성한 뒤
+`reference_mcp/server.py`의 `_repo = JsonReferenceRepo()` 줄만 교체한다.
+
