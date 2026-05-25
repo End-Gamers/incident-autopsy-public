@@ -10,6 +10,7 @@ from services.log_parser import LogParser
 from services.settings_service import SettingsService
 from storage.s3_client import S3Client
 from tasks.analyze_task import analyze_log_task
+from tasks.notify_task import notify_analysis_started_task
 from tasks.celery_app import REDIS_URL
 
 logger = logging.getLogger(__name__)
@@ -60,6 +61,7 @@ async def upload_incident(
         "report_content": None,
     })
 
+    notify_analysis_started_task.delay(incident_id, file.filename)
     analyze_log_task.delay(incident_id, log_content, ai_provider, api_key)
 
     return {"incident_id": incident_id, "status": "pending"}
