@@ -8,10 +8,83 @@ from ai.base import BaseAIClient
 
 logger = logging.getLogger(__name__)
 
+# ── 레퍼런스 레포지토리 싱글턴 ──────────────────────────────────────────────
+# reference_mcp 패키지가 없거나 JSON 파일이 없어도 분석은 정상 동작한다.
+try:
+    from reference_mcp.repositories.json_repo import JsonReferenceRepo
+    _repo = JsonReferenceRepo()
+    logger.debug("[Bedrock] reference_mcp 레포지토리 초기화 완료")
+except Exception as _e:
+    _repo = None
+    logger.warning("[Bedrock] reference_mcp 사용 불가 — Tool Use 비활성화 (%s)", _e)
+
+# ── Bedrock Tool 스펙 정의 ──────────────────────────────────────────────────
+_TOOL_CONFIG = {
+    "tools": [
+        {
+            "toolSpec": {
+                "name": "lookup_employee",
+                "description": (
+                    "직원 ID로 직원 이름, 부서, 역할 정보를 조회합니다. "
+                    "로그에서 X로 시작하는 6자리 직원 ID(예: X026001)가 보이면 호출하세요."
+                ),
+                "inputSchema": {
+                    "json": {
+                        "type": "object",
+                        "properties": {
+                            "employee_id": {"type": "string", "description": "직원 ID (예: X026001)"}
+                        },
+                        "required": ["employee_id"],
+                    }
+                },
+            }
+        },
+        {
+            "toolSpec": {
+                "name": "lookup_transaction_code",
+                "description": (
+                    "거래코드로 거래명, 시스템, 중요도를 조회합니다. "
+                    "TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 보이면 호출하세요."
+                ),
+                "inputSchema": {
+                    "json": {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string", "description": "거래코드 (예: TXN_TRANSFER)"}
+                        },
+                        "required": ["code"],
+                    }
+                },
+            }
+        },
+        {
+            "toolSpec": {
+                "name": "lookup_domain",
+                "description": (
+                    "도메인 ID로 도메인명, 담당팀, 주요 기능을 조회합니다. "
+                    "lhs 숫자 형태의 도메인 ID(예: lhs1, lhs2)가 보이면 호출하세요."
+                ),
+                "inputSchema": {
+                    "json": {
+                        "type": "object",
+                        "properties": {
+                            "domain_id": {"type": "string", "description": "도메인 ID (예: lhs1)"}
+                        },
+                        "required": ["domain_id"],
+                    }
+                },
+            }
+        },
+    ]
+}
+
 PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 아래 제니퍼 AMP 로그를 분석하여 다음 항목을 JSON 형식으로만 응답해주세요. 다른 텍스트는 포함하지 마세요.
 
 {{"cause": "장애 원인 (간결하게 2~3문장)", "evidence": "원인 추정 근거 (로그에서 발견한 구체적 단서 - 타임스탬프, 에러코드, 스택트레이스 등)", "impact": "영향 범위 (서비스, 트랜잭션, 사용자 영향)", "recommendation": "재발 방지 권고사항 (단계별로)"}}
+
+로그에서 직원 ID(X 숫자 형식), 거래코드(TXN_ 접두사), 도메인 ID(lhs 숫자 형식)가 발견되면
+제공된 조회 도구를 호출하여 해당 정보를 확인하고 분석에 반영하세요.
 
 [로그 내용]
 {log_content}"""
@@ -20,8 +93,37 @@ PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
 _MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 
+def _execute_tool(tool_name: str, tool_input: dict) -> dict:
+    """Bedrock이 요청한 Tool을 실행하고 결과를 반환한다.
+
+    Args:
+        tool_name: 호출할 Tool 이름 (lookup_employee / lookup_transaction_code / lookup_domain)
+        tool_input: Tool 입력 파라미터 딕셔너리
+    Returns:
+        조회 결과 딕셔너리 또는 오류 메시지 딕셔너리
+    """
+    if _repo is None:
+        return {"error": "레퍼런스 데이터를 사용할 수 없습니다."}
+
+    if tool_name == "lookup_employee":
+        result = _repo.find_employee(tool_input.get("employee_id", ""))
+    elif tool_name == "lookup_transaction_code":
+        result = _repo.find_transaction_code(tool_input.get("code", ""))
+    elif tool_name == "lookup_domain":
+        result = _repo.find_domain(tool_input.get("domain_id", ""))
+    else:
+        return {"error": f"알 수 없는 Tool: {tool_name}"}
+
+    if result is None:
+        key_value = next(iter(tool_input.values()), "")
+        return {"error": f"'{key_value}'에 해당하는 정보를 찾을 수 없습니다."}
+    return result
+
+
 class BedrockClient(BaseAIClient):
-    """AWS Bedrock Converse API를 사용하는 AI 클라이언트"""
+    """AWS Bedrock Converse API를 사용하는 AI 클라이언트.
+    로그 분석 중 직원 ID / 거래코드 / 도메인 ID 발견 시 Tool Use로 레퍼런스 데이터를 자동 조회한다.
+    """
 
     def __init__(self, api_key: str):
         """Bedrock 클라이언트를 초기화한다.
@@ -68,23 +170,64 @@ class BedrockClient(BaseAIClient):
 
     def analyze(self, log_content: str) -> dict:
         """Bedrock Converse API로 로그를 분석하고 결과를 반환한다.
+        레퍼런스 레포지토리가 초기화된 경우 Tool Use 루프를 통해
+        직원 ID / 거래코드 / 도메인 ID 정보를 AI 분석에 자동 반영한다.
 
         Args:
             log_content: 분석할 로그 텍스트
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
         """
-        response = self.client.converse(
-            modelId=_MODEL_ID,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [{"text": PROMPT_TEMPLATE.format(log_content=log_content)}],
-                }
-            ],
-            inferenceConfig={"maxTokens": 1024},
-        )
-        raw = response["output"]["message"]["content"][0]["text"].strip()
+        messages = [
+            {
+                "role": "user",
+                "content": [{"text": PROMPT_TEMPLATE.format(log_content=log_content)}],
+            }
+        ]
+
+        # _repo가 없으면 toolConfig 없이 기존 방식으로 동작
+        converse_kwargs: dict = {
+            "modelId": _MODEL_ID,
+            "inferenceConfig": {"maxTokens": 2048},
+        }
+        if _repo is not None:
+            converse_kwargs["toolConfig"] = _TOOL_CONFIG
+
+        raw = ""
+
+        for turn in range(10):  # 최대 10회 루프 (무한루프 방지)
+            response = self.client.converse(**converse_kwargs, messages=messages)
+            stop_reason = response["stopReason"]
+            output_msg = response["output"]["message"]
+            messages.append(output_msg)
+
+            logger.debug("[Bedrock] turn=%d stop_reason=%s", turn, stop_reason)
+
+            if stop_reason == "end_turn":
+                # AI가 최종 답변 반환
+                raw = output_msg["content"][0]["text"].strip()
+                break
+
+            if stop_reason == "tool_use":
+                # AI가 Tool 호출 요청 → 실행 후 결과 반환
+                tool_results = []
+                for block in output_msg["content"]:
+                    if "toolUse" not in block:
+                        continue
+                    tu = block["toolUse"]
+                    result = _execute_tool(tu["name"], tu["input"])
+                    logger.debug(
+                        "[Bedrock Tool] %s(%s) → %s",
+                        tu["name"], tu["input"], result,
+                    )
+                    tool_results.append({
+                        "toolResult": {
+                            "toolUseId": tu["toolUseId"],
+                            "content": [{"json": result}],
+                        }
+                    })
+                messages.append({"role": "user", "content": tool_results})
+
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
