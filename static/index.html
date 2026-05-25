@@ -125,6 +125,33 @@
     .analysis-item--impact    .analysis-item-label { color: #F59E0B; }
     .analysis-item--recommend { border-left-color: #22C55E; }
     .analysis-item--recommend .analysis-item-label { color: #22C55E; }
+    .analysis-item--components { border-left-color: #818CF8; }
+    .analysis-item--components .analysis-item-label { color: #818CF8; }
+    .analysis-item--actions    { border-left-color: #F97316; }
+    .analysis-item--actions    .analysis-item-label { color: #F97316; }
+
+    /* 분석 결과 헤더 (severity + title) */
+    .analysis-header-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .analysis-title { font-size: 15px; font-weight: 600; color: #F0F2F5; }
+
+    /* severity 배지 */
+    .severity-badge { display: inline-flex; align-items: center; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; letter-spacing: .08em; border: 1px solid; white-space: nowrap; }
+    .severity-CRITICAL { background: #2D1B1B; color: #EF4444; border-color: #EF4444; }
+    .severity-HIGH     { background: #2A1E12; color: #F97316; border-color: #F97316; }
+    .severity-MEDIUM   { background: #272214; color: #F59E0B; border-color: #F59E0B; }
+    .severity-LOW      { background: #14301F; color: #22C55E; border-color: #22C55E; }
+
+    /* 요약 박스 */
+    .analysis-summary { background: #141720; border-left: 4px solid #4F8EF7; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #C9D1E0; line-height: 1.7; margin-bottom: 12px; white-space: pre-wrap; }
+
+    /* 영향 컴포넌트 칩 */
+    .component-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .component-chip { background: #1C2340; color: #818CF8; border-radius: 4px; padding: 3px 10px; font-size: 12px; }
+
+    /* 즉시 조치사항 목록 */
+    .priority-actions { display: flex; flex-direction: column; gap: 8px; }
+    .priority-action-item { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #C9D1E0; line-height: 1.6; }
+    .priority-action-num { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #F97316; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
 
     /* ── 피드백 ── */
     .save-feedback { color: #22C55E; font-size: 13px; margin-top: 12px; display: none; }
@@ -446,18 +473,48 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
  */
 function renderAnalysisResult(ar) {
   const escape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const items = [
-    { cls: 'cause',     label: '장애 원인',          value: ar.cause           || '' },
-    { cls: 'evidence',  label: '원인 추정 근거',      value: ar.evidence        || '' },
-    { cls: 'impact',    label: '영향 범위',           value: ar.impact          || '' },
-    { cls: 'recommend', label: '재발 방지 권고사항',   value: ar.recommendation  || '' },
-  ];
-  return '<div class="analysis-grid">' + items.map(it =>
-    `<div class="analysis-item analysis-item--${it.cls}">` +
-    `<div class="analysis-item-label">${it.label}</div>` +
-    `<div class="analysis-item-content">${escape(it.value)}</div>` +
-    `</div>`
-  ).join('') + '</div>';
+  let html = '';
+
+  // ── severity + title 헤더 ──────────────────────────────────────────────────
+  const sev = (ar.severity || '').toUpperCase();
+  if (sev || ar.title) {
+    const sevBadge = sev ? `<span class="severity-badge severity-${sev}">${sev}</span>` : '';
+    const titleEl  = ar.title ? `<span class="analysis-title">${escape(ar.title)}</span>` : '';
+    html += `<div class="analysis-header-row">${sevBadge}${titleEl}</div>`;
+  }
+
+  // ── 비기술 요약 박스 ────────────────────────────────────────────────────────
+  if (ar.summary) {
+    html += `<div class="analysis-summary">${escape(ar.summary)}</div>`;
+  }
+
+  // ── 분석 카드 그리드 ────────────────────────────────────────────────────────
+  html += '<div class="analysis-grid">';
+
+  html += `<div class="analysis-item analysis-item--cause"><div class="analysis-item-label">장애 원인</div><div class="analysis-item-content">${escape(ar.cause || '')}</div></div>`;
+  html += `<div class="analysis-item analysis-item--evidence"><div class="analysis-item-label">원인 추정 근거</div><div class="analysis-item-content">${escape(ar.evidence || '')}</div></div>`;
+
+  // 영향 컴포넌트 칩 (배열일 때만)
+  const comps = Array.isArray(ar.affected_components) ? ar.affected_components.filter(Boolean) : [];
+  if (comps.length) {
+    const chips = comps.map(c => `<span class="component-chip">${escape(c)}</span>`).join('');
+    html += `<div class="analysis-item analysis-item--components"><div class="analysis-item-label">영향 컴포넌트</div><div class="component-chips">${chips}</div></div>`;
+  }
+
+  html += `<div class="analysis-item analysis-item--impact"><div class="analysis-item-label">영향 범위</div><div class="analysis-item-content">${escape(ar.impact || '')}</div></div>`;
+
+  // 즉시 조치사항 번호 목록 (배열일 때만)
+  const actions = Array.isArray(ar.priority_actions) ? ar.priority_actions.filter(Boolean) : [];
+  if (actions.length) {
+    const actionItems = actions.map((a, i) =>
+      `<div class="priority-action-item"><span class="priority-action-num">${i + 1}</span><span>${escape(a)}</span></div>`
+    ).join('');
+    html += `<div class="analysis-item analysis-item--actions"><div class="analysis-item-label">즉시 조치사항</div><div class="priority-actions">${actionItems}</div></div>`;
+  }
+
+  html += `<div class="analysis-item analysis-item--recommend"><div class="analysis-item-label">재발 방지 권고사항</div><div class="analysis-item-content">${escape(ar.recommendation || '')}</div></div>`;
+  html += '</div>';
+  return html;
 }
 
 /** 오버레이 배경 클릭 시 모달을 닫는다. 모달 내부 클릭은 무시한다.
