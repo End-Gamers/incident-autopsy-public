@@ -36,7 +36,7 @@ class ClaudeClient(BaseAIClient):
         """
         message = self.client.messages.create(
             model="claude-sonnet-4-6",
-            max_tokens=1024,
+            max_tokens=2048,
             messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
         )
         raw = message.content[0].text.strip()
