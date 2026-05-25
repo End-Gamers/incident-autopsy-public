@@ -87,6 +87,11 @@ async def analyze(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    from integrations.slack import SlackNotifier
+    import uuid as _uuid
+    _incident_id = str(_uuid.uuid4())
+    SlackNotifier().notify_analysis_started(_incident_id, file.filename)
+
     try:
         analysis_result = ai_dispatcher.dispatch(ai_provider, log_content, api_key)
     except Exception as e:
@@ -94,6 +99,8 @@ async def analyze(
             status_code=500,
             detail=f"AI 분석 중 오류가 발생했습니다. API 키를 확인하거나 다시 시도해주세요. ({e})",
         )
+
+    SlackNotifier().notify_analysis_complete(_incident_id, analysis_result.get("cause", ""))
 
     report_content = report_generator.generate(analysis_result, file.filename, ai_provider)
 
