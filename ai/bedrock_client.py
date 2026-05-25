@@ -135,7 +135,7 @@ class BedrockClient(BaseAIClient):
         """
         secret = os.getenv("AWS_SECRET_ACCESS_KEY", "")
         token = os.getenv("AWS_SESSION_TOKEN", "")
-        region = os.getenv("AWS_REGION", "ap-northeast-2")
+        region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
 
         def _mask(v: str) -> str:
             """자격증명 값을 앞 4자만 보이고 나머지를 마스킹한다."""
@@ -229,6 +229,12 @@ class BedrockClient(BaseAIClient):
                 messages.append({"role": "user", "content": tool_results})
 
         try:
+            # 마크다운 코드블록(```json ... ```)으로 감싸진 경우 추출
+            if "```" in raw:
+                import re
+                match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL)
+                if match:
+                    raw = match.group(1)
             return json.loads(raw)
         except json.JSONDecodeError:
             return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}
