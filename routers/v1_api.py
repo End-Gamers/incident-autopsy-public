@@ -288,7 +288,7 @@ def validate_api_key(body: ValidateApiKeyBody):
 
 
 @router.post("/api/settings")
-def save_settings(body: dict):
+def save_settings(body: dict[str, str]):
     """AI API 키를 저장한다. 빈 값이면 해당 키를 변경하지 않는다."""
     settings_service.save_settings(body)
     available = settings_service.get_available_providers()
