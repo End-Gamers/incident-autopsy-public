@@ -15,15 +15,28 @@ DEFAULT_TEMPLATE = """\
 분석 일시 : {datetime}
 로그 파일 : {filename}
 분석 AI   : {ai_provider}
+심각도    : {severity}
 ───────────────────────────────
+[제목]
+{title}
+
+[요약]
+{summary}
+
 [장애 원인]
 {cause}
 
 [원인 추정 근거]
 {evidence}
 
+[영향 컴포넌트]
+{affected_components}
+
 [영향 범위]
 {impact}
+
+[즉시 조치사항]
+{priority_actions}
 
 [재발 방지 권고사항]
 {recommendation}
@@ -52,18 +65,36 @@ class ReportGenerator:
         """
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         provider_name = PROVIDER_DISPLAY.get(ai_provider, ai_provider)
-        cause = analysis_result.get("cause", "")
-        evidence = analysis_result.get("evidence", "")
-        impact = analysis_result.get("impact", "")
+
+        # 기존 필드
+        cause          = analysis_result.get("cause", "")
+        evidence       = analysis_result.get("evidence", "")
+        impact         = analysis_result.get("impact", "")
         recommendation = analysis_result.get("recommendation", "")
+
+        # 신규 필드 (없을 경우 기본값 처리)
+        severity   = analysis_result.get("severity", "")
+        title      = analysis_result.get("title", "")
+        summary    = analysis_result.get("summary", "")
+        comps      = analysis_result.get("affected_components", [])
+        actions    = analysis_result.get("priority_actions", [])
+
+        # 배열 → 보고서용 텍스트 변환
+        affected_components = "\n".join(f"  - {c}" for c in comps)  if comps    else ""
+        priority_actions    = "\n".join(f"  {i+1}. {a}" for i, a in enumerate(actions)) if actions else ""
 
         base = template if template else DEFAULT_TEMPLATE
         return base.format(
             datetime=now,
             filename=log_filename,
             ai_provider=provider_name,
+            severity=severity,
+            title=title,
+            summary=summary,
             cause=cause,
             evidence=evidence,
+            affected_components=affected_components,
             impact=impact,
+            priority_actions=priority_actions,
             recommendation=recommendation,
         )

@@ -1,10 +1,9 @@
-import json
 import logging
 import os
 
 import boto3
 
-from ai.base import BaseAIClient
+from ai.base import BaseAIClient, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -78,13 +77,41 @@ _TOOL_CONFIG = {
     ]
 }
 
-PROMPT_TEMPLATE = """당신은 IT 시스템 장애 분석 전문가입니다.
-아래 제니퍼 AMP 로그를 분석하여 다음 항목을 JSON 형식으로만 응답해주세요. 다른 텍스트는 포함하지 마세요.
+# ── v2: 시스템 프롬프트 (역할 · 응답 규칙 · 심각도 기준 · Tool Use 지침) ────────
+_SYSTEM_PROMPT = """당신은 시니어 백엔드 엔지니어이자 SRE(Site Reliability Engineer)입니다.
+운영 시스템에서 수집된 에러 로그를 분석하여 구조화된 장애 분석 리포트를 생성합니다.
 
-{{"cause": "장애 원인 (간결하게 2~3문장)", "evidence": "원인 추정 근거 (로그에서 발견한 구체적 단서 - 타임스탬프, 에러코드, 스택트레이스 등)", "impact": "영향 범위 (서비스, 트랜잭션, 사용자 영향)", "recommendation": "재발 방지 권고사항 (단계별로)"}}
+[응답 규칙]
+- 반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요.
+- 각 필드는 풍부하고 구체적으로 작성하세요. 단순 한 줄 요약은 허용되지 않습니다.
+- 타임스탬프, 에러코드, 스택트레이스 등 로그의 구체적 단서를 반드시 인용하세요.
 
-로그에서 직원 ID(X 숫자 형식), 거래코드(TXN_ 접두사), 도메인 ID(lhs 숫자 형식)가 발견되면
-제공된 조회 도구를 호출하여 해당 정보를 확인하고 분석에 반영하세요.
+[심각도 기준]
+- CRITICAL: 서비스 전체 장애 또는 데이터 손실 위험
+- HIGH: 주요 기능 장애, 다수 사용자 영향
+- MEDIUM: 일부 기능 장애, 제한적 영향
+- LOW: 경미한 오류, 성능 저하
+
+[Tool Use 지침]
+- 로그에서 X로 시작하는 6자리 직원 ID(예: X026001)가 발견되면 lookup_employee를 호출하세요.
+- TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 발견되면 lookup_transaction_code를 호출하세요.
+- lhs 숫자 형태 도메인 ID(예: lhs1)가 발견되면 lookup_domain을 호출하세요.
+- 조회 결과는 title, cause, evidence, affected_components, impact 분석에 반영하세요."""
+
+# ── v2: 사용자 프롬프트 템플릿 (분석 요청 + 병합 스키마) ────────────────────────
+_USER_PROMPT_TEMPLATE = """아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요.
+
+{{
+  "severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나",
+  "title": "장애를 한 줄로 설명하는 제목 (한국어, 60자 이내)",
+  "summary": "비기술적 이해관계자를 위한 2~3문장 요약 (한국어)",
+  "cause": "기술적 근본 원인 2~3문장. 어떤 컴포넌트에서 무슨 오류가 발생했는지, 오류의 연쇄 관계까지 포함할 것.",
+  "evidence": "원인 추정 근거. 로그에서 발견한 타임스탬프·에러코드·스택트레이스·수치를 직접 인용하여 3~5개 항목으로 기술할 것.",
+  "affected_components": ["영향받는 시스템 컴포넌트1", "컴포넌트2"],
+  "impact": "영향 범위. 어느 서비스·도메인이 영향받았는지, 트랜잭션 유형, 예상 사용자 피해를 구체적으로 기술할 것.",
+  "priority_actions": ["즉시 해야 할 조치사항1", "조치사항2", "조치사항3"],
+  "recommendation": "장기 재발 방지 방안. 단기 개선(2단계)·장기 구조 개선(3단계)으로 구분하여 각 단계를 2문장 이상 기술할 것."
+}}
 
 [로그 내용]
 {log_content}"""
@@ -181,14 +208,15 @@ class BedrockClient(BaseAIClient):
         messages = [
             {
                 "role": "user",
-                "content": [{"text": PROMPT_TEMPLATE.format(log_content=log_content)}],
+                "content": [{"text": _USER_PROMPT_TEMPLATE.format(log_content=log_content)}],
             }
         ]
 
         # _repo가 없으면 toolConfig 없이 기존 방식으로 동작
         converse_kwargs: dict = {
             "modelId": _MODEL_ID,
-            "inferenceConfig": {"maxTokens": 2048},
+            "system": [{"text": _SYSTEM_PROMPT}],
+            "inferenceConfig": {"maxTokens": 4096},
         }
         if _repo is not None:
             converse_kwargs["toolConfig"] = _TOOL_CONFIG
@@ -228,13 +256,4 @@ class BedrockClient(BaseAIClient):
                     })
                 messages.append({"role": "user", "content": tool_results})
 
-        try:
-            # 마크다운 코드블록(```json ... ```)으로 감싸진 경우 추출
-            if "```" in raw:
-                import re
-                match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL)
-                if match:
-                    raw = match.group(1)
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}
+        return extract_json(raw)

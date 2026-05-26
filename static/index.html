@@ -112,6 +112,47 @@
     /* ── 분석 결과 ── */
     .result-section { display: none; }
 
+    /* 분석 항목 카드 그리드 */
+    .analysis-grid { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+    .analysis-item { border-radius: 8px; padding: 14px 16px; background: #141720; border-left: 4px solid transparent; }
+    .analysis-item-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+    .analysis-item-content { font-size: 13px; color: #C9D1E0; line-height: 1.7; white-space: pre-wrap; }
+    .analysis-item--cause     { border-left-color: #EF4444; }
+    .analysis-item--cause     .analysis-item-label { color: #EF4444; }
+    .analysis-item--evidence  { border-left-color: #4F8EF7; }
+    .analysis-item--evidence  .analysis-item-label { color: #4F8EF7; }
+    .analysis-item--impact    { border-left-color: #F59E0B; }
+    .analysis-item--impact    .analysis-item-label { color: #F59E0B; }
+    .analysis-item--recommend { border-left-color: #22C55E; }
+    .analysis-item--recommend .analysis-item-label { color: #22C55E; }
+    .analysis-item--components { border-left-color: #818CF8; }
+    .analysis-item--components .analysis-item-label { color: #818CF8; }
+    .analysis-item--actions    { border-left-color: #F97316; }
+    .analysis-item--actions    .analysis-item-label { color: #F97316; }
+
+    /* 분석 결과 헤더 (severity + title) */
+    .analysis-header-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .analysis-title { font-size: 15px; font-weight: 600; color: #F0F2F5; }
+
+    /* severity 배지 */
+    .severity-badge { display: inline-flex; align-items: center; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; letter-spacing: .08em; border: 1px solid; white-space: nowrap; }
+    .severity-CRITICAL { background: #2D1B1B; color: #EF4444; border-color: #EF4444; }
+    .severity-HIGH     { background: #2A1E12; color: #F97316; border-color: #F97316; }
+    .severity-MEDIUM   { background: #272214; color: #F59E0B; border-color: #F59E0B; }
+    .severity-LOW      { background: #14301F; color: #22C55E; border-color: #22C55E; }
+
+    /* 요약 박스 */
+    .analysis-summary { background: #141720; border-left: 4px solid #4F8EF7; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #C9D1E0; line-height: 1.7; margin-bottom: 12px; white-space: pre-wrap; }
+
+    /* 영향 컴포넌트 칩 */
+    .component-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .component-chip { background: #1C2340; color: #818CF8; border-radius: 4px; padding: 3px 10px; font-size: 12px; }
+
+    /* 즉시 조치사항 목록 */
+    .priority-actions { display: flex; flex-direction: column; gap: 8px; }
+    .priority-action-item { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #C9D1E0; line-height: 1.6; }
+    .priority-action-num { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #F97316; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+
     /* ── 피드백 ── */
     .save-feedback { color: #22C55E; font-size: 13px; margin-top: 12px; display: none; }
 
@@ -193,7 +234,7 @@
           <span id="resultMeta" style="font-size:13px;color:#8B8FA8;"></span>
         </div>
         <div class="modal-section-title">AI 분석 결과</div>
-        <div class="output-area" id="resultAnalysis" style="margin-bottom:16px;"></div>
+        <div id="resultAnalysis"></div>
         <div class="modal-section-title">생성된 보고서</div>
         <div class="output-area" id="resultReport"></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
@@ -425,6 +466,57 @@ document.querySelectorAll('.tab').forEach(tab => {
  */
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
+/** AI 분석 결과 객체를 4개 항목 카드 HTML로 렌더링하여 반환한다.
+ * runAnalyze()와 openDetail() 양쪽에서 공통으로 사용한다.
+ * @param {{cause: string, evidence: string, impact: string, recommendation: string}} ar - 분석 결과 객체
+ * @returns {string} 렌더링할 HTML 문자열
+ */
+function renderAnalysisResult(ar) {
+  const escape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let html = '';
+
+  // ── severity + title 헤더 ──────────────────────────────────────────────────
+  const sev = (ar.severity || '').toUpperCase();
+  if (sev || ar.title) {
+    const sevBadge = sev ? `<span class="severity-badge severity-${sev}">${sev}</span>` : '';
+    const titleEl  = ar.title ? `<span class="analysis-title">${escape(ar.title)}</span>` : '';
+    html += `<div class="analysis-header-row">${sevBadge}${titleEl}</div>`;
+  }
+
+  // ── 비기술 요약 박스 ────────────────────────────────────────────────────────
+  if (ar.summary) {
+    html += `<div class="analysis-summary">${escape(ar.summary)}</div>`;
+  }
+
+  // ── 분석 카드 그리드 ────────────────────────────────────────────────────────
+  html += '<div class="analysis-grid">';
+
+  html += `<div class="analysis-item analysis-item--cause"><div class="analysis-item-label">장애 원인</div><div class="analysis-item-content">${escape(ar.cause || '')}</div></div>`;
+  html += `<div class="analysis-item analysis-item--evidence"><div class="analysis-item-label">원인 추정 근거</div><div class="analysis-item-content">${escape(ar.evidence || '')}</div></div>`;
+
+  // 영향 컴포넌트 칩 (배열일 때만)
+  const comps = Array.isArray(ar.affected_components) ? ar.affected_components.filter(Boolean) : [];
+  if (comps.length) {
+    const chips = comps.map(c => `<span class="component-chip">${escape(c)}</span>`).join('');
+    html += `<div class="analysis-item analysis-item--components"><div class="analysis-item-label">영향 컴포넌트</div><div class="component-chips">${chips}</div></div>`;
+  }
+
+  html += `<div class="analysis-item analysis-item--impact"><div class="analysis-item-label">영향 범위</div><div class="analysis-item-content">${escape(ar.impact || '')}</div></div>`;
+
+  // 즉시 조치사항 번호 목록 (배열일 때만)
+  const actions = Array.isArray(ar.priority_actions) ? ar.priority_actions.filter(Boolean) : [];
+  if (actions.length) {
+    const actionItems = actions.map((a, i) =>
+      `<div class="priority-action-item"><span class="priority-action-num">${i + 1}</span><span>${escape(a)}</span></div>`
+    ).join('');
+    html += `<div class="analysis-item analysis-item--actions"><div class="analysis-item-label">즉시 조치사항</div><div class="priority-actions">${actionItems}</div></div>`;
+  }
+
+  html += `<div class="analysis-item analysis-item--recommend"><div class="analysis-item-label">재발 방지 권고사항</div><div class="analysis-item-content">${escape(ar.recommendation || '')}</div></div>`;
+  html += '</div>';
+  return html;
+}
+
 /** 오버레이 배경 클릭 시 모달을 닫는다. 모달 내부 클릭은 무시한다.
  * @param {MouseEvent} e - 클릭 이벤트
  * @param {string} id - 닫을 모달 오버레이 요소의 ID
@@ -515,8 +607,7 @@ async function runAnalyze() {
     document.getElementById('resultMeta').textContent = `${file.name}  |  ${PROVIDER_LABEL[provider]}`;
 
     const ar = data.analysis_result;
-    document.getElementById('resultAnalysis').textContent =
-      `장애 원인: ${ar.cause}\n\n원인 추정 근거: ${ar.evidence}\n\n영향 범위: ${ar.impact}\n\n재발 방지: ${ar.recommendation}`;
+    document.getElementById('resultAnalysis').innerHTML = renderAnalysisResult(ar);
     document.getElementById('resultReport').textContent = data.report_content;
   } catch (e) {
     document.getElementById('analyzingBox').style.display = 'none';
@@ -610,7 +701,7 @@ async function openDetail(incidentId, status) {
   const incident = await res.json();
 
   const ar = incident.analysis_result || {};
-  const analysisText = `장애 원인: ${ar.cause || ''}\n\n원인 추정 근거: ${ar.evidence || ''}\n\n영향 범위: ${ar.impact || ''}\n\n재발 방지: ${ar.recommendation || ''}`;
+  const analysisHTML = renderAnalysisResult(ar);
 
   const dt = new Date(incident.created_at);
   const dateStr = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
@@ -653,7 +744,7 @@ async function openDetail(incidentId, status) {
     <div class="modal-meta">상태: ${statusBadge}</div>
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
-    <div class="output-area" style="margin-bottom:16px;">${analysisText}</div>
+    ${analysisHTML}
     ${generateSection}`;
 
   if (status === 'completed') {
