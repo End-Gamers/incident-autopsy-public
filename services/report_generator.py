@@ -4,8 +4,10 @@ from datetime import datetime
 PROVIDER_DISPLAY = {
     "claude": "Claude",
     "grok": "Grok",
+    "groq": "Groq",
     "gemini": "Gemini",
     "openai": "ChatGPT",
+    "bedrock": "AWS Bedrock",
 }
 
 DEFAULT_TEMPLATE = """\
@@ -66,22 +68,19 @@ class ReportGenerator:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         provider_name = PROVIDER_DISPLAY.get(ai_provider, ai_provider)
 
-        # 기존 필드
-        cause          = analysis_result.get("cause", "")
-        evidence       = analysis_result.get("evidence", "")
-        impact         = analysis_result.get("impact", "")
+        cause = analysis_result.get("cause", "")
+        evidence = analysis_result.get("evidence", "")
+        impact = analysis_result.get("impact", "")
         recommendation = analysis_result.get("recommendation", "")
-
-        # 신규 필드 (없을 경우 기본값 처리)
-        severity   = analysis_result.get("severity", "")
-        title      = analysis_result.get("title", "")
-        summary    = analysis_result.get("summary", "")
-        comps      = analysis_result.get("affected_components", [])
-        actions    = analysis_result.get("priority_actions", [])
+        severity = analysis_result.get("severity", "")
+        title = analysis_result.get("title", "")
+        summary = analysis_result.get("summary", "")
+        comps = analysis_result.get("affected_components", [])
+        actions = analysis_result.get("priority_actions", [])
 
         # 배열 → 보고서용 텍스트 변환
-        affected_components = "\n".join(f"  - {c}" for c in comps)  if comps    else ""
-        priority_actions    = "\n".join(f"  {i+1}. {a}" for i, a in enumerate(actions)) if actions else ""
+        affected_components = "\n".join(f"  - {c}" for c in comps) if comps else ""
+        priority_actions = "\n".join(f"  {i+1}. {a}" for i, a in enumerate(actions)) if actions else ""
 
         base = template if template else DEFAULT_TEMPLATE
         return base.format(

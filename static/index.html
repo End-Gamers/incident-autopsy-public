@@ -357,8 +357,26 @@
         <div class="card-title">Bedrock (AWS Claude Sonnet)</div>
         <span id="badgeBedrock"></span>
       </div>
-      <div style="color:#8B8FA8;font-size:13px;">AWS 자격증명은 <code>.env</code> 파일로 설정합니다.</div>
-      <div style="color:#8B8FA8;font-size:12px;margin-top:6px;">AWS_ACCESS_KEY_ID · AWS_SECRET_ACCESS_KEY · AWS_REGION</div>
+      <div style="color:#8B8FA8;font-size:12px;margin-bottom:14px;">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="input-row">
+          <input type="password" id="awsAccessKeyId" placeholder="AWS_ACCESS_KEY_ID (ASIA...)">
+          <button class="btn-toggle" onclick="toggleKey('awsAccessKeyId', this)">표시</button>
+        </div>
+        <div class="input-row">
+          <input type="password" id="awsSecretAccessKey" placeholder="AWS_SECRET_ACCESS_KEY">
+          <button class="btn-toggle" onclick="toggleKey('awsSecretAccessKey', this)">표시</button>
+        </div>
+        <div class="input-row">
+          <input type="password" id="awsSessionToken" placeholder="AWS_SESSION_TOKEN (선택)">
+          <button class="btn-toggle" onclick="toggleKey('awsSessionToken', this)">표시</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="btn-primary" onclick="saveAwsCredentials()">저장 (쿠키)</button>
+        <button class="btn-secondary" onclick="clearAwsCredentials()">초기화</button>
+      </div>
+      <div id="awsCredStatus" style="margin-top:8px;font-size:12px;color:#8B8FA8;"></div>
     </div>
     <div style="text-align:right;">
       <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">저장</button>
@@ -967,10 +985,7 @@ async function loadApiKeys() {
       badge.innerHTML = '';
     }
   });
-  // bedrock은 입력 필드 없이 배지 상태만 갱신
-  document.getElementById('badgeBedrock').innerHTML = data['bedrock']
-    ? '<span class="badge badge-valid">사용가능</span>'
-    : '<span style="color:#8B8FA8;font-size:12px;">환경변수 미설정</span>';
+  loadAwsCredentials();
 }
 
 /** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다.
@@ -1056,6 +1071,69 @@ function toggleKey(id, btn) {
   const input = document.getElementById(id);
   input.type = input.type === 'password' ? 'text' : 'password';
   btn.textContent = input.type === 'password' ? '표시' : '숨김';
+}
+
+// ══ 관리: AWS 임시 자격증명 (Bedrock 쿠키) ══
+
+/** 현재 브라우저의 AWS 자격증명 쿠키 상태를 조회하여 배지와 상태 문구를 반영한다. */
+async function loadAwsCredentials() {
+  const res = await fetch('/api/aws-credentials/status');
+  const data = await res.json();
+  const badge = document.getElementById('badgeBedrock');
+  const status = document.getElementById('awsCredStatus');
+  if (data.set) {
+    badge.innerHTML = '<span class="badge badge-valid">사용가능</span>';
+    status.style.color = '#8B8FA8';
+    status.textContent = `저장됨: ${data.masked_key_id}`;
+  } else {
+    badge.innerHTML = '<span style="color:#8B8FA8;font-size:12px;">미설정</span>';
+    status.textContent = '';
+  }
+}
+
+/** AWS 임시 자격증명을 서버에 암호화 쿠키로 저장한다. */
+async function saveAwsCredentials() {
+  const accessKeyId = document.getElementById('awsAccessKeyId').value.trim();
+  const secretAccessKey = document.getElementById('awsSecretAccessKey').value.trim();
+  const sessionToken = document.getElementById('awsSessionToken').value.trim();
+  const status = document.getElementById('awsCredStatus');
+
+  if (!accessKeyId || !secretAccessKey) {
+    status.style.color = '#EF4444';
+    status.textContent = 'Access Key ID와 Secret Access Key는 필수입니다.';
+    return;
+  }
+
+  const res = await fetch('/api/aws-credentials', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_key_id: accessKeyId, secret_access_key: secretAccessKey, session_token: sessionToken }),
+  });
+  const data = await res.json();
+
+  if (data.ok) {
+    document.getElementById('awsAccessKeyId').value = '';
+    document.getElementById('awsSecretAccessKey').value = '';
+    document.getElementById('awsSessionToken').value = '';
+    status.style.color = '#22C55E';
+    status.textContent = `저장됨: ${data.masked_key_id}`;
+    document.getElementById('badgeBedrock').innerHTML = '<span class="badge badge-valid">사용가능</span>';
+    loadAvailableProviders();
+  } else {
+    status.style.color = '#EF4444';
+    status.textContent = data.detail || '저장 실패';
+  }
+}
+
+/** AWS 자격증명 쿠키를 삭제하고 UI를 초기화한다. */
+async function clearAwsCredentials() {
+  await fetch('/api/aws-credentials', { method: 'DELETE' });
+  document.getElementById('awsAccessKeyId').value = '';
+  document.getElementById('awsSecretAccessKey').value = '';
+  document.getElementById('awsSessionToken').value = '';
+  document.getElementById('awsCredStatus').textContent = '';
+  document.getElementById('badgeBedrock').innerHTML = '<span style="color:#8B8FA8;font-size:12px;">미설정</span>';
+  loadAvailableProviders();
 }
 
 // ── 초기 로드 ──
