@@ -152,16 +152,16 @@ class BedrockClient(BaseAIClient):
     로그 분석 중 직원 ID / 거래코드 / 도메인 ID 발견 시 Tool Use로 레퍼런스 데이터를 자동 조회한다.
     """
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, secret: str | None = None, token: str | None = None):
         """Bedrock 클라이언트를 초기화한다.
 
         Args:
             api_key: AWS Access Key ID.
-                     Secret Key는 AWS_SECRET_ACCESS_KEY 환경변수에서,
-                     Region은 AWS_REGION 환경변수(기본값 ap-northeast-2)에서 읽는다.
+            secret: AWS Secret Access Key. None이면 AWS_SECRET_ACCESS_KEY 환경변수에서 읽는다.
+            token: AWS Session Token (MFA 임시 자격증명). None이면 AWS_SESSION_TOKEN 환경변수에서 읽는다.
         """
-        secret = os.getenv("AWS_SECRET_ACCESS_KEY", "")
-        token = os.getenv("AWS_SESSION_TOKEN", "")
+        secret = secret or os.getenv("AWS_SECRET_ACCESS_KEY", "")
+        token = token or os.getenv("AWS_SESSION_TOKEN", "")
         region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
 
         def _mask(v: str) -> str:
