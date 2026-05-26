@@ -160,3 +160,57 @@ class BaseDBRepo(ABC):
         Args:
             gen_id: 생성된 보고서 UUID
         """
+
+    # ── improvements ──
+
+    @abstractmethod
+    def create_improvement(self, incident_id: str, data: dict) -> dict:
+        """개선방안을 등록하고 생성된 항목을 반환한다.
+
+        Args:
+            incident_id: 인시던트 ID
+            data: title, description, assignee, due_date, status
+        Returns:
+            생성된 개선방안 딕셔너리
+        """
+
+    @abstractmethod
+    def get_improvement(self, item_id: str) -> dict | None:
+        """특정 개선방안 항목을 반환한다.
+
+        Args:
+            item_id: 개선방안 ID
+        Returns:
+            개선방안 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def get_improvements(self, incident_id: str) -> list:
+        """인시던트의 개선방안 목록을 반환한다.
+
+        Args:
+            incident_id: 인시던트 ID
+        Returns:
+            개선방안 딕셔너리 리스트
+        """
+
+    @abstractmethod
+    def update_improvement(self, item_id: str, data: dict) -> dict | None:
+        """개선방안을 수정하고 수정된 항목을 반환한다.
+
+        Args:
+            item_id: 개선방안 ID
+            data: 수정할 필드 딕셔너리
+        Returns:
+            수정된 개선방안 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def delete_improvement(self, item_id: str) -> bool:
+        """개선방안을 삭제한다.
+
+        Args:
+            item_id: 개선방안 ID
+        Returns:
+            삭제 성공 여부
+        """

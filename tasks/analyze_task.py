@@ -59,6 +59,9 @@ def analyze_log_task(
 
     except Exception as exc:
         _publish_progress(incident_id, "error", f"분석 실패: {str(exc)}")
+        if self.request.retries >= self.max_retries:
+            # 모든 재시도 소진 — DB 상태를 'error'로 갱신하여 RCA 화면에 표시
+            SQLiteRepo().update_incident(incident_id, {"status": "error"})
         raise self.retry(exc=exc)
 
 
