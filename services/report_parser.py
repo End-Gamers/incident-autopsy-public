@@ -33,14 +33,45 @@ class ReportParser:
 
     def _parse_docx(self, content: bytes) -> str:
         """Word 문서에서 텍스트를 추출한다.
+        body 단락과 테이블 셀을 문서 순서대로 순회한다 (ReportFileGenerator와 동일 순서 유지).
 
         Args:
             content: .docx 파일 바이트
         Returns:
-            단락 단위로 결합된 텍스트
+            단락·셀 단위로 결합된 텍스트
         """
         doc = docx.Document(io.BytesIO(content))
-        return "\n".join(p.text for p in doc.paragraphs)
+        return "\n".join(self._iter_docx_texts(doc))
+
+    @staticmethod
+    def _iter_docx_texts(doc) -> list[str]:
+        """doc.element.body를 순회하며 단락과 테이블 셀 텍스트를 순서대로 반환한다.
+
+        Args:
+            doc: python-docx Document 객체
+        Returns:
+            텍스트 문자열 리스트
+        """
+        from docx.text.paragraph import Paragraph
+        from docx.table import Table
+
+        texts = []
+        for element in doc.element.body:
+            tag = element.tag.split("}")[-1] if "}" in element.tag else element.tag
+            if tag == "p":
+                texts.append(Paragraph(element, doc).text)
+            elif tag == "tbl":
+                table = Table(element, doc)
+                seen = set()
+                for row in table.rows:
+                    for cell in row.cells:
+                        cid = id(cell._tc)
+                        if cid in seen:
+                            continue
+                        seen.add(cid)
+                        for para in cell.paragraphs:
+                            texts.append(para.text)
+        return texts
 
     def _parse_xlsx(self, content: bytes) -> str:
         """Excel 파일의 모든 시트에서 텍스트를 추출한다.

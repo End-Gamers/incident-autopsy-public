@@ -48,6 +48,24 @@ class BaseDBRepo(ABC):
             data: 수정할 필드 딕셔너리
         """
 
+    @abstractmethod
+    def delete_incident(self, incident_id: str):
+        """장애 분석 이력과 연관된 생성 보고서를 삭제한다.
+
+        Args:
+            incident_id: 이력 UUID
+        """
+
+    @abstractmethod
+    def get_incident_log_bytes(self, incident_id: str) -> dict | None:
+        """특정 이력의 원본 로그 파일 바이트를 반환한다 (다운로드용).
+
+        Args:
+            incident_id: 이력 UUID
+        Returns:
+            {log_filename, log_file_bytes, log_file_mime} 딕셔너리 또는 None
+        """
+
     # ── api_settings ──
 
     @abstractmethod
@@ -229,8 +247,8 @@ class BaseDBRepo(ABC):
         """종합 분석용 완료 보고서 분석 결과 목록을 반환한다."""
 
     @abstractmethod
-    def create_synthesis(self, type_id: str, content: dict) -> dict:
-        """종합 분석 결과를 히스토리에 저장하고 반환한다."""
+    def create_synthesis(self, type_id: str, content: dict, replace: bool = False) -> dict:
+        """종합 분석 결과를 저장하고 반환한다. replace=True이면 기존 히스토리를 모두 대체한다."""
 
     @abstractmethod
     def get_synthesis_history(self, type_id: str) -> list:
@@ -240,7 +258,9 @@ class BaseDBRepo(ABC):
 
     @abstractmethod
     def create_generated_report(
-        self, incident_id: str, type_id: str, type_name: str, content: str
+        self, incident_id: str, type_id: str, type_name: str, content: str,
+        file_bytes: bytes | None = None, file_mime: str = "",
+        file_ext: str = ".txt", ai_provider: str = "",
     ) -> dict:
         """생성된 보고서를 저장하고 반환한다.
 
@@ -248,9 +268,23 @@ class BaseDBRepo(ABC):
             incident_id: 장애 이력 UUID
             type_id: 보고서 타입 UUID
             type_name: 보고서 타입명 스냅샷
-            content: 보고서 전문
+            content: 보고서 전문 텍스트
+            file_bytes: 생성된 파일 바이너리 (다운로드용)
+            file_mime: 파일 MIME 타입
+            file_ext: 파일 확장자
+            ai_provider: 생성에 사용한 AI 제공사
         Returns:
             저장된 보고서 딕셔너리
+        """
+
+    @abstractmethod
+    def get_generated_report_bytes(self, gen_id: str) -> dict | None:
+        """생성된 보고서의 파일 바이트와 메타 정보를 반환한다 (다운로드용).
+
+        Args:
+            gen_id: 생성된 보고서 UUID
+        Returns:
+            {file_bytes, file_mime, file_ext, report_type_name} 딕셔너리 또는 None
         """
 
     @abstractmethod

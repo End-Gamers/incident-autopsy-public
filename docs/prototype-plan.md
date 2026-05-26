@@ -157,8 +157,9 @@ POST /api/reports → DB 저장
 
 **POST `/api/analyze` 요청:** `multipart/form-data`
 ```
-file:        <로그 파일>
-ai_provider: claude | grok | gemini | openai
+file:           <로그 파일>
+ai_provider:    claude | grok | groq | gemini | openai
+report_type_id: <보고서 타입 UUID> (선택사항 — 선택 시 해당 양식 요구항목도 분석)
 ```
 
 **POST `/api/analyze` 응답 (성공):**
@@ -166,15 +167,27 @@ ai_provider: claude | grok | gemini | openai
 {
   "status": "completed",
   "ai_provider": "claude",
+  "log_filename": "server.log",
+  "report_type_id": "",
   "analysis_result": {
-    "cause": "장애 원인 설명",
-    "evidence": "원인 추정 근거 (로그에서 발견한 구체적 단서)",
-    "impact": "영향 범위 설명",
-    "recommendation": "재발 방지 권고사항"
+    "error_type": "DB 연결 오류",
+    "severity": "High",
+    "error_location": "OrderService.createOrder() @ app-server-01:8080",
+    "incident_time": "2024-01-15 14:23",
+    "cause": "장애 원인 (2~3문장)",
+    "evidence": "타임스탬프·에러코드·스택트레이스 직접 인용",
+    "action_items": ["즉시 조치 1", "즉시 조치 2"],
+    "impact": "영향 범위",
+    "affected_components": ["주문 서비스", "결제 DB"],
+    "recommendation": "재발 방지 권고 (단계별)",
+    "report_fields": [
+      { "field": "항목명", "value": "채워진 내용 또는 빈 문자열" }
+    ]
   },
   "report_content": "보고서 전문 텍스트"
 }
 ```
+`report_fields`는 `report_type_id`를 선택한 경우에만 포함된다.
 
 **POST `/api/analyze` 응답 (실패):**
 ```json
@@ -183,6 +196,15 @@ ai_provider: claude | grok | gemini | openai
   "error": "오류 메시지"
 }
 ```
+
+**심각도 정의:**
+
+| 등급 | 기준 |
+|------|------|
+| Critical | 서비스 전체 중단, 데이터 유실 위험 |
+| High | 주요 기능 장애, 광범위한 사용자 영향 |
+| Medium | 일부 기능 저하, 제한적 영향 |
+| Low | 경미한 오류, 회피 가능 |
 
 ---
 
@@ -196,20 +218,17 @@ ai_provider: claude | grok | gemini | openai
 보고서가 1건 이상 생성된 이력에는 **보고서 생성** 배지가 표시된다.
 
 ```
-┌────────────────────────────────────────────────────────────────┐
-│ 오류 이력                                                       │
-├──────────┬──────────────┬──────────┬────────┬──────────┬───────┤
-│ 발생시각  │ 로그 파일명   │ 분석 AI  │ 상태   │ 보고서   │ 상세  │
-├──────────┼──────────────┼──────────┼────────┼──────────┼───────┤
-│ 05-11    │ server.log   │ Claude   │ 완료   │ 보고서2건│ [보기]│
-│ 14:32    │              │          │        │          │       │
-├──────────┼──────────────┼──────────┼────────┼──────────┼───────┤
-│ 05-10    │ amp_error.   │ ChatGPT  │ 완료   │          │ [보기]│
-│ 09:15    │ log          │          │        │          │       │
-├──────────┼──────────────┼──────────┼────────┼──────────┼───────┤
-│ 05-09    │ jennifer.log │ Gemini   │ 실패   │          │ [보기]│
-│ 22:01    │              │          │        │          │       │
-└──────────┴──────────────┴──────────┴────────┴──────────┴───────┘
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ 오류 이력                                                                       │
+├──────────┬──────────────┬────────┬──────────────┬──────────┬────────┬──────────┬───────┤
+│ 발생시각  │ 오류 유형     │ 심각도 │ 로그 파일명   │ 분석 AI  │ 상태   │ 보고서   │ 상세  │
+├──────────┼──────────────┼────────┼──────────────┼──────────┼────────┼──────────┼───────┤
+│ 05-11    │ DB 연결 오류  │ High   │ server.log   │ Claude   │ 완료   │ 보고서2건│ [보기]│
+│ 14:32    │              │        │              │          │        │          │       │
+├──────────┼──────────────┼────────┼──────────────┼──────────┼────────┼──────────┼───────┤
+│ 05-10    │ 메모리 누수   │ Medium │ amp_error.log│ ChatGPT  │ 완료   │          │ [보기]│
+│ 09:15    │              │        │              │          │        │          │       │
+└──────────┴──────────────┴────────┴──────────────┴──────────┴────────┴──────────┴───────┘
                                               이력 없을 시:
                                          "분석된 이력이 없습니다."
 ```
@@ -639,76 +658,168 @@ ai_provider: claude | grok | groq | gemini | openai
 
 ## AI 프롬프트 구조
 
-AI에게 전달하는 프롬프트 기본 템플릿:
+### 로그 분석 프롬프트 (`ai/utils.py` — `build_analyze_prompt`)
 
-```
-당신은 IT 시스템 장애 분석 전문가입니다.
-아래 제니퍼 AMP 로그를 분석하여 다음 항목을 JSON 형식으로만 응답해주세요.
+JSON 모드로 응답. 모든 AI 제공사(Claude/Grok/Groq/Gemini/OpenAI) 동일 프롬프트 사용.
 
+```json
 {
-  "cause": "장애 원인 (간결하게 2~3문장)",
-  "evidence": "원인 추정 근거 (로그에서 발견한 구체적 단서 - 타임스탬프, 에러코드, 스택트레이스 등)",
+  "error_type": "오류 케이스 분류 (DB 연결 오류, 메모리 누수, NullPointerException 등)",
+  "severity": "Critical | High | Medium | Low",
+  "error_location": "오류 발생 위치 (클래스명, 메서드명, 서버명, 포트 등)",
+  "incident_time": "장애 발생 추정 시각 (YYYY-MM-DD HH:MM, 불명 시 빈 문자열)",
+  "cause": "장애 원인 2~3문장",
+  "evidence": "원인 근거 (타임스탬프·에러코드·스택트레이스 직접 인용)",
+  "action_items": ["즉시 조치 1", "즉시 조치 2"],
   "impact": "영향 범위 (서비스, 트랜잭션, 사용자 영향)",
-  "recommendation": "재발 방지 권고사항 (단계별로)"
+  "affected_components": ["영향 컴포넌트 A", "영향 컴포넌트 B"],
+  "recommendation": "재발 방지 권고사항 (장기 관점, 단계별)",
+  "report_fields": [
+    { "type_id": "타입UUID", "type_name": "타입명", "field": "항목명", "value": "추출값" }
+  ]
 }
-
-[로그 내용]
-{log_content}
 ```
 
-> 실제 제니퍼 AMP 로그 포맷 확인 후 프롬프트 구체화 필요.
+`report_fields`는 `/api/analyze` 호출 시 `report_type_id`를 전달한 경우에만 포함된다.
 
-## 보고서 출력 형식
+### 보고서 채우기 프롬프트 (`ai/utils.py` — `build_fill_report_prompt`)
 
-`report_content`에 저장되는 보고서 텍스트 구조:
+보고서 양식 텍스트 + AI 분석 결과 + (선택) 종합 분석 지침 + (선택) 유사 완료 보고서를 함께 전달.
 
-```
-═══════════════════════════════
-        장애 분석 보고서
-═══════════════════════════════
-분석 일시 : 2026-05-11 14:32
-로그 파일 : server.log
-분석 AI   : Claude
-───────────────────────────────
-[장애 원인]
-...
+**핵심 규칙:**
+- 양식의 각 줄 ↔ 단락·표 셀 단락 1:1 대응, 줄 수·순서 변경 금지
+- 표 셀 데이터를 마크다운 표(`|`) 형식으로 변환 금지
+- 표 첫 번째 셀 = 레이블 (수정 금지), 두 번째 셀부터 실제 데이터 입력
+- 데이터 셀에 이미 내용이 있으면 입력 형식 예시 → 동일 형식으로 실제 데이터 교체
+- 확인 불가 항목은 빈 칸 유지, `-` 또는 임의 내용 금지
+- AI 분석 과정·방법론 설명, 날짜 불일치 괄호 주석 금지
+- 제목: 날짜·연도 제외, `[]` 괄호 제외, 구체적 시스템명 + 오류 내용 포함
 
-[원인 추정 근거]
-...
+---
 
-[영향 범위]
-...
+## 보고서 생성 동작 (`services/report_file_generator.py`)
 
-[재발 방지 권고사항]
-...
-═══════════════════════════════
-```
+### DOCX 템플릿 기반 생성
+
+| 요소 | 처리 방식 |
+|------|----------|
+| 일반 단락 | 원본 서식 보존, 텍스트만 교체 |
+| 표(tbl) | **표 구조 삭제** 후 `레이블: 값` 형식의 일반 단락으로 변환 |
+| 폰트 크기 | 직접 지정 제거 → 단락 스타일에서 상속 (항목 간 크기 통일) |
+| 볼드 | 원본과 달라진 내용(새로 채운 데이터)만 볼드 제거, 레이블·헤더 원본 유지 |
+
+### 파일명 생성 규칙
+
+1. 채워진 보고서 본문 앞 20줄에서 제목 후보 탐색
+2. 구분선·콜론·날짜 패턴·블랙리스트(`오류 경과 보고` 등)·`[]` 제거
+3. 제목 추출 성공 → `{제목}{확장자}` / 실패 → `{error_type}{확장자}`
+4. `display_name` 컬럼에 저장 → 이력 목록에 파일명으로 표시
 
 ---
 
 ## 전체 API 목록
 
-| Method | Endpoint | 화면 |
+| Method | Endpoint | 설명 |
 |--------|----------|------|
 | GET | `/api/reports` | 오류 이력 목록 (보고서 건수 포함) |
-| GET | `/api/reports/{id}` | 오류 이력 상세 |
+| GET | `/api/reports/{id}` | 오류 이력 상세 (generated_reports 포함) |
 | POST | `/api/reports` | 분석 결과 저장 |
-| POST | `/api/reports/{id}/generated` | 보고서 생성 |
+| DELETE | `/api/reports/{id}` | 오류 이력 삭제 |
+| GET | `/api/reports/{id}/log/download` | 원본 로그 파일 다운로드 |
+| POST | `/api/reports/{id}/generated` | 보고서 생성 (ai_provider, report_type_id 필수) |
 | GET | `/api/reports/{id}/generated/{gen_id}` | 생성된 보고서 내용 조회 |
+| GET | `/api/reports/{id}/generated/{gen_id}/download` | 생성된 보고서 파일 다운로드 |
 | DELETE | `/api/reports/{id}/generated/{gen_id}` | 생성된 보고서 삭제 |
-| GET | `/api/settings` | 관리 — API 키 조회 |
-| POST | `/api/settings` | 관리 — API 키 저장 |
-| GET | `/api/report-types` | 관리 — 보고서 타입 목록 |
-| POST | `/api/report-types` | 관리 — 보고서 타입 등록 |
-| GET | `/api/report-types/{id}` | 관리 — 보고서 타입 상세 |
-| PATCH | `/api/report-types/{id}/name` | 관리 — 보고서 타입명 수정 |
-| DELETE | `/api/report-types/{id}` | 관리 — 보고서 타입 삭제 |
-| GET | `/api/report-types/{id}/template/download` | 관리 — 형식 파일 다운로드 |
-| POST | `/api/report-types/{id}/completed-reports` | 관리 — 완료 보고서 등록 |
-| GET | `/api/completed-reports/{id}/download` | 관리 — 완료 보고서 다운로드 |
-| DELETE | `/api/completed-reports/{id}` | 관리 — 완료 보고서 삭제 |
-| GET | `/api/report-types/{id}/synthesis` | 관리 — 종합 분석 히스토리 |
+| GET | `/api/settings` | API 키 목록 조회 |
+| POST | `/api/settings/validate` | API 키 유효성 검증 |
+| POST | `/api/settings` | API 키 저장 |
+| GET | `/api/report-types` | 보고서 타입 목록 |
+| POST | `/api/report-types` | 보고서 타입 등록 |
+| GET | `/api/report-types/{id}` | 보고서 타입 상세 |
+| PATCH | `/api/report-types/{id}/name` | 보고서 타입명 수정 |
+| DELETE | `/api/report-types/{id}` | 보고서 타입 삭제 |
+| GET | `/api/report-types/{id}/template/download` | 양식 파일 다운로드 |
+| POST | `/api/report-types/{id}/completed-reports` | 완료 보고서 등록 |
+| GET | `/api/completed-reports/{id}/download` | 완료 보고서 다운로드 |
+| DELETE | `/api/completed-reports/{id}` | 완료 보고서 삭제 |
+| POST | `/api/completed-reports/{id}/synthesize` | 완료 보고서 단건 종합 분석 |
+| GET | `/api/report-types/{id}/synthesis` | 종합 분석 결과 조회 |
+| POST | `/api/report-types/{id}/synthesis` | 종합 분석 전체 재실행 |
+| GET | `/api/available-providers` | 사용 가능한 AI 제공사 목록 |
 | POST | `/api/analyze` | 로그 분석 실행 |
+
+### POST `/api/analyze` 파라미터
+
+| 파라미터 | 타입 | 필수 | 설명 |
+|---------|------|------|------|
+| `file` | File | ✅ | 로그 파일 (.log, .txt) |
+| `ai_provider` | string | ✅ | `claude` \| `grok` \| `groq` \| `gemini` \| `openai` |
+| `report_type_id` | string | — | 보고서 타입 UUID (선택, 있으면 report_fields 추출) |
+
+### POST `/api/reports/{id}/generated` 파라미터
+
+| 파라미터 | 타입 | 필수 | 설명 |
+|---------|------|------|------|
+| `report_type_id` | string | ✅ | 보고서 타입 UUID |
+| `ai_provider` | string | ✅ | 보고서 채우기에 사용할 AI |
+
+---
+
+## DB 스키마 (SQLite)
+
+### incident_reports
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | TEXT PK | UUID |
+| log_filename | TEXT | 업로드된 로그 파일명 |
+| log_content | TEXT | 로그 원문 |
+| log_bytes | BLOB | 로그 파일 바이너리 |
+| ai_provider | TEXT | 분석에 사용한 AI 제공사 |
+| analysis_result | TEXT | AI 분석 결과 JSON (9개 필드 + report_fields) |
+| report_content | TEXT | 기본 보고서 텍스트 |
+| status | TEXT | `completed` \| `failed` |
+| error_type | TEXT | 오류 케이스 분류 (analysis_result에서 추출·별도 저장) |
+| severity | TEXT | 심각도 — Critical / High / Medium / Low |
+| created_at | TEXT | ISO 8601 |
+
+### generated_reports
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | TEXT PK | UUID |
+| incident_id | TEXT FK | incident_reports.id |
+| report_type_id | TEXT | 보고서 타입 UUID |
+| report_type_name | TEXT | 보고서 타입명 스냅샷 |
+| display_name | TEXT | 목록 표시용 파일명 (제목 기반, 확장자 포함) |
+| content | TEXT | 채워진 보고서 전문 텍스트 |
+| file_bytes | BLOB | 생성된 파일 바이너리 (다운로드용) |
+| file_mime | TEXT | 파일 MIME 타입 |
+| file_ext | TEXT | 파일 확장자 (.docx, .xlsx, .txt) |
+| ai_provider | TEXT | 보고서 생성에 사용한 AI |
+| created_at | TEXT | ISO 8601 |
+
+### report_types
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | TEXT PK | UUID |
+| name | TEXT UNIQUE | 보고서 타입명 |
+| analysis | TEXT | 양식 분석 결과 JSON (requirements, key_requirements 등) |
+| created_at | TEXT | ISO 8601 |
+
+### completed_reports
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | TEXT PK | UUID |
+| report_type_id | TEXT FK | report_types.id |
+| filename | TEXT | 완료 보고서 파일명 |
+| file_bytes | BLOB | 파일 바이너리 |
+| file_mime | TEXT | MIME 타입 |
+| analysis | TEXT | 완료 보고서 분석 결과 JSON |
+| is_synthesized | INTEGER | 종합 분석 반영 여부 (0/1) |
+| created_at | TEXT | ISO 8601 |
 
 ---
 
