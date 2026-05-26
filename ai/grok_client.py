@@ -1,16 +1,7 @@
 from openai import OpenAI
 
 from ai.base import BaseAIClient, extract_json
-
-PROMPT_TEMPLATE = """당신은 시니어 백엔드 엔지니어이자 SRE(Site Reliability Engineer)입니다.
-아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요. JSON 이외의 텍스트는 포함하지 마세요.
-
-심각도 기준: CRITICAL(전체 장애·데이터 손실) / HIGH(주요 기능 장애·다수 영향) / MEDIUM(일부 기능 장애) / LOW(경미한 오류·성능 저하)
-
-{{"severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나", "title": "장애를 한 줄로 설명하는 제목 (60자 이내)", "summary": "비기술 이해관계자를 위한 2~3문장 요약", "cause": "기술적 근본 원인 2~3문장. 컴포넌트·오류·연쇄 관계 포함", "evidence": "원인 추정 근거. 타임스탬프·에러코드·스택트레이스를 직접 인용하여 3~5개 항목으로", "affected_components": ["영향받는 컴포넌트1", "컴포넌트2"], "impact": "영향 범위. 서비스·도메인·트랜잭션·사용자 피해를 구체적으로", "priority_actions": ["즉시 조치사항1", "조치사항2", "조치사항3"], "recommendation": "장기 재발 방지. 단기 개선(2단계)·장기 구조 개선(3단계)으로 구분, 각 단계 2문장 이상"}}
-
-[로그 내용]
-{log_content}"""
+from ai.prompts import build_simple_prompt
 
 
 class GrokClient(BaseAIClient):
@@ -34,7 +25,7 @@ class GrokClient(BaseAIClient):
         """
         response = self.client.chat.completions.create(
             model="grok-3-mini",
-            messages=[{"role": "user", "content": PROMPT_TEMPLATE.format(log_content=log_content)}],
+            messages=[{"role": "user", "content": build_simple_prompt(log_content)}],
         )
         raw = response.choices[0].message.content.strip()
         return extract_json(raw)
