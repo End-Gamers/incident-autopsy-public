@@ -36,21 +36,43 @@ def extract_json(raw: str) -> dict:
         except json.JSONDecodeError:
             pass
 
-    # 3단계: 텍스트 중간에 섞인 JSON 객체 추출 ({...}) 후 재시도
-    # 중첩 괄호를 고려하여 첫 { 부터 짝이 맞는 } 까지 추출
+    # 3단계: 문자열 인식 depth 카운터로 JSON 객체 추출
+    # 큰따옴표 안의 {/}는 무시하고, 이스케이프 문자(\)도 처리
     start = raw.find("{")
     if start != -1:
+        i = start
         depth = 0
-        for i, ch in enumerate(raw[start:], start):
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        return json.loads(raw[start : i + 1])
-                    except json.JSONDecodeError:
-                        break
+        in_string = False
+        while i < len(raw):
+            ch = raw[i]
+            if in_string:
+                if ch == "\\":
+                    i += 2          # 이스케이프된 문자 건너뜀
+                    continue
+                if ch == '"':
+                    in_string = False
+            else:
+                if ch == '"':
+                    in_string = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        try:
+                            return json.loads(raw[start : i + 1])
+                        except json.JSONDecodeError:
+                            break   # 이 이상 복구 불가
+            i += 1
+
+    # 4단계: rfind 폴백 — 첫 { 부터 마지막 } 사이 추출
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start != -1 and end > start:
+        try:
+            return json.loads(raw[start : end + 1])
+        except json.JSONDecodeError:
+            pass
 
     # 최종 폴백: cause에 원본 텍스트를 담아 반환
     return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}

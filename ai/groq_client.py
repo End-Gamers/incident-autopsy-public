@@ -97,6 +97,12 @@ _SYSTEM_PROMPT = """당신은 시니어 백엔드 엔지니어이자 SRE(Site Re
 # bedrock_client._USER_PROMPT_TEMPLATE과 동일 스키마·분량 가이드.
 _USER_PROMPT_TEMPLATE = """아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요.
 
+⚠️ 분석 전 반드시 확인하세요:
+- X로 시작하는 6자리 직원 ID(예: X026001)가 있으면 lookup_employee 도구를 즉시 호출하세요.
+- TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 있으면 lookup_transaction_code 도구를 즉시 호출하세요.
+- lhs 숫자 형태 도메인 ID(예: lhs1)가 있으면 lookup_domain 도구를 즉시 호출하세요.
+도구 조회 없이 JSON을 바로 반환하지 마세요.
+
 {{
   "severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나",
   "title": "장애를 한 줄로 설명하는 제목 (한국어, 60자 이내)",
