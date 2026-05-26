@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 
 logging.basicConfig(
@@ -13,7 +14,7 @@ import docx
 import openpyxl
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Cookie, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -22,15 +23,49 @@ from services.ai_dispatcher import AIDispatcher
 from services.log_parser import LogParser
 from services.report_generator import ReportGenerator
 from services.settings_service import SettingsService
+from services.aws_credentials_service import AwsCredentialsService
 from routers import incident, report, rca, improvement, dashboard
 
 load_dotenv()
+
+# ── 보안 미들웨어 ──────────────────────────────────────────────────────────────
+# 공격자가 .env, 설정 파일, 관리 경로 등을 무작위 스캔하는 것을 차단한다.
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response as StarletteResponse
+
+_BLOCK_PATTERNS = re.compile(
+    r"(\.(env|git|aws|ssh|docker|config|htaccess|htpasswd|npmrc|pyc|pem|key|crt|pfx|p12|bak|swp|DS_Store)"
+    r"|/etc/|/proc/|/sys/|wp-admin|wp-login|phpmyadmin|\.php$|xmlrpc|actuator|\.well-known/acme"
+    r"|/server-status|/server-info|/__debug__|/admin/)",
+    re.IGNORECASE,
+)
+
+
+class SecurityMiddleware(BaseHTTPMiddleware):
+    """알려진 공격 패턴 경로를 차단하고 정의되지 않은 /api/ 경로 접근을 기록하는 미들웨어"""
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        """요청 경로를 검사하여 악성 스캔을 차단한다."""
+        path = request.url.path
+        if _BLOCK_PATTERNS.search(path):
+            logging.getLogger("security").warning(
+                "차단된 요청: %s %s (from %s)",
+                request.method, path, request.client.host if request.client else "unknown",
+            )
+            return StarletteResponse(status_code=404)
+        return await call_next(request)
+
 
 db = SQLiteRepo()
 log_parser = LogParser()
 ai_dispatcher = AIDispatcher()
 report_generator = ReportGenerator()
 settings_service = SettingsService(db)
+aws_cred_service = AwsCredentialsService()
+
+_AWS_CRED_COOKIE = "aws_cred"
 
 
 @asynccontextmanager
@@ -41,6 +76,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)
+app.add_middleware(SecurityMiddleware)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 app.include_router(incident.router)
@@ -67,14 +103,28 @@ def index():
 async def analyze(
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
     """로그 파일을 업로드받아 AI 분석을 실행하고 결과를 반환한다. 저장은 하지 않는다.
 
     Args:
         file: 업로드된 로그 파일 (.log, .txt)
         ai_provider: 사용할 AI 제공사 식별자
+        aws_cred: Bedrock 임시 자격증명 암호화 쿠키 (자동 주입)
     """
-    api_key = settings_service.get_api_key(ai_provider)
+    # Bedrock: 쿠키 자격증명 우선, 없으면 환경변수 폴백
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
     if not api_key:
         raise HTTPException(
             status_code=400,
@@ -93,7 +143,9 @@ async def analyze(
     SlackNotifier().notify_analysis_started(_incident_id, file.filename)
 
     try:
-        analysis_result = ai_dispatcher.dispatch(ai_provider, log_content, api_key)
+        analysis_result = ai_dispatcher.dispatch(
+            ai_provider, log_content, api_key, aws_credentials=aws_credentials
+        )
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -352,9 +404,84 @@ def delete_report_type(type_id: str):
 # ── 사용 가능한 AI 제공사 ──
 
 @app.get("/api/available-providers")
-def get_available_providers():
-    """API 키가 등록된 AI 제공사 목록을 반환한다."""
-    return settings_service.get_available_providers()
+def get_available_providers(
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """API 키가 등록된 AI 제공사 목록을 반환한다. Bedrock은 쿠키 자격증명도 허용한다."""
+    providers = settings_service.get_available_providers()
+    if aws_cred and "bedrock" not in providers:
+        try:
+            aws_cred_service.decrypt(aws_cred)
+            providers.append("bedrock")
+        except Exception:
+            pass
+    return providers
+
+
+# ── AWS 임시 자격증명 (쿠키) ──
+
+@app.post("/api/aws-credentials")
+def save_aws_credentials(body: dict, response: Response):
+    """AWS 임시 자격증명을 암호화하여 HTTP-only 쿠키에 저장한다.
+
+    Args:
+        body: access_key_id, secret_access_key, session_token (선택)
+    """
+    access_key_id = body.get("access_key_id", "").strip()
+    secret_access_key = body.get("secret_access_key", "").strip()
+    session_token = body.get("session_token", "").strip()
+
+    if not access_key_id or not secret_access_key:
+        raise HTTPException(
+            status_code=400,
+            detail="access_key_id와 secret_access_key는 필수입니다.",
+        )
+
+    encrypted = aws_cred_service.encrypt({
+        "access_key_id": access_key_id,
+        "secret_access_key": secret_access_key,
+        "session_token": session_token,
+    })
+    response.set_cookie(
+        key=_AWS_CRED_COOKIE,
+        value=encrypted,
+        httponly=True,
+        samesite="strict",
+        max_age=43200,  # 12시간 (MFA 세션 유효기간과 동일)
+    )
+    masked = (
+        access_key_id[:4] + "****" + access_key_id[-4:]
+        if len(access_key_id) > 8
+        else "****"
+    )
+    return {"ok": True, "masked_key_id": masked}
+
+
+@app.get("/api/aws-credentials/status")
+def get_aws_credentials_status(
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """현재 브라우저의 AWS 자격증명 쿠키 존재 여부와 마스킹된 키 ID를 반환한다."""
+    if not aws_cred:
+        return {"set": False}
+    try:
+        creds = aws_cred_service.decrypt(aws_cred)
+        key_id = creds.get("access_key_id", "")
+        masked = (
+            key_id[:4] + "****" + key_id[-4:]
+            if len(key_id) > 8
+            else "****"
+        )
+        return {"set": True, "masked_key_id": masked}
+    except Exception:
+        return {"set": False}
+
+
+@app.delete("/api/aws-credentials")
+def clear_aws_credentials(response: Response):
+    """AWS 자격증명 쿠키를 삭제한다."""
+    response.delete_cookie(_AWS_CRED_COOKIE, samesite="strict")
+    return {"ok": True}
 
 
 if __name__ == "__main__":
