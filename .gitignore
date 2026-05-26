@@ -8,6 +8,8 @@
 ### Project Specific ###
 incident_autopsy.db
 *.pyc
+*.pem
+*.key
 
 ### Eclipse ###
 .metadata

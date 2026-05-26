@@ -162,7 +162,7 @@ class BedrockClient(BaseAIClient):
         """
         secret = os.getenv("AWS_SECRET_ACCESS_KEY", "")
         token = os.getenv("AWS_SESSION_TOKEN", "")
-        region = os.getenv("AWS_REGION", "ap-northeast-2")
+        region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
 
         def _mask(v: str) -> str:
             """자격증명 값을 앞 4자만 보이고 나머지를 마스킹한다."""
