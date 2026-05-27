@@ -294,37 +294,24 @@ main {
 .btn-copy:hover { color: var(--text); border-color: var(--border-bright); background: #fff; }
 
 /* 분석 결과 아이템 */
-.analysis-grid { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.analysis-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .analysis-item {
-  border-radius: 8px; padding: 13px 15px;
+  border-radius: 8px; padding: 12px 15px;
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-left: 3px solid transparent;
 }
 .analysis-item-label {
   font-size: 10px; font-weight: 700; text-transform: uppercase;
   letter-spacing: .07em; margin-bottom: 5px;
+  color: var(--text-subtle);
 }
 .analysis-item-content { font-size: 13px; color: var(--text); line-height: 1.75; white-space: pre-wrap; }
 .analysis-summary {
-  background: rgba(91,33,182,0.05);
-  border-left: 3px solid rgba(91,33,182,0.35);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
   border-radius: 8px; padding: 12px 15px;
-  font-size: 13px; color: var(--text); line-height: 1.75; margin-bottom: 10px; white-space: pre-wrap;
+  font-size: 13px; color: var(--text); line-height: 1.75; margin-bottom: 8px; white-space: pre-wrap;
 }
-
-.analysis-item--cause      { border-left-color: var(--red); }
-.analysis-item--cause      .analysis-item-label { color: var(--red); }
-.analysis-item--evidence   { border-left-color: #2563EB; }
-.analysis-item--evidence   .analysis-item-label { color: #2563EB; }
-.analysis-item--impact     { border-left-color: var(--amber); }
-.analysis-item--impact     .analysis-item-label { color: var(--amber); }
-.analysis-item--recommend  { border-left-color: var(--green); }
-.analysis-item--recommend  .analysis-item-label { color: var(--green); }
-.analysis-item--components { border-left-color: var(--accent); }
-.analysis-item--components .analysis-item-label { color: var(--accent); }
-.analysis-item--actions    { border-left-color: #C2410C; }
-.analysis-item--actions    .analysis-item-label { color: #C2410C; }
 
 .analysis-header-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .analysis-title { font-size: 14px; font-weight: 700; color: var(--text); }
