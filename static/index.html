@@ -248,6 +248,30 @@
         <canvas id="trendChart" height="180"></canvas>
       </div>
     </div>
+    <!-- 필터 바 -->
+    <div class="filter-bar">
+      <div class="filter-group">
+        <select id="filterProvider" onchange="applyFilter()" style="min-width:150px;">
+          <option value="">전체 AI</option>
+        </select>
+        <select id="filterStatus" onchange="applyFilter()" style="min-width:120px;">
+          <option value="">전체 상태</option>
+          <option value="completed">완료</option>
+          <option value="failed">실패</option>
+          <option value="analyzing">분석 중</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <button class="filter-sort-btn" id="sortBtn" onclick="toggleSort()">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="1" y1="3" x2="11" y2="3"/><line x1="3" y1="6" x2="9" y2="6"/><line x1="5" y1="9" x2="7" y2="9"/>
+          </svg>
+          최신순
+        </button>
+        <span class="filter-count" id="filterCount"></span>
+      </div>
+    </div>
+
     <div class="card card-table">
       <div class="table-wrap">
         <table>
@@ -267,6 +291,9 @@
         </table>
       </div>
     </div>
+
+    <!-- 페이지네이션 -->
+    <div class="pagination" id="pagination"></div>
   </div>
 
   <!-- ══ Screen 3: 관리 ══ -->
@@ -388,6 +415,9 @@
 
 </main>
 
+<!-- ══ 토스트 알림 ══ -->
+<div id="toastContainer" class="toast-container"></div>
+
 <!-- ══ 모달: 오류 이력 상세 ══ -->
 <div class="modal-overlay" id="detailOverlay" onclick="closeOverlay(event,'detailOverlay')">
   <div class="modal">
@@ -466,6 +496,23 @@
 
 <script>
 const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT', bedrock:'Bedrock (Claude Sonnet)' };
+
+/** 화면 하단에 토스트 알림을 표시한다.
+ * @param {string} message - 표시할 메시지
+ * @param {'success'|'error'|'info'} type - 알림 타입
+ */
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `<span class="toast-icon">${type==='success'?'✓':type==='error'?'✕':'ℹ'}</span><span>${message}</span>`;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 320);
+  }, 3000);
+}
 
 // ── 탭 전환 ──
 document.querySelectorAll('.tab').forEach(tab => {
@@ -687,12 +734,14 @@ async function saveIncident(silent = false) {
     btn.textContent = '✓ 저장됨';
     document.getElementById('saveError').innerHTML = '';
     loadStats();
+    if (!silent) showToast('이력에 저장되었습니다.');
   } else {
     const data = await res.json();
     document.getElementById('saveError').innerHTML =
       `<div class="error-box">${data.detail}</div>`;
     btn.disabled = false;
     btn.textContent = '이력에 저장';
+    showToast(data.detail || '저장에 실패했습니다.', 'error');
   }
 }
 
@@ -734,49 +783,119 @@ async function copyReport() {
 // ══ 오류 이력 ══
 
 /** 장애 분석 이력 목록을 API에서 조회하여 테이블에 렌더링하고 차트를 갱신한다. */
+// 이력 전체 데이터 + 필터/정렬/페이지 상태
+let _historyAll = [];
+let _historySortAsc = false;  // 기본 최신순(내림차)
+const HISTORY_PAGE_SIZE = 10;
+let _historyPage = 1;
+
 async function loadHistory() {
   const res = await fetch('/api/reports');
-  const list = await res.json();
-  renderCharts(list);
-  const tbody = document.getElementById('historyBody');
+  _historyAll = await res.json();
+  renderCharts(_historyAll);
 
-  // KPI 통계 집계
-  const total = list.length;
-  const completed = list.filter(r => r.status === 'completed').length;
+  // KPI 집계
+  const total = _historyAll.length;
+  const completed = _historyAll.filter(r => r.status === 'completed').length;
   const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
-  const critical = list.filter(r => r.analysis_result?.severity === 'CRITICAL').length;
+  const critical = _historyAll.filter(r => r.analysis_result?.severity === 'CRITICAL').length;
   const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const thisWeek = list.filter(r => new Date(r.created_at).getTime() >= weekAgo).length;
+  const thisWeek = _historyAll.filter(r => new Date(r.created_at).getTime() >= weekAgo).length;
   document.getElementById('histStatTotal').textContent    = total;
   document.getElementById('histStatSuccess').textContent  = total > 0 ? successRate + '%' : '—';
   document.getElementById('histStatCritical').textContent = critical;
   document.getElementById('histStatWeek').textContent     = thisWeek;
 
+  // 필터 AI 목록 동적 생성
+  const providers = [...new Set(_historyAll.map(r => r.ai_provider))];
+  const sel = document.getElementById('filterProvider');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">전체 AI</option>' +
+    providers.map(p => `<option value="${p}"${p===cur?' selected':''}>${PROVIDER_LABEL[p]||p}</option>`).join('');
+
+  _historyPage = 1;
+  renderHistoryTable();
+}
+
+/** 필터·정렬 적용 후 테이블을 다시 그린다. */
+function applyFilter() { _historyPage = 1; renderHistoryTable(); }
+
+/** 날짜 정렬 방향을 토글한다. */
+function toggleSort() {
+  _historySortAsc = !_historySortAsc;
+  const btn = document.getElementById('sortBtn');
+  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="1" y1="3" x2="11" y2="3"/><line x1="3" y1="6" x2="9" y2="6"/><line x1="5" y1="9" x2="7" y2="9"/>
+  </svg> ${_historySortAsc ? '오래된순' : '최신순'}`;
+  renderHistoryTable();
+}
+
+/** 필터·정렬·페이지 상태를 반영해 테이블과 페이지네이션을 렌더링한다. */
+function renderHistoryTable() {
+  const provider = document.getElementById('filterProvider').value;
+  const status   = document.getElementById('filterStatus').value;
+
+  let list = _historyAll.filter(r =>
+    (!provider || r.ai_provider === provider) &&
+    (!status   || r.status === status)
+  );
+  list.sort((a, b) => {
+    const d = new Date(a.created_at) - new Date(b.created_at);
+    return _historySortAsc ? d : -d;
+  });
+
+  const countEl = document.getElementById('filterCount');
+  countEl.textContent = list.length < _historyAll.length
+    ? `${list.length} / ${_historyAll.length}건` : `총 ${list.length}건`;
+
+  const totalPages = Math.max(1, Math.ceil(list.length / HISTORY_PAGE_SIZE));
+  if (_historyPage > totalPages) _historyPage = totalPages;
+  const page = list.slice((_historyPage-1)*HISTORY_PAGE_SIZE, _historyPage*HISTORY_PAGE_SIZE);
+
+  const tbody = document.getElementById('historyBody');
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span>분석된 이력이 없습니다.</td></tr>';
-    return;
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span><br>조건에 맞는 이력이 없습니다</td></tr>';
+  } else {
+    tbody.innerHTML = page.map(r => {
+      const dt = new Date(r.created_at);
+      const dateStr = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      const statusBadge = {
+        completed: '<span class="badge badge-completed">완료</span>',
+        failed:    '<span class="badge badge-failed">실패</span>',
+        analyzing: '<span class="badge badge-analyzing">분석 중</span>',
+      }[r.status] || r.status;
+      const reportBadge = r.generated_report_count > 0
+        ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
+      return `<tr>
+        <td style="color:var(--text-muted);font-size:12px;">${dateStr}</td>
+        <td>${r.log_filename}</td>
+        <td>${PROVIDER_LABEL[r.ai_provider] || r.ai_provider}</td>
+        <td>${statusBadge}</td>
+        <td>${reportBadge}</td>
+        <td><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
+      </tr>`;
+    }).join('');
   }
 
-  tbody.innerHTML = list.map(r => {
-    const dt = new Date(r.created_at);
-    const dateStr = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-    const statusBadge = {
-      completed: '<span class="badge badge-completed">완료</span>',
-      failed:    '<span class="badge badge-failed">실패</span>',
-      analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-    }[r.status] || r.status;
-    const reportBadge = r.generated_report_count > 0
-      ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
-    return `<tr>
-      <td style="color:var(--text-muted);font-size:12px;">${dateStr}</td>
-      <td>${r.log_filename}</td>
-      <td>${PROVIDER_LABEL[r.ai_provider] || r.ai_provider}</td>
-      <td>${statusBadge}</td>
-      <td>${reportBadge}</td>
-      <td><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
-    </tr>`;
-  }).join('');
+  // 페이지네이션
+  const pg = document.getElementById('pagination');
+  if (totalPages <= 1) { pg.innerHTML = ''; return; }
+  let html = `<button class="pg-btn" onclick="goPage(${_historyPage-1})" ${_historyPage===1?'disabled':''}>‹</button>`;
+  for (let i = 1; i <= totalPages; i++) {
+    if (totalPages > 7 && Math.abs(i - _historyPage) > 2 && i !== 1 && i !== totalPages) {
+      if (i === 2 || i === totalPages-1) html += `<span class="pg-ellipsis">…</span>`;
+      continue;
+    }
+    html += `<button class="pg-btn${i===_historyPage?' active':''}" onclick="goPage(${i})">${i}</button>`;
+  }
+  html += `<button class="pg-btn" onclick="goPage(${_historyPage+1})" ${_historyPage===totalPages?'disabled':''}>›</button>`;
+  pg.innerHTML = html;
 }
+
+/** 특정 페이지로 이동한다.
+ * @param {number} p - 이동할 페이지 번호
+ */
+function goPage(p) { _historyPage = p; renderHistoryTable(); }
 
 /** 특정 이력의 상세 정보와 생성된 보고서 목록을 모달로 표시한다.
  * @param {string} incidentId - 장애 이력 UUID
@@ -1098,9 +1217,7 @@ async function saveApiKeys() {
       body: JSON.stringify(toSave),
     });
     loadAvailableProviders();
-    const fb = document.getElementById('saveFeedback');
-    fb.style.display = 'block';
-    setTimeout(() => fb.style.display = 'none', 3000);
+    showToast('API 키가 저장되었습니다.');
   }
 
   for (const p of providers) {
@@ -1178,9 +1295,11 @@ async function saveAwsCredentials() {
     status.textContent = `저장됨: ${data.masked_key_id}`;
     document.getElementById('badgeBedrock').innerHTML = '<span class="badge badge-valid">사용가능</span>';
     loadAvailableProviders();
+    showToast('AWS 자격증명이 저장되었습니다.');
   } else {
     status.style.color = '#B91C1C';
     status.textContent = data.detail || '저장 실패';
+    showToast(data.detail || '자격증명 저장에 실패했습니다.', 'error');
   }
 }
 

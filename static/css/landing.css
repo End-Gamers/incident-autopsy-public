@@ -60,6 +60,11 @@ body {
   filter: drop-shadow(0 2px 20px rgba(79,70,229,0.28));
 }
 
+@keyframes floatMock {
+  0%, 100% { transform: translate(-50%, -52%) translateY(0px); }
+  50%       { transform: translate(-50%, -52%) translateY(-10px); }
+}
+
 /* ── 앱 목업 카드 ── */
 .app-mock {
   position: absolute; top: 50%; left: 50%;
@@ -71,6 +76,7 @@ body {
     0 2px 0 rgba(255,255,255,0.06) inset,
     0 0 0 1px rgba(255,255,255,0.07),
     0 32px 72px rgba(0,0,0,0.40);
+  animation: floatMock 7s ease-in-out infinite;
 }
 .mock-header {
   padding: 12px 14px 10px;
@@ -112,7 +118,26 @@ body {
 }
 
 /* ── 플로팅 요소 공통 ── */
+@keyframes floatA {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-10px); }
+}
+@keyframes floatB {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-7px); }
+}
+@keyframes floatC {
+  0%, 100% { transform: translateX(-50%) translateY(0px); }
+  50%       { transform: translateX(-50%) translateY(-8px); }
+}
+
 .float { position: absolute; }
+.pill-1         { animation: floatB 5.2s ease-in-out infinite; animation-delay: 0s; }
+.pill-2         { animation: floatB 4.8s ease-in-out infinite; animation-delay: 0.8s; }
+.pill-3         { animation: floatB 5.6s ease-in-out infinite; animation-delay: 1.4s; }
+.result-card-float { animation: floatA 6s ease-in-out infinite; animation-delay: 0.3s; }
+.stats-card-float  { animation: floatA 5.5s ease-in-out infinite; animation-delay: 1s; }
+.cta-pill          { animation: floatC 5s ease-in-out infinite; animation-delay: 0.5s; }
 
 /* 필 배지 */
 .pill {
