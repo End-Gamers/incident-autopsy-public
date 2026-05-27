@@ -1,0 +1,73 @@
+/* ═══════════════════════════════════════════
+   base.css — 변수, 리셋, 공통 바디 스타일
+   ═══════════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+button, input, select, textarea { font-family: inherit; font-size: inherit; }
+
+/* 디자인 토큰 */
+:root {
+  /* 배경 */
+  --bg:             #B4B6CD;
+  --surface:        rgba(255,255,255,0.55);
+  --surface-raised: rgba(255,255,255,0.75);
+  --input-bg:       rgba(255,255,255,0.60);
+
+  /* 테두리 */
+  --border:         rgba(99,102,241,0.14);
+  --border-bright:  rgba(99,102,241,0.26);
+
+  /* 텍스트 */
+  --text:           #0C0C1E;
+  --text-muted:     rgba(12,12,30,0.55);
+  --text-subtle:    rgba(12,12,30,0.32);
+
+  /* 액센트 (인디고/바이올렛) */
+  --accent:         #4F46E5;
+  --accent-end:     #7C3AED;
+  --accent-dim:     rgba(79,70,229,0.10);
+  --accent-glow:    rgba(79,70,229,0.30);
+
+  /* 상태 색 */
+  --green:          #15803D;
+  --green-dim:      rgba(21,128,61,0.10);
+  --red:            #B91C1C;
+  --red-dim:        rgba(185,28,28,0.10);
+  --amber:          #92400E;
+
+  /* 다크 버튼용 */
+  --dark:           #09090F;
+}
+
+html, body { height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* 노이즈 텍스처 오버레이 */
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  opacity: 0.022; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* 스크롤바 */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(12,12,30,0.15); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(12,12,30,0.28); }
+
+/* 페이드인 애니메이션 */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
