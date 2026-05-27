@@ -17,6 +17,33 @@ class ImprovementBody(BaseModel):
     status: str = "open"
 
 
+def _require_incident(incident_id: str):
+    """인시던트 존재 여부를 확인하고, 없으면 404를 반환한다.
+
+    Args:
+        incident_id: 인시던트 ID
+    """
+    if not db.get_incident(incident_id):
+        raise HTTPException(status_code=404, detail="인시던트를 찾을 수 없습니다.")
+
+
+def _require_improvement_ownership(incident_id: str, item_id: str) -> dict:
+    """개선방안이 해당 인시던트에 속하는지 확인하고 항목을 반환한다.
+
+    Args:
+        incident_id: 인시던트 ID
+        item_id: 개선방안 항목 ID
+    Returns:
+        개선방안 딕셔너리
+    Raises:
+        HTTPException 404: 개선방안이 없거나 해당 인시던트 소속이 아닐 때
+    """
+    item = db.get_improvement(item_id)
+    if not item or item.get("incident_id") != incident_id:
+        raise HTTPException(status_code=404, detail="개선방안을 찾을 수 없습니다.")
+    return item
+
+
 @router.get("/incidents/{incident_id}/improvements")
 def get_improvements(incident_id: str):
     """인시던트의 개선방안 목록을 반환한다.
@@ -26,8 +53,7 @@ def get_improvements(incident_id: str):
     Returns:
         개선방안 항목 리스트
     """
-    if not db.get_incident(incident_id):
-        raise HTTPException(status_code=404, detail="인시던트를 찾을 수 없습니다.")
+    _require_incident(incident_id)
     return db.get_improvements(incident_id)
 
 
@@ -41,8 +67,7 @@ def create_improvement(incident_id: str, body: ImprovementBody):
     Returns:
         생성된 개선방안 항목
     """
-    if not db.get_incident(incident_id):
-        raise HTTPException(status_code=404, detail="인시던트를 찾을 수 없습니다.")
+    _require_incident(incident_id)
     return db.create_improvement(incident_id, body.model_dump())
 
 
@@ -57,6 +82,7 @@ def update_improvement(incident_id: str, item_id: str, body: ImprovementBody):
     Returns:
         수정된 개선방안 항목
     """
+    _require_improvement_ownership(incident_id, item_id)
     updated = db.update_improvement(item_id, body.model_dump())
     if not updated:
         raise HTTPException(status_code=404, detail="개선방안을 찾을 수 없습니다.")
@@ -73,6 +99,6 @@ def delete_improvement(incident_id: str, item_id: str):
     Returns:
         삭제 성공 여부
     """
-    if not db.delete_improvement(item_id):
-        raise HTTPException(status_code=404, detail="개선방안을 찾을 수 없습니다.")
+    _require_improvement_ownership(incident_id, item_id)
+    db.delete_improvement(item_id)
     return {"ok": True}

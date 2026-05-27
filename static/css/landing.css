@@ -1,0 +1,286 @@
+/* ═══════════════════════════════════════════
+   landing.css — 랜딩 페이지 전용 스타일
+   ═══════════════════════════════════════════ */
+
+/* 랜딩 전용 변수 (base.css 오버라이드) */
+:root {
+  --bg:      #B4B6CD;
+  --muted:   rgba(12,12,30,0.52);
+  --subtle:  rgba(12,12,30,0.28);
+  --purple:  #4F46E5;
+  --purple2: #7C3AED;
+  --card:    rgba(255,255,255,0.60);
+  --accent:  #4F46E5;
+}
+
+/* 랜딩은 height:100% 해제 — 콘텐츠 길이만큼 배경이 이어지도록 */
+html, body { height: auto; min-height: 100%; }
+
+/* 배경 mesh gradient — fixed로 고정해 스크롤해도 끊기지 않음 */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50%  10%, rgba(99,102,241,0.28) 0%, transparent 55%),
+    radial-gradient(ellipse 55% 50% at 95%  80%, rgba(139,92,246,0.20) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 55% at  0%  60%, rgba(99,102,241,0.14) 0%, transparent 55%),
+    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(124,58,237,0.12) 0%, transparent 50%);
+  background-attachment: fixed;
+}
+
+/* 네비/푸터는 components.css의 .site-nav, footer 공통 스타일 사용 */
+
+/* ── 히어로 ── */
+.hero {
+  position: relative; min-height: 100vh;
+  display: flex; flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 48px 64px;
+  overflow: hidden;
+}
+
+/* 거대한 배경 텍스트 */
+.bg-word {
+  position: absolute;
+  font-size: clamp(130px, 17vw, 220px);
+  font-weight: 900; letter-spacing: -0.05em; line-height: 0.85;
+  color: rgba(255,255,255,0.55);
+  user-select: none; pointer-events: none; white-space: nowrap;
+}
+.bg-word-1 { top: 12%; left: -0.03em; }
+.bg-word-2 { top: calc(12% + 0.82em); left: 0.06em; }
+
+/* 스크립트 폰트 오버레이 */
+.script-overlay {
+  position: absolute;
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(64px, 9vw, 118px);
+  color: var(--accent);
+  white-space: nowrap; user-select: none; pointer-events: none;
+  top: calc(12% + 0.45em); left: 0.04em;
+  filter: drop-shadow(0 2px 20px rgba(79,70,229,0.28));
+}
+
+@keyframes floatMock {
+  0%, 100% { transform: translate(-50%, -52%) translateY(0px); }
+  50%       { transform: translate(-50%, -52%) translateY(-10px); }
+}
+
+/* ── 앱 목업 카드 ── */
+.app-mock {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -52%);
+  width: clamp(250px, 28vw, 340px);
+  background: #09090F;
+  border-radius: 18px; overflow: hidden;
+  box-shadow:
+    0 2px 0 rgba(255,255,255,0.06) inset,
+    0 0 0 1px rgba(255,255,255,0.07),
+    0 32px 72px rgba(0,0,0,0.40);
+  animation: floatMock 7s ease-in-out infinite;
+}
+.mock-header {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  display: flex; align-items: center; gap: 7px;
+}
+.mock-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.mock-tabs { display: flex; gap: 1px; margin-left: 6px; }
+.mock-tab {
+  font-size: 10px; font-weight: 500; padding: 3px 8px;
+  border-radius: 5px; color: rgba(255,255,255,0.30);
+}
+.mock-tab.active { background: rgba(79,70,229,0.22); color: #A78BFA; }
+.mock-body { padding: 14px; }
+.mock-upload {
+  border: 1.5px dashed rgba(255,255,255,0.10);
+  border-radius: 9px; padding: 18px; text-align: center;
+  margin-bottom: 10px; background: rgba(255,255,255,0.015);
+}
+.mock-upload-icon {
+  width: 28px; height: 28px; margin: 0 auto 8px;
+  background: rgba(255,255,255,0.05); border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+}
+.mock-upload-icon svg { width: 14px; height: 14px; opacity: 0.5; }
+.mock-upload-text { font-size: 10px; color: rgba(255,255,255,0.28); }
+.mock-upload-text span { color: #A78BFA; }
+.mock-select {
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 7px; padding: 8px 11px; font-size: 10px;
+  color: rgba(255,255,255,0.22); width: 100%; margin-bottom: 9px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.mock-btn {
+  background: linear-gradient(135deg, var(--accent), var(--accent-end));
+  color: rgba(255,255,255,0.45);
+  border-radius: 7px; padding: 9px;
+  font-size: 11px; font-weight: 600; text-align: center;
+}
+
+/* ── 플로팅 요소 공통 ── */
+@keyframes floatA {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-10px); }
+}
+@keyframes floatB {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-7px); }
+}
+@keyframes floatC {
+  0%, 100% { transform: translateX(-50%) translateY(0px); }
+  50%       { transform: translateX(-50%) translateY(-8px); }
+}
+
+.float { position: absolute; }
+.pill-1         { animation: floatB 5.2s ease-in-out infinite; animation-delay: 0s; }
+.pill-2         { animation: floatB 4.8s ease-in-out infinite; animation-delay: 0.8s; }
+.pill-3         { animation: floatB 5.6s ease-in-out infinite; animation-delay: 1.4s; }
+.result-card-float { animation: floatA 6s ease-in-out infinite; animation-delay: 0.3s; }
+.stats-card-float  { animation: floatA 5.5s ease-in-out infinite; animation-delay: 1s; }
+.cta-pill          { animation: floatC 5s ease-in-out infinite; animation-delay: 0.5s; }
+
+/* 필 배지 */
+.pill {
+  background: rgba(255,255,255,0.72); border-radius: 100px;
+  padding: 7px 15px; font-size: 12px; font-weight: 500; color: var(--text);
+  display: inline-flex; align-items: center; gap: 6px;
+  box-shadow: 0 4px 16px rgba(79,70,229,0.10), 0 0 0 1px rgba(255,255,255,0.60);
+  white-space: nowrap;
+}
+.pill-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.pill-icon { display: flex; align-items: center; }
+.pill-icon svg { width: 13px; height: 13px; opacity: 0.6; }
+.pill-1 { top: 28%; left: 6%; }
+.pill-2 { top: 23%; right: 18%; }
+.pill-3 { top: 35%; right: 6%; }
+
+/* 플로팅 분석 결과 카드 (왼쪽) */
+.result-card-float {
+  left: 3%; top: 46%;
+  background: rgba(255,255,255,0.82);
+  border-radius: 16px; padding: 18px 20px;
+  width: clamp(175px, 19vw, 220px);
+  box-shadow: 0 12px 40px rgba(79,70,229,0.12), 0 0 0 1px rgba(255,255,255,0.65);
+}
+.rc-label {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.09em;
+  text-transform: uppercase; color: var(--text-muted); margin-bottom: 9px;
+}
+.rc-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(185,28,28,0.09); color: #B91C1C;
+  border-radius: 5px; padding: 3px 8px;
+  font-size: 10px; font-weight: 700; margin-bottom: 10px;
+}
+.rc-line {
+  height: 6px; border-radius: 3px; background: rgba(12,12,30,0.07); margin-bottom: 5px;
+}
+
+/* 플로팅 통계 카드 (오른쪽) */
+.stats-card-float {
+  right: 3%; top: 42%;
+  background: var(--dark);
+  border-radius: 16px; padding: 18px 20px;
+  width: clamp(145px, 16vw, 190px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.28), 0 0 0 1px rgba(255,255,255,0.06);
+}
+.sc-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 13px; }
+.sc-row:last-child { margin-bottom: 0; }
+.sc-label { font-size: 10px; color: rgba(255,255,255,0.38); }
+.sc-val { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.sc-val.purple { color: #A78BFA; }
+.sc-val.green  { color: #4ADE80; }
+.sc-val.red    { color: #F87171; }
+.sc-divider { height: 1px; background: rgba(255,255,255,0.06); margin-bottom: 13px; }
+
+/* 하단 pill */
+.cta-pill {
+  position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%);
+  background: var(--dark); color: white;
+  border-radius: 100px; padding: 11px 24px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.22), 0 0 0 1px rgba(255,255,255,0.07);
+  display: flex; align-items: center; gap: 9px;
+}
+.cta-pill-sep { width: 1px; height: 13px; background: rgba(255,255,255,0.18); }
+.cta-pill-date { color: rgba(255,255,255,0.40); font-weight: 400; }
+
+/* 하단 헤드라인 */
+.hero-bottom {
+  position: relative; z-index: 2;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+}
+.hero-headline {
+  font-size: clamp(28px, 4.5vw, 58px);
+  font-weight: 900; letter-spacing: -0.04em; line-height: 1.05;
+  max-width: 560px; text-transform: uppercase;
+}
+.hero-sub-block, .hero-sub { max-width: 260px; text-align: right; flex-shrink: 0; }
+.hero-sub-block p, .hero-sub p { font-size: 13px; color: var(--muted); line-height: 1.7; margin-bottom: 20px; }
+
+.btn-start {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--dark); color: white;
+  border-radius: 10px; padding: 12px 22px;
+  font-size: 13px; font-weight: 600; text-decoration: none;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.22);
+  transition: transform .22s cubic-bezier(0.16,1,0.3,1), box-shadow .22s;
+}
+.btn-start:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.30); }
+.btn-start svg { width: 15px; height: 15px; }
+
+/* ── 기능 스트립 ── */
+.features-strip {
+  background: transparent; color: var(--text);
+  padding: 72px 48px;
+  display: grid; grid-template-columns: repeat(3,1fr); gap: 48px;
+}
+.feat-num {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+  color: var(--text-subtle); text-transform: uppercase; margin-bottom: 18px;
+}
+.feat-divider {
+  width: 28px; height: 2px;
+  background: linear-gradient(90deg, var(--accent), #A78BFA);
+  margin-bottom: 18px; border-radius: 2px;
+}
+.feat-title { font-size: 19px; font-weight: 700; letter-spacing: -0.03em; margin-bottom: 10px; line-height: 1.2; }
+.feat-desc { font-size: 13px; color: var(--text-muted); line-height: 1.7; }
+
+/* ── 하단 CTA ── */
+.bottom-section {
+  background: transparent;
+  padding: 110px 48px; text-align: center; position: relative; overflow: hidden;
+}
+.bottom-bg-word {
+  position: absolute; font-size: clamp(90px, 15vw, 190px);
+  font-weight: 900; letter-spacing: -0.05em; color: rgba(12,12,30,0.05);
+  top: 50%; left: 50%; transform: translate(-50%, -50%);
+  white-space: nowrap; pointer-events: none; user-select: none;
+}
+.bottom-label {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text-muted);
+  margin-bottom: 22px; position: relative; z-index: 1;
+}
+.bottom-title {
+  font-size: clamp(32px, 5vw, 60px);
+  font-weight: 900; letter-spacing: -0.04em; line-height: 1.1;
+  margin-bottom: 44px; position: relative; z-index: 1;
+}
+.bottom-title span {
+  color: var(--accent);
+}
+.btn-big {
+  display: inline-flex; align-items: center; gap: 10px;
+  background: var(--accent); color: white;
+  border-radius: 100px; padding: 18px 42px;
+  font-size: 15px; font-weight: 700; text-decoration: none;
+  position: relative; z-index: 1;
+  box-shadow: 0 8px 36px rgba(79,70,229,0.30);
+  transition: transform .22s cubic-bezier(0.16,1,0.3,1), box-shadow .22s;
+}
+.btn-big:hover { transform: translateY(-3px); box-shadow: 0 16px 52px rgba(79,70,229,0.45); }
+.btn-big svg { width: 17px; height: 17px; }
+
+/* 푸터는 components.css의 footer 공통 스타일 사용 */

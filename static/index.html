@@ -1,266 +1,259 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>incident-autopsy</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #0F1117; color: #F0F2F5; font-family: 'Inter', sans-serif; font-size: 14px; min-height: 100vh; }
-
-    /* ── 헤더 ── */
-    header { background: #1C1F26; border-bottom: 1px solid #2E3138; padding: 0 32px; position: sticky; top: 0; z-index: 100; }
-    .header-inner { max-width: 960px; margin: 0 auto; display: flex; align-items: center; gap: 32px; }
-    .logo { font-size: 16px; font-weight: 600; padding: 20px 0; white-space: nowrap; }
-    nav { display: flex; }
-    .tab { padding: 20px; font-size: 14px; color: #8B8FA8; cursor: pointer; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; white-space: nowrap; }
-    .tab:hover { color: #F0F2F5; }
-    .tab.active { color: #F0F2F5; font-weight: 600; border-bottom-color: #4F8EF7; }
-
-    /* ── 레이아웃 ── */
-    main { max-width: 960px; margin: 0 auto; padding: 32px; }
-    .page { display: none; }
-    .page.active { display: block; }
-    .page-title { font-size: 20px; font-weight: 600; margin-bottom: 24px; }
-    .section-divider { font-size: 12px; font-weight: 600; color: #8B8FA8; text-transform: uppercase; letter-spacing: .05em; padding-bottom: 12px; border-bottom: 1px solid #2E3138; margin-bottom: 16px; margin-top: 32px; }
-    .section-divider:first-of-type { margin-top: 0; }
-
-    /* ── 카드 ── */
-    .card { background: #1C1F26; border: 1px solid #2E3138; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-    .card-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
-    .section-label { font-size: 12px; color: #8B8FA8; margin-bottom: 8px; }
-
-    /* ── 업로드 ── */
-    .upload-area { border: 2px dashed #2E3138; border-radius: 12px; background: #141720; padding: 48px 40px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
-    .upload-area:hover, .upload-area.drag-over { border-color: #4F8EF7; background: #1A2035; }
-    .upload-area input[type="file"] { display: none; }
-    .upload-area.has-file { border-color: #22C55E; }
-    .upload-icon { font-size: 32px; margin-bottom: 12px; color: #8B8FA8; }
-    .upload-text { color: #8B8FA8; margin-bottom: 12px; }
-    .upload-hint { font-size: 12px; color: #8B8FA8; }
-    .file-selected { color: #22C55E; font-weight: 600; margin-bottom: 4px; }
-    .upload-area-sm { border: 2px dashed #2E3138; border-radius: 12px; background: #141720; padding: 32px 24px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; margin-bottom: 8px; }
-    .upload-area-sm:hover, .upload-area-sm.drag-over { border-color: #4F8EF7; background: #1A2035; }
-    .upload-area-sm.has-file { border-color: #22C55E; }
-    .upload-area-sm input[type="file"] { display: none; }
-
-    /* ── 버튼 ── */
-    .btn-primary { background: #4F8EF7; color: #fff; border: none; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-weight: 600; font-family: 'Inter', sans-serif; cursor: pointer; transition: opacity .15s; }
-    .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
-    .btn-secondary { background: transparent; color: #8B8FA8; border: 1px solid #2E3138; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; }
-    .btn-secondary:hover { color: #F0F2F5; border-color: #8B8FA8; }
-    .btn-danger { background: transparent; color: #EF4444; border: 1px solid #EF4444; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; }
-    .btn-link { background: none; border: none; color: #4F8EF7; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; padding: 0; }
-    .btn-link:hover { text-decoration: underline; }
-    .btn-link-danger { background: none; border: none; color: #EF4444; font-size: 13px; font-family: 'Inter', sans-serif; cursor: pointer; padding: 0; }
-    .btn-link-danger:hover { text-decoration: underline; }
-    .btn-toggle { background: transparent; border: 1px solid #2E3138; border-radius: 8px; color: #8B8FA8; font-size: 12px; font-family: 'Inter', sans-serif; padding: 10px 12px; cursor: pointer; white-space: nowrap; }
-    .btn-toggle:hover { color: #F0F2F5; border-color: #8B8FA8; }
-
-    /* ── 인풋 ── */
-    select { background: #141720; border: 1px solid #2E3138; border-radius: 8px; padding: 10px 36px 10px 14px; color: #F0F2F5; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238B8FA8' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; min-width: 200px; flex: 1; }
-    select:focus { outline: none; border-color: #4F8EF7; }
-    input[type="text"], input[type="password"] { background: #141720; border: 1px solid #2E3138; border-radius: 8px; padding: 10px 14px; color: #F0F2F5; font-size: 14px; font-family: 'Inter', sans-serif; width: 100%; }
-    input:focus { outline: none; border-color: #4F8EF7; }
-    input::placeholder { color: #8B8FA8; }
-    .input-row { display: flex; gap: 8px; align-items: center; }
-    .input-row input { flex: 1; }
-
-    /* ── 배지 ── */
-    .badge { display: inline-block; border-radius: 6px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
-    .badge-analyzing { background: #1D3461; color: #3B82F6; }
-    .badge-completed  { background: #14301F; color: #22C55E; }
-    .badge-failed     { background: #2D1B1B; color: #EF4444; }
-    .badge-report     { background: #1C2340; color: #818CF8; }
-    .badge-valid      { background: #14301F; color: #22C55E; }
-    .badge-invalid    { background: #2D1B1B; color: #EF4444; }
-
-    .key-card-header  { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-    .key-card-header .card-title { margin-bottom: 0; }
-
-    /* ── 출력 ── */
-    .output-area { background: #141720; border-radius: 8px; padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #C9D1E0; white-space: pre-wrap; max-height: 320px; overflow-y: auto; line-height: 1.6; }
-
-    /* ── 에러 ── */
-    .error-box { background: #2D1B1B; border-left: 4px solid #EF4444; border-radius: 8px; padding: 14px 16px; color: #EF4444; margin-top: 12px; }
-
-    /* ── 테이블 ── */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    thead th { background: #141720; color: #8B8FA8; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 12px 16px; text-align: left; }
-    tbody td { padding: 14px 16px; border-bottom: 1px solid #2E3138; }
-    tbody tr:hover td { background: #21242D; }
-    tbody tr:last-child td { border-bottom: none; }
-    .empty-state { text-align: center; padding: 48px; color: #8B8FA8; }
-
-    /* ── 보고서 목록 ── */
-    .report-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-    .report-item { display: flex; align-items: center; justify-content: space-between; background: #141720; border-radius: 8px; padding: 10px 14px; }
-    .report-item-name { color: #4F8EF7; cursor: pointer; font-size: 13px; }
-    .report-item-name:hover { text-decoration: underline; }
-    .report-item-right { display: flex; align-items: center; gap: 16px; }
-    .report-item-date { font-size: 12px; color: #8B8FA8; }
-    .generate-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-
-    /* ── 로딩 ── */
-    .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #4F8EF7; border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; margin-right: 8px; vertical-align: middle; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .loading-box { background: #141720; border-radius: 8px; padding: 32px; text-align: center; color: #8B8FA8; }
-
-    /* ── 분석 결과 ── */
-    .result-section { display: none; }
-
-    /* 분석 항목 카드 그리드 */
-    .analysis-grid { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-    .analysis-item { border-radius: 8px; padding: 14px 16px; background: #141720; border-left: 4px solid transparent; }
-    .analysis-item-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
-    .analysis-item-content { font-size: 13px; color: #C9D1E0; line-height: 1.7; white-space: pre-wrap; }
-    .analysis-item--cause     { border-left-color: #EF4444; }
-    .analysis-item--cause     .analysis-item-label { color: #EF4444; }
-    .analysis-item--evidence  { border-left-color: #4F8EF7; }
-    .analysis-item--evidence  .analysis-item-label { color: #4F8EF7; }
-    .analysis-item--impact    { border-left-color: #F59E0B; }
-    .analysis-item--impact    .analysis-item-label { color: #F59E0B; }
-    .analysis-item--recommend { border-left-color: #22C55E; }
-    .analysis-item--recommend .analysis-item-label { color: #22C55E; }
-    .analysis-item--components { border-left-color: #818CF8; }
-    .analysis-item--components .analysis-item-label { color: #818CF8; }
-    .analysis-item--actions    { border-left-color: #F97316; }
-    .analysis-item--actions    .analysis-item-label { color: #F97316; }
-
-    /* 분석 결과 헤더 (severity + title) */
-    .analysis-header-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-    .analysis-title { font-size: 15px; font-weight: 600; color: #F0F2F5; }
-
-    /* severity 배지 */
-    .severity-badge { display: inline-flex; align-items: center; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; letter-spacing: .08em; border: 1px solid; white-space: nowrap; }
-    .severity-CRITICAL { background: #2D1B1B; color: #EF4444; border-color: #EF4444; }
-    .severity-HIGH     { background: #2A1E12; color: #F97316; border-color: #F97316; }
-    .severity-MEDIUM   { background: #272214; color: #F59E0B; border-color: #F59E0B; }
-    .severity-LOW      { background: #14301F; color: #22C55E; border-color: #22C55E; }
-
-    /* 요약 박스 */
-    .analysis-summary { background: #141720; border-left: 4px solid #4F8EF7; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #C9D1E0; line-height: 1.7; margin-bottom: 12px; white-space: pre-wrap; }
-
-    /* 영향 컴포넌트 칩 */
-    .component-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .component-chip { background: #1C2340; color: #818CF8; border-radius: 4px; padding: 3px 10px; font-size: 12px; }
-
-    /* 즉시 조치사항 목록 */
-    .priority-actions { display: flex; flex-direction: column; gap: 8px; }
-    .priority-action-item { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #C9D1E0; line-height: 1.6; }
-    .priority-action-num { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #F97316; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
-
-    /* ── 피드백 ── */
-    .save-feedback { color: #22C55E; font-size: 13px; margin-top: 12px; display: none; }
-
-    /* ── 모달 ── */
-    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200; align-items: center; justify-content: center; }
-    .modal-overlay.open { display: flex; }
-    .modal { background: #1C1F26; border: 1px solid #2E3138; border-radius: 16px; padding: 24px; max-width: 680px; width: 90%; max-height: 85vh; overflow-y: auto; }
-    .modal-sm { background: #1C1F26; border: 1px solid #2E3138; border-radius: 16px; padding: 24px; max-width: 440px; width: 90%; }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .modal-title { font-size: 16px; font-weight: 600; }
-    .modal-meta { font-size: 13px; color: #8B8FA8; margin-bottom: 4px; }
-    .modal-divider { border: none; border-top: 1px solid #2E3138; margin: 16px 0; }
-    .modal-section-title { font-size: 12px; color: #8B8FA8; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
-    .modal-body-text { font-size: 14px; color: #F0F2F5; margin-bottom: 8px; }
-    .modal-body-sub { font-size: 13px; color: #8B8FA8; margin-bottom: 20px; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
-  </style>
+  <title>Incident Autopsy</title>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
-<header>
-  <div class="header-inner">
-    <div class="logo">incident-autopsy</div>
-    <nav>
-      <div class="tab active" data-tab="analyze">로그 분석</div>
-      <div class="tab" data-tab="history">오류 이력</div>
-      <div class="tab" data-tab="manage">관리</div>
-    </nav>
+<nav class="site-nav">
+  <a href="/static/landing.html" class="nav-logo">
+    <img src="/static/logo.jpg" alt="Incident Autopsy">
+    Incident Autopsy
+  </a>
+  <div class="nav-tabs">
+    <div class="tab active" data-tab="analyze">로그 분석</div>
+    <div class="tab" data-tab="history">오류 이력</div>
+    <div class="tab" data-tab="manage">관리</div>
   </div>
-</header>
+  <a href="/static/landing.html" class="nav-cta">
+    홈으로
+    <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 6L6 1L11 6"/>
+      <path d="M2 6v5h3V8h2v3h3V6"/>
+    </svg>
+  </a>
+</nav>
 
 <main>
 
+  <!-- ══ KPI 통계 바 ══ -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card">
+      <div class="stat-value" id="statTotal">—</div>
+      <div class="stat-label">총 분석 건수</div>
+    </div>
+    <div class="stat-card stat-critical">
+      <div class="stat-value" id="statCritical">—</div>
+      <div class="stat-label">Critical 건수</div>
+    </div>
+    <div class="stat-card stat-success">
+      <div class="stat-value" id="statSuccessRate">—</div>
+      <div class="stat-label">분석 성공률</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value stat-provider-val" id="statProvider">—</div>
+      <div class="stat-label">주 사용 AI</div>
+    </div>
+  </div>
+
   <!-- ══ Screen 1: 로그 분석 ══ -->
   <div class="page active" id="page-analyze">
-    <div class="page-title">로그 분석</div>
+
+    <div class="analyze-header">
+      <h2 class="analyze-title">로그 분석</h2>
+      <p class="analyze-desc">Jennifer AMP 로그 파일을 업로드하고 AI 분석을 실행하세요</p>
+    </div>
 
     <!-- 초기 입력 폼 -->
     <div id="analyzeForm">
-      <div class="card">
-        <div class="card-title">1. 로그 파일 업로드</div>
-        <div class="upload-area" id="uploadArea">
-          <input type="file" id="fileInput" accept=".log,.txt">
-          <div class="upload-icon">📂</div>
-          <div class="upload-text" id="uploadText">
-            파일을 드래그하거나<br>
-            <span style="color:#4F8EF7;cursor:pointer;" onclick="document.getElementById('fileInput').click()">파일 선택</span> 버튼을 클릭하세요
+      <div class="analyze-steps">
+
+        <!-- Step 1: 업로드 -->
+        <div class="step-card" id="stepCard1">
+          <div class="step-card-label">
+            <span class="step-num">01</span>
+            <span class="step-card-title">로그 파일 업로드</span>
           </div>
-          <div class="upload-hint">지원 형식: .log, .txt &nbsp;/&nbsp; 최대 10MB</div>
+          <div class="upload-area" id="uploadArea">
+            <input type="file" id="fileInput" accept=".log,.txt">
+            <div class="upload-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="upload-text" id="uploadText">
+              파일을 드래그하거나&nbsp;
+              <span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>
+            </div>
+            <div class="upload-hint">.log · .txt &nbsp;/&nbsp; 최대 10MB</div>
+          </div>
+          <!-- 파일 선택 후 미리보기 -->
+          <div class="file-preview" id="filePreview" style="display:none;">
+            <div class="file-preview-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+            </div>
+            <div class="file-preview-info">
+              <div class="file-preview-name" id="previewName"></div>
+              <div class="file-preview-meta" id="previewMeta"></div>
+            </div>
+            <button class="file-preview-remove" onclick="clearFile()" title="파일 제거">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="2" y1="2" x2="10" y2="10"/><line x1="10" y1="2" x2="2" y2="10"/>
+              </svg>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-title">2. 분석 AI 선택</div>
-        <select id="aiSelect">
-          <option value="">AI를 선택하세요</option>
-        </select>
-        <div class="section-label" style="margin-top:8px;">※ 관리 탭에서 API 키가 등록된 AI만 표시됩니다</div>
-      </div>
+        <!-- Step 2: AI 선택 -->
+        <div class="step-card" id="stepCard2">
+          <div class="step-card-label">
+            <span class="step-num">02</span>
+            <span class="step-card-title">분석 AI 선택</span>
+          </div>
+          <select id="aiSelect">
+            <option value="">AI를 선택하세요</option>
+          </select>
+          <div class="step-hint">관리 탭에서 API 키가 등록된 AI만 표시됩니다</div>
+        </div>
 
-      <div id="analyzeError"></div>
-      <div style="text-align:right; margin-top:16px;">
-        <button class="btn-primary" id="analyzeBtn" disabled onclick="runAnalyze()">분석 시작</button>
+        <!-- Step 3: 실행 -->
+        <div class="step-card step-card-run" id="stepCard3">
+          <div class="step-card-label">
+            <span class="step-num">03</span>
+            <span class="step-card-title">분석 실행</span>
+          </div>
+          <div class="autosave-row">
+            <label class="autosave-label">
+              <input type="checkbox" id="autoSaveCheck" class="autosave-checkbox">
+              <span class="autosave-toggle"></span>
+              <span class="autosave-text">완료 시 자동 저장</span>
+            </label>
+          </div>
+          <div id="analyzeError"></div>
+          <button class="btn-run" id="analyzeBtn" disabled onclick="runAnalyze()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/>
+            </svg>
+            분석 시작
+          </button>
+        </div>
+
       </div>
     </div>
 
     <!-- 분석 중 -->
     <div id="analyzingBox" style="display:none;">
       <div class="card loading-box">
-        <span class="spinner"></span> AI가 로그를 분석하고 있습니다... 잠시만 기다려 주세요.
+        <div class="loading-header">
+          <div class="loading-spinner"></div>
+          <span class="loading-title">AI가 로그를 분석하고 있습니다</span>
+        </div>
+        <div class="step-list">
+          <div class="step" id="step1">
+            <span class="step-icon" id="icon1">◌</span>
+            <span class="step-text">로그 파일 파싱 중...</span>
+          </div>
+          <div class="step" id="step2">
+            <span class="step-icon" id="icon2">◌</span>
+            <span class="step-text">AI 분석 요청 중...</span>
+          </div>
+          <div class="step" id="step3">
+            <span class="step-icon" id="icon3">◌</span>
+            <span class="step-text">보고서 구조 생성 중...</span>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- 분석 결과 -->
     <div class="result-section" id="resultSection">
-      <div class="card" style="border-color:#22C55E;">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+      <div class="result-toolbar">
+        <div class="result-toolbar-left">
           <span class="badge badge-completed">분석 완료</span>
-          <span id="resultMeta" style="font-size:13px;color:#8B8FA8;"></span>
+          <span id="resultMeta" class="result-meta"></span>
         </div>
-        <div class="modal-section-title">AI 분석 결과</div>
-        <div id="resultAnalysis"></div>
-        <div class="modal-section-title">생성된 보고서</div>
-        <div class="output-area" id="resultReport"></div>
-        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
-          <button class="btn-secondary" onclick="resetAnalyze()">새 분석 시작</button>
+        <div class="result-toolbar-right">
+          <button class="btn-secondary" onclick="resetAnalyze()">새 분석</button>
           <button class="btn-primary" id="saveBtn" onclick="saveIncident()">이력에 저장</button>
         </div>
-        <div id="saveError"></div>
+      </div>
+      <div id="saveError"></div>
+
+      <div class="result-body">
+        <div class="result-block">
+          <div class="result-block-title">AI 분석 결과</div>
+          <div id="resultAnalysis"></div>
+        </div>
+        <div class="result-block">
+          <div class="result-block-header">
+            <div class="result-block-title">생성된 보고서</div>
+            <button class="btn-copy" id="copyReportBtn" onclick="copyReport()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              복사
+            </button>
+          </div>
+          <div class="output-area" id="resultReport"></div>
+        </div>
       </div>
     </div>
 
     <!-- 분석 실패 -->
     <div id="analyzeFailBox" style="display:none;">
-      <div class="card">
-        <span class="badge badge-failed">분석 실패</span>
-        <div class="error-box" id="analyzeFailMsg" style="margin-top:12px;"></div>
-        <div style="text-align:right;margin-top:12px;">
+      <div class="card result-card-fail">
+        <div class="fail-header">
+          <span class="badge badge-failed">분석 실패</span>
           <button class="btn-secondary" onclick="resetAnalyze()">다시 시도</button>
         </div>
+        <div class="error-box" id="analyzeFailMsg" style="margin-top:12px;"></div>
       </div>
     </div>
+
   </div>
 
   <!-- ══ Screen 2: 오류 이력 ══ -->
   <div class="page" id="page-history">
     <div class="page-title">오류 이력</div>
-    <div class="card" style="padding:0;overflow:hidden;">
+
+    <div class="charts-row">
+      <div class="card chart-card">
+        <div class="card-title">AI 제공사별 분석 현황</div>
+        <canvas id="providerChart" height="180"></canvas>
+      </div>
+      <div class="card chart-card">
+        <div class="card-title">최근 7일 장애 발생 추이</div>
+        <canvas id="trendChart" height="180"></canvas>
+      </div>
+    </div>
+    <!-- 필터 바 -->
+    <div class="filter-bar">
+      <div class="filter-group">
+        <select id="filterProvider" onchange="applyFilter()" style="min-width:150px;">
+          <option value="">전체 AI</option>
+        </select>
+        <select id="filterStatus" onchange="applyFilter()" style="min-width:120px;">
+          <option value="">전체 상태</option>
+          <option value="completed">완료</option>
+          <option value="failed">실패</option>
+          <option value="analyzing">분석 중</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <button class="filter-sort-btn" id="sortBtn" onclick="toggleSort()">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="1" y1="3" x2="11" y2="3"/><line x1="3" y1="6" x2="9" y2="6"/><line x1="5" y1="9" x2="7" y2="9"/>
+          </svg>
+          최신순
+        </button>
+        <span class="filter-count" id="filterCount"></span>
+      </div>
+    </div>
+
+    <div class="card card-table">
       <div class="table-wrap">
         <table>
           <thead>
@@ -274,11 +267,14 @@
             </tr>
           </thead>
           <tbody id="historyBody">
-            <tr><td colspan="6" class="empty-state">불러오는 중...</td></tr>
+            <tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span><br>분석 이력이 없습니다</td></tr>
           </tbody>
         </table>
       </div>
     </div>
+
+    <!-- 페이지네이션 -->
+    <div class="pagination" id="pagination"></div>
   </div>
 
   <!-- ══ Screen 3: 관리 ══ -->
@@ -286,79 +282,57 @@
     <div class="page-title">관리</div>
 
     <div class="section-divider">보고서 타입 관리</div>
-    <div class="card" style="padding:0;overflow:hidden;">
+    <div class="card card-table">
+      <div class="table-header-row">
+        <span class="card-title" style="margin-bottom:0;">등록된 타입</span>
+        <button class="btn-primary" style="padding:8px 16px;font-size:12px;" onclick="openRegisterTypeModal()">+ 타입 등록</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>타입명</th><th>등록일</th><th></th></tr></thead>
           <tbody id="reportTypeBody">
-            <tr><td colspan="3" class="empty-state">불러오는 중...</td></tr>
+            <tr><td colspan="3" class="empty-state"><span class="empty-icon">📄</span><br>등록된 보고서 타입이 없습니다</td></tr>
           </tbody>
         </table>
       </div>
     </div>
-    <div style="text-align:right;margin-top:12px;">
-      <button class="btn-primary" onclick="openRegisterTypeModal()">보고서 타입 등록</button>
-    </div>
 
-    <div class="section-divider" style="margin-top:40px;">API 키 관리</div>
+    <div class="section-divider section-divider--spaced">API 키 관리</div>
 
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Claude (Anthropic)</div>
-        <span id="badgeClaude"></span>
+    <div class="api-keys-grid">
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title title-with-dot">
+            <span class="key-provider-dot" style="background:#5B21B6;"></span>Claude (Anthropic)
+          </div>
+          <span id="badgeClaude"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyClaude" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyClaude', this)">표시</button>
+        </div>
       </div>
-      <div class="input-row">
-        <input type="password" id="keyClaude" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyClaude', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Grok (xAI)</div>
-        <span id="badgeGrok"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyGrok" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyGrok', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Gemini (Google)</div>
-        <span id="badgeGemini"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyGemini" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyGemini', this)">표시</button>
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title title-with-dot">
+            <span class="key-provider-dot" style="background:#2563EB;"></span>Groq
+          </div>
+          <span id="badgeGroq"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyGroq" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
+        </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card card--mt">
       <div class="key-card-header">
-        <div class="card-title">Groq</div>
-        <span id="badgeGroq"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyGroq" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">ChatGPT (OpenAI)</div>
-        <span id="badgeOpenai"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyOpenai" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyOpenai', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Bedrock (AWS Claude Sonnet)</div>
+        <div class="card-title title-with-dot">
+          <span class="key-provider-dot" style="background:#FF9900;"></span>Bedrock (AWS Claude Sonnet)</div>
         <span id="badgeBedrock"></span>
       </div>
-      <div style="color:#8B8FA8;font-size:12px;margin-bottom:14px;">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="field-hint">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
+      <div class="input-stack">
         <div class="input-row">
           <input type="password" id="awsAccessKeyId" placeholder="AWS_ACCESS_KEY_ID (ASIA...)">
           <button class="btn-toggle" onclick="toggleKey('awsAccessKeyId', this)">표시</button>
@@ -372,13 +346,13 @@
           <button class="btn-toggle" onclick="toggleKey('awsSessionToken', this)">표시</button>
         </div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
+      <div class="button-row">
         <button class="btn-primary" onclick="saveAwsCredentials()">저장 (쿠키)</button>
         <button class="btn-secondary" onclick="clearAwsCredentials()">초기화</button>
       </div>
-      <div id="awsCredStatus" style="margin-top:8px;font-size:12px;color:#8B8FA8;"></div>
+      <div id="awsCredStatus" class="form-status"></div>
     </div>
-    <div style="text-align:right;">
+    <div class="text-right">
       <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">저장</button>
     </div>
     <div class="save-feedback" id="saveFeedback">✓ 저장되었습니다.</div>
@@ -386,14 +360,23 @@
 
 </main>
 
+<!-- ══ 토스트 알림 ══ -->
+<div id="toastContainer" class="toast-container"></div>
+
 <!-- ══ 모달: 오류 이력 상세 ══ -->
 <div class="modal-overlay" id="detailOverlay" onclick="closeOverlay(event,'detailOverlay')">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title">장애 보고서 상세</div>
-      <button class="btn-secondary" onclick="closeModal('detailOverlay')">닫기</button>
+      <div class="modal-header-left">
+        <span class="modal-title">장애 보고서 상세</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('detailOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
-    <div id="detailContent"></div>
+    <div class="modal-body" id="detailContent"></div>
   </div>
 </div>
 
@@ -401,10 +384,18 @@
 <div class="modal-overlay" id="reportViewOverlay" onclick="closeOverlay(event,'reportViewOverlay')">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title" id="reportViewTitle"></div>
-      <button class="btn-secondary" onclick="closeModal('reportViewOverlay')">닫기</button>
+      <div class="modal-header-left">
+        <span class="modal-title" id="reportViewTitle"></span>
+      </div>
+      <button class="modal-close" onclick="closeModal('reportViewOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
-    <div class="output-area" id="reportViewContent"></div>
+    <div class="modal-body">
+      <div class="output-area" id="reportViewContent"></div>
+    </div>
   </div>
 </div>
 
@@ -412,8 +403,14 @@
 <div class="modal-overlay" id="deleteConfirmOverlay" onclick="closeOverlay(event,'deleteConfirmOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
-      <div class="modal-title">삭제 확인</div>
-      <button class="btn-secondary" style="padding:6px 12px;" onclick="closeModal('deleteConfirmOverlay')">✕</button>
+      <div class="modal-header-left">
+        <span class="modal-title">삭제 확인</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('deleteConfirmOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
     <div class="modal-body-text" id="deleteConfirmMsg"></div>
     <div class="modal-body-sub">이 작업은 되돌릴 수 없습니다.</div>
@@ -428,13 +425,19 @@
 <div class="modal-overlay" id="apiKeyErrorOverlay" onclick="closeOverlay(event,'apiKeyErrorOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
-      <div class="modal-title">API 키 오류</div>
-      <button class="btn-secondary" style="padding:6px 12px;" onclick="closeModal('apiKeyErrorOverlay')">✕</button>
+      <div class="modal-header-left">
+        <span class="modal-title">API 키 오류</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('apiKeyErrorOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
     <div class="modal-body-text" id="apiKeyErrorProvider"></div>
     <div class="modal-body-sub" style="margin-top:8px;margin-bottom:8px;">오류 내용:</div>
     <div class="output-area" id="apiKeyErrorMsg" style="max-height:120px;"></div>
-    <div class="modal-actions" style="margin-top:16px;">
+    <div class="modal-actions">
       <button class="btn-primary" onclick="closeModal('apiKeyErrorOverlay')">확인</button>
     </div>
   </div>
@@ -444,16 +447,22 @@
 <div class="modal-overlay" id="registerTypeOverlay" onclick="closeOverlay(event,'registerTypeOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
-      <div class="modal-title">보고서 타입 등록</div>
-      <button class="btn-secondary" style="padding:6px 12px;" onclick="closeModal('registerTypeOverlay')">✕</button>
+      <div class="modal-header-left">
+        <span class="modal-title">보고서 타입 등록</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('registerTypeOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
       <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
-      <div id="typeUploadText" style="color:#8B8FA8;">
+      <div id="typeUploadText" class="section-label">
         파일을 드래그하거나 클릭하여 선택하세요
       </div>
     </div>
-    <div style="font-size:12px;color:#8B8FA8;margin-bottom:20px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div class="format-hint">지원 형식: .md, .txt, .docx, .xlsx</div>
     <div id="registerTypeError"></div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('registerTypeOverlay')">취소</button>
@@ -463,7 +472,67 @@
 </div>
 
 <script>
-const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT', bedrock:'Bedrock (Claude Sonnet)' };
+/** 제공사별 표시명·차트 색상 통합 설정 */
+const PROVIDERS = {
+  claude:  { label: 'Claude',                  color: '#5B21B6' },
+  groq:    { label: 'Groq',                    color: '#2563EB' },
+  bedrock: { label: 'Bedrock (Claude Sonnet)', color: '#C2410C' },
+};
+/** 제공사 표시명을 반환한다. 없으면 키 그대로 반환.
+ * @param {string} key - 제공사 식별자
+ * @returns {string}
+ */
+const providerLabel = key => PROVIDERS[key]?.label || key;
+/** 제공사 차트 색상을 반환한다.
+ * @param {string} key - 제공사 식별자
+ * @returns {string}
+ */
+const providerColor = key => PROVIDERS[key]?.color || '#94A3B8';
+
+/** Date 객체를 MM-DD 형식의 문자열로 반환한다.
+ * @param {Date} dt - 변환할 날짜
+ * @returns {string} MM-DD 형식 문자열
+ */
+function formatDate(dt) {
+  return `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+}
+
+/** Date 객체를 YYYY-MM-DD HH:MM 형식의 문자열로 반환한다.
+ * @param {Date} dt - 변환할 날짜
+ * @returns {string} YYYY-MM-DD HH:MM 형식 문자열
+ */
+function formatDateTime(dt) {
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+}
+
+/** 상태 문자열을 뱃지 HTML로 반환한다.
+ * @param {string} status - 상태 식별자 (completed/failed/analyzing)
+ * @returns {string} 뱃지 HTML 문자열
+ */
+function renderStatusBadge(status) {
+  return {
+    completed: '<span class="badge badge-completed">완료</span>',
+    failed:    '<span class="badge badge-failed">실패</span>',
+    analyzing: '<span class="badge badge-analyzing">분석 중</span>',
+  }[status] || status;
+}
+
+/** 화면 하단에 토스트 알림을 표시한다.
+ * @param {string} message - 표시할 메시지
+ * @param {'success'|'error'|'info'} type - 알림 타입
+ */
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `<span class="toast-icon">${type==='success'?'✓':type==='error'?'✕':'ℹ'}</span><span>${message}</span>`;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 320);
+  }, 3000);
+}
 
 // ── 탭 전환 ──
 document.querySelectorAll('.tab').forEach(tab => {
@@ -472,9 +541,9 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');
     document.getElementById('page-' + tab.dataset.tab).classList.add('active');
-    if (tab.dataset.tab === 'history') loadHistory();
+    if (tab.dataset.tab === 'history') { loadHistory(); }
     if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); }
-    if (tab.dataset.tab === 'analyze') loadAvailableProviders();
+    if (tab.dataset.tab === 'analyze') { loadAvailableProviders(); loadStats(); }
   });
 });
 
@@ -493,7 +562,6 @@ function renderAnalysisResult(ar) {
   const escape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   let html = '';
 
-  // ── severity + title 헤더 ──────────────────────────────────────────────────
   const sev = (ar.severity || '').toUpperCase();
   if (sev || ar.title) {
     const sevBadge = sev ? `<span class="severity-badge severity-${sev}">${sev}</span>` : '';
@@ -501,18 +569,14 @@ function renderAnalysisResult(ar) {
     html += `<div class="analysis-header-row">${sevBadge}${titleEl}</div>`;
   }
 
-  // ── 비기술 요약 박스 ────────────────────────────────────────────────────────
   if (ar.summary) {
     html += `<div class="analysis-summary">${escape(ar.summary)}</div>`;
   }
 
-  // ── 분석 카드 그리드 ────────────────────────────────────────────────────────
   html += '<div class="analysis-grid">';
-
   html += `<div class="analysis-item analysis-item--cause"><div class="analysis-item-label">장애 원인</div><div class="analysis-item-content">${escape(ar.cause || '')}</div></div>`;
   html += `<div class="analysis-item analysis-item--evidence"><div class="analysis-item-label">원인 추정 근거</div><div class="analysis-item-content">${escape(ar.evidence || '')}</div></div>`;
 
-  // 영향 컴포넌트 칩 (배열일 때만)
   const comps = Array.isArray(ar.affected_components) ? ar.affected_components.filter(Boolean) : [];
   if (comps.length) {
     const chips = comps.map(c => `<span class="component-chip">${escape(c)}</span>`).join('');
@@ -521,7 +585,6 @@ function renderAnalysisResult(ar) {
 
   html += `<div class="analysis-item analysis-item--impact"><div class="analysis-item-label">영향 범위</div><div class="analysis-item-content">${escape(ar.impact || '')}</div></div>`;
 
-  // 즉시 조치사항 번호 목록 (배열일 때만)
   const actions = Array.isArray(ar.priority_actions) ? ar.priority_actions.filter(Boolean) : [];
   if (actions.length) {
     const actionItems = actions.map((a, i) =>
@@ -535,17 +598,16 @@ function renderAnalysisResult(ar) {
   return html;
 }
 
-/** 오버레이 배경 클릭 시 모달을 닫는다. 모달 내부 클릭은 무시한다.
+/** 오버레이 배경 클릭 시 모달을 닫는다.
  * @param {MouseEvent} e - 클릭 이벤트
  * @param {string} id - 닫을 모달 오버레이 요소의 ID
  */
 function closeOverlay(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }
 
 // ══ 로그 분석 ══
-
 let currentAnalysisData = null;
 
-/** API 키가 등록된 AI 제공사 목록을 서버에서 조회하여 분석 AI 선택 드롭다운에 반영한다. */
+/** API 키가 등록된 AI 제공사 목록을 서버에서 조회하여 드롭다운에 반영한다. */
 async function loadAvailableProviders() {
   const res = await fetch('/api/available-providers');
   const providers = await res.json();
@@ -554,13 +616,12 @@ async function loadAvailableProviders() {
   providers.forEach(p => {
     const opt = document.createElement('option');
     opt.value = p;
-    opt.textContent = PROVIDER_LABEL[p] || p;
+    opt.textContent = providerLabel(p);
     sel.appendChild(opt);
   });
   checkReady();
 }
 
-// 파일 업로드
 const uploadArea = document.getElementById('uploadArea');
 const fileInput  = document.getElementById('fileInput');
 
@@ -572,14 +633,40 @@ uploadArea.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleLogFile(fileInput.files[0]); });
 
-/** 선택된 로그 파일 정보를 업로드 영역에 표시하고 분석 버튼 상태를 갱신한다.
+/** 선택된 로그 파일 정보를 업로드 영역과 미리보기 카드에 표시하고 분석 버튼 상태를 갱신한다.
  * @param {File} file - 선택된 로그 파일 객체
  */
 function handleLogFile(file) {
   uploadArea.classList.add('has-file');
   document.getElementById('uploadText').innerHTML =
-    `<div class="file-selected">✓ ${file.name}</div>
-     <div style="color:#8B8FA8;font-size:12px;">${(file.size/1024/1024).toFixed(2)} MB</div>`;
+    `<div class="file-selected">✓ 파일 선택됨</div>`;
+
+  /* 파일 미리보기 */
+  const preview = document.getElementById('filePreview');
+  document.getElementById('previewName').textContent = file.name;
+  const sizeMB = file.size < 1024 * 1024
+    ? `${(file.size / 1024).toFixed(1)} KB`
+    : `${(file.size / 1024 / 1024).toFixed(2)} MB`;
+
+  /* 줄 수 비동기 카운트 */
+  const reader = new FileReader();
+  reader.onload = e => {
+    const lines = (e.target.result.match(/\n/g) || []).length + 1;
+    document.getElementById('previewMeta').textContent = `${sizeMB}  ·  ${lines.toLocaleString()}줄`;
+  };
+  reader.readAsText(file);
+  document.getElementById('previewMeta').textContent = sizeMB;
+  preview.style.display = 'flex';
+  checkReady();
+}
+
+/** 파일 선택을 초기화하고 미리보기를 숨긴다. */
+function clearFile() {
+  fileInput.value = '';
+  uploadArea.classList.remove('has-file');
+  document.getElementById('uploadText').innerHTML =
+    `파일을 드래그하거나&nbsp;<span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>`;
+  document.getElementById('filePreview').style.display = 'none';
   checkReady();
 }
 
@@ -593,7 +680,7 @@ function checkReady() {
   document.getElementById('analyzeBtn').disabled = !(hasFile && hasAI);
 }
 
-/** 로그 분석 API를 호출하고 결과(분석 결과, 보고서)를 화면에 렌더링한다. */
+/** 로그 분석 API를 호출하고 결과를 화면에 렌더링한다. */
 async function runAnalyze() {
   const file = fileInput.files[0];
   const provider = document.getElementById('aiSelect').value;
@@ -603,6 +690,10 @@ async function runAnalyze() {
   document.getElementById('analyzingBox').style.display = 'block';
   document.getElementById('analyzeFailBox').style.display = 'none';
   document.getElementById('resultSection').style.display = 'none';
+  startLoadingSteps();
+
+  /* 소요 시간 타이머 시작 */
+  const startTime = Date.now();
 
   const formData = new FormData();
   formData.append('file', file);
@@ -611,8 +702,10 @@ async function runAnalyze() {
   try {
     const res = await fetch('/api/analyze', { method: 'POST', body: formData });
     const data = await res.json();
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
 
     if (!res.ok) {
+      finishLoadingSteps();
       document.getElementById('analyzingBox').style.display = 'none';
       document.getElementById('analyzeFailBox').style.display = 'block';
       document.getElementById('analyzeFailMsg').textContent = data.detail || '분석 중 오류가 발생했습니다.';
@@ -620,26 +713,36 @@ async function runAnalyze() {
     }
 
     currentAnalysisData = data;
+    finishLoadingSteps();
     document.getElementById('analyzingBox').style.display = 'none';
     document.getElementById('resultSection').style.display = 'block';
-    document.getElementById('resultMeta').textContent = `${file.name}  |  ${PROVIDER_LABEL[provider]}`;
+    document.getElementById('resultMeta').textContent =
+      `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
 
     const ar = data.analysis_result;
     document.getElementById('resultAnalysis').innerHTML = renderAnalysisResult(ar);
     document.getElementById('resultReport').textContent = data.report_content;
+
+    /* 자동 저장 */
+    if (document.getElementById('autoSaveCheck').checked) {
+      await saveIncident(true);
+    }
   } catch (e) {
+    finishLoadingSteps();
     document.getElementById('analyzingBox').style.display = 'none';
     document.getElementById('analyzeFailBox').style.display = 'block';
     document.getElementById('analyzeFailMsg').textContent = '네트워크 오류가 발생했습니다.';
   }
 }
 
-/** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다. */
-async function saveIncident() {
+/** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다.
+ * @param {boolean} [silent=false] - true면 자동 저장 (버튼 상태 변경 최소화)
+ */
+async function saveIncident(silent = false) {
   if (!currentAnalysisData) return;
   const btn = document.getElementById('saveBtn');
   btn.disabled = true;
-  btn.textContent = '저장 중...';
+  if (!silent) btn.textContent = '저장 중...';
 
   const res = await fetch('/api/reports', {
     method: 'POST',
@@ -650,12 +753,15 @@ async function saveIncident() {
   if (res.ok) {
     btn.textContent = '✓ 저장됨';
     document.getElementById('saveError').innerHTML = '';
+    loadStats();
+    if (!silent) showToast('이력에 저장되었습니다.');
   } else {
     const data = await res.json();
     document.getElementById('saveError').innerHTML =
       `<div class="error-box">${data.detail}</div>`;
     btn.disabled = false;
     btn.textContent = '이력에 저장';
+    showToast(data.detail || '저장에 실패했습니다.', 'error');
   }
 }
 
@@ -663,8 +769,9 @@ async function saveIncident() {
 function resetAnalyze() {
   uploadArea.classList.remove('has-file');
   document.getElementById('uploadText').innerHTML =
-    `파일을 드래그하거나<br><span style="color:#4F8EF7;cursor:pointer;" onclick="document.getElementById('fileInput').click()">파일 선택</span> 버튼을 클릭하세요`;
+    `파일을 드래그하거나&nbsp;<span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>`;
   fileInput.value = '';
+  document.getElementById('filePreview').style.display = 'none';
   document.getElementById('aiSelect').value = '';
   document.getElementById('analyzeForm').style.display = 'block';
   document.getElementById('analyzingBox').style.display = 'none';
@@ -673,46 +780,139 @@ function resetAnalyze() {
   document.getElementById('analyzeBtn').disabled = true;
   document.getElementById('saveBtn').disabled = false;
   document.getElementById('saveBtn').textContent = '이력에 저장';
+  document.getElementById('copyReportBtn').textContent = '복사';
+  document.getElementById('saveError').innerHTML = '';
   currentAnalysisData = null;
+}
+
+/** 보고서 텍스트를 클립보드에 복사한다. */
+async function copyReport() {
+  const text = document.getElementById('resultReport').textContent;
+  const btn = document.getElementById('copyReportBtn');
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> 복사됨`;
+    setTimeout(() => {
+      btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> 복사`;
+    }, 2000);
+  } catch {
+    btn.textContent = '실패';
+  }
 }
 
 // ══ 오류 이력 ══
 
-/** 장애 분석 이력 목록을 API에서 조회하여 테이블에 렌더링한다. */
+/** 장애 분석 이력 목록을 API에서 조회하여 테이블에 렌더링하고 차트를 갱신한다. */
+// 이력 전체 데이터 + 필터/정렬/페이지 상태
+let _historyAll = [];
+let _historySortAsc = false;  // 기본 최신순(내림차)
+const HISTORY_PAGE_SIZE = 10;
+let _historyPage = 1;
+
 async function loadHistory() {
   const res = await fetch('/api/reports');
-  const list = await res.json();
-  const tbody = document.getElementById('historyBody');
+  _historyAll = await res.json();
+  renderCharts(_historyAll);
 
+  // KPI 집계
+  const total = _historyAll.length;
+  const completed = _historyAll.filter(r => r.status === 'completed').length;
+  const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
+  const critical = _historyAll.filter(r => r.analysis_result?.severity === 'CRITICAL').length;
+
+  // 필터 AI 목록 동적 생성
+  const providers = [...new Set(_historyAll.map(r => r.ai_provider))];
+  const sel = document.getElementById('filterProvider');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">전체 AI</option>' +
+    providers.map(p => `<option value="${p}"${p===cur?' selected':''}>${providerLabel(p)}</option>`).join('');
+
+  // 상단 글로벌 KPI 바도 동시 업데이트 (별도 API 호출 불필요)
+  updateGlobalKpi(_historyAll);
+
+  _historyPage = 1;
+  renderHistoryTable();
+}
+
+/** 필터·정렬 적용 후 테이블을 다시 그린다. */
+function applyFilter() { _historyPage = 1; renderHistoryTable(); }
+
+/** 날짜 정렬 방향을 토글한다. */
+function toggleSort() {
+  _historySortAsc = !_historySortAsc;
+  const btn = document.getElementById('sortBtn');
+  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="1" y1="3" x2="11" y2="3"/><line x1="3" y1="6" x2="9" y2="6"/><line x1="5" y1="9" x2="7" y2="9"/>
+  </svg> ${_historySortAsc ? '오래된순' : '최신순'}`;
+  renderHistoryTable();
+}
+
+/** 필터·정렬·페이지 상태를 반영해 테이블과 페이지네이션을 렌더링한다. */
+function renderHistoryTable() {
+  const provider = document.getElementById('filterProvider').value;
+  const status   = document.getElementById('filterStatus').value;
+
+  let list = _historyAll.filter(r =>
+    (!provider || r.ai_provider === provider) &&
+    (!status   || r.status === status)
+  );
+  list.sort((a, b) => {
+    const d = new Date(a.created_at) - new Date(b.created_at);
+    return _historySortAsc ? d : -d;
+  });
+
+  const countEl = document.getElementById('filterCount');
+  countEl.textContent = list.length < _historyAll.length
+    ? `${list.length} / ${_historyAll.length}건` : `총 ${list.length}건`;
+
+  const totalPages = Math.max(1, Math.ceil(list.length / HISTORY_PAGE_SIZE));
+  if (_historyPage > totalPages) _historyPage = totalPages;
+  const page = list.slice((_historyPage-1)*HISTORY_PAGE_SIZE, _historyPage*HISTORY_PAGE_SIZE);
+
+  const tbody = document.getElementById('historyBody');
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">분석된 이력이 없습니다.</td></tr>';
-    return;
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span><br>조건에 맞는 이력이 없습니다</td></tr>';
+  } else {
+    tbody.innerHTML = page.map(r => {
+      const dt = new Date(r.created_at);
+      const dateStr = `${formatDate(dt)}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      const statusBadge = renderStatusBadge(r.status);
+      const reportBadge = r.generated_report_count > 0
+        ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
+      return `<tr>
+        <td class="td-meta">${dateStr}</td>
+        <td>${r.log_filename}</td>
+        <td>${providerLabel(r.ai_provider)}</td>
+        <td>${statusBadge}</td>
+        <td>${reportBadge}</td>
+        <td><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
+      </tr>`;
+    }).join('');
   }
 
-  tbody.innerHTML = list.map(r => {
-    const dt = new Date(r.created_at);
-    const dateStr = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-    const statusBadge = {
-      completed: '<span class="badge badge-completed">완료</span>',
-      failed:    '<span class="badge badge-failed">실패</span>',
-      analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-    }[r.status] || r.status;
-    const reportBadge = r.generated_report_count > 0
-      ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
-    return `<tr>
-      <td style="color:#8B8FA8;font-size:13px;">${dateStr}</td>
-      <td>${r.log_filename}</td>
-      <td>${PROVIDER_LABEL[r.ai_provider] || r.ai_provider}</td>
-      <td>${statusBadge}</td>
-      <td>${reportBadge}</td>
-      <td><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
-    </tr>`;
-  }).join('');
+  // 페이지네이션
+  const pg = document.getElementById('pagination');
+  if (totalPages <= 1) { pg.innerHTML = ''; return; }
+  let html = `<button class="pg-btn" onclick="goPage(${_historyPage-1})" ${_historyPage===1?'disabled':''}>‹</button>`;
+  for (let i = 1; i <= totalPages; i++) {
+    if (totalPages > 7 && Math.abs(i - _historyPage) > 2 && i !== 1 && i !== totalPages) {
+      if (i === 2 || i === totalPages-1) html += `<span class="pg-ellipsis">…</span>`;
+      continue;
+    }
+    html += `<button class="pg-btn${i===_historyPage?' active':''}" onclick="goPage(${i})">${i}</button>`;
+  }
+  html += `<button class="pg-btn" onclick="goPage(${_historyPage+1})" ${_historyPage===totalPages?'disabled':''}>›</button>`;
+  pg.innerHTML = html;
 }
+
+/** 특정 페이지로 이동한다.
+ * @param {number} p - 이동할 페이지 번호
+ */
+function goPage(p) { _historyPage = p; renderHistoryTable(); }
 
 /** 특정 이력의 상세 정보와 생성된 보고서 목록을 모달로 표시한다.
  * @param {string} incidentId - 장애 이력 UUID
- * @param {string} status - 이력 상태 (completed/failed/analyzing)
+ * @param {string} status - 이력 상태
  */
 async function openDetail(incidentId, status) {
   const res = await fetch(`/api/reports/${incidentId}`);
@@ -722,19 +922,14 @@ async function openDetail(incidentId, status) {
   const analysisHTML = renderAnalysisResult(ar);
 
   const dt = new Date(incident.created_at);
-  const dateStr = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-
-  const statusBadge = {
-    completed: '<span class="badge badge-completed">완료</span>',
-    failed:    '<span class="badge badge-failed">실패</span>',
-    analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-  }[status] || status;
+  const dateStr = formatDateTime(dt);
+  const statusBadge = renderStatusBadge(status);
 
   const genReports = incident.generated_reports || [];
   const genListHTML = genReports.length
     ? `<div class="report-list">${genReports.map(g => {
         const gdt = new Date(g.created_at);
-        const gdStr = `${String(gdt.getMonth()+1).padStart(2,'0')}-${String(gdt.getDate()).padStart(2,'0')} ${String(gdt.getHours()).padStart(2,'0')}:${String(gdt.getMinutes()).padStart(2,'0')}`;
+        const gdStr = `${formatDate(gdt)} ${String(gdt.getHours()).padStart(2,'0')}:${String(gdt.getMinutes()).padStart(2,'0')}`;
         return `<div class="report-item">
           <span class="report-item-name" onclick="openReportView('${incidentId}','${g.id}','${g.report_type_name}')">${g.report_type_name}</span>
           <div class="report-item-right">
@@ -743,7 +938,7 @@ async function openDetail(incidentId, status) {
           </div>
         </div>`;
       }).join('')}</div>`
-    : '<div style="color:#8B8FA8;font-size:13px;margin-bottom:12px;">생성된 보고서가 없습니다.</div>';
+    : '<div class="empty-text">생성된 보고서가 없습니다.</div>';
 
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
@@ -756,10 +951,24 @@ async function openDetail(incidentId, status) {
     <div id="generateError-${incidentId}"></div>` : '';
 
   document.getElementById('detailContent').innerHTML = `
-    <div class="modal-meta">발생 시각: ${dateStr}</div>
-    <div class="modal-meta">파일명: ${incident.log_filename}</div>
-    <div class="modal-meta">분석 AI: ${PROVIDER_LABEL[incident.ai_provider] || incident.ai_provider}</div>
-    <div class="modal-meta">상태: ${statusBadge}</div>
+    <div class="modal-meta-grid">
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">발생 시각</div>
+        <div class="modal-meta-value">${dateStr}</div>
+      </div>
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">상태</div>
+        <div class="modal-meta-value">${statusBadge}</div>
+      </div>
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">파일명</div>
+        <div class="modal-meta-value">${incident.log_filename}</div>
+      </div>
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">분석 AI</div>
+        <div class="modal-meta-value">${providerLabel(incident.ai_provider)}</div>
+      </div>
+    </div>
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
     ${analysisHTML}
@@ -780,7 +989,7 @@ async function openDetail(incidentId, status) {
   document.getElementById('detailOverlay').classList.add('open');
 }
 
-/** 선택된 보고서 타입으로 보고서 생성 API를 호출하고 결과를 모달에 반영한다.
+/** 선택된 보고서 타입으로 보고서 생성 API를 호출한다.
  * @param {string} incidentId - 장애 이력 UUID
  */
 async function generateReport(incidentId) {
@@ -805,10 +1014,10 @@ async function generateReport(incidentId) {
   }
 }
 
-/** 생성된 보고서의 전문을 API에서 조회하여 뷰어 모달로 표시한다.
+/** 생성된 보고서의 전문을 뷰어 모달로 표시한다.
  * @param {string} incidentId - 장애 이력 UUID
  * @param {string} genId - 생성된 보고서 UUID
- * @param {string} typeName - 보고서 타입명 (모달 제목에 사용)
+ * @param {string} typeName - 보고서 타입명
  */
 async function openReportView(incidentId, genId, typeName) {
   const res = await fetch(`/api/reports/${incidentId}/generated/${genId}`);
@@ -820,10 +1029,10 @@ async function openReportView(incidentId, genId, typeName) {
   requestAnimationFrame(() => { contentEl.scrollTop = 0; });
 }
 
-/** 생성된 보고서 삭제 확인 다이얼로그를 표시하고 확인 시 삭제 API를 호출한다.
+/** 생성된 보고서 삭제 확인 다이얼로그를 표시한다.
  * @param {string} incidentId - 장애 이력 UUID
  * @param {string} genId - 생성된 보고서 UUID
- * @param {string} typeName - 보고서 타입명 (확인 메시지에 표시)
+ * @param {string} typeName - 보고서 타입명
  */
 function confirmDeleteGenReport(incidentId, genId, typeName) {
   document.getElementById('deleteConfirmMsg').textContent = `"${typeName}"을 삭제할까요?`;
@@ -851,20 +1060,20 @@ async function loadReportTypes() {
   }
   tbody.innerHTML = types.map(t => {
     const dt = new Date(t.created_at);
-    const ds = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    const ds = formatDate(dt);
     return `<tr>
       <td><span class="btn-link" onclick="openReportTypeView('${t.id}','${t.name}')">${t.name}</span></td>
-      <td style="color:#8B8FA8;font-size:13px;">${ds}</td>
-      <td style="text-align:right;">
+      <td class="td-meta">${ds}</td>
+      <td class="text-right">
         <button class="btn-link-danger" onclick="confirmDeleteType('${t.id}','${t.name}')">삭제</button>
       </td>
     </tr>`;
   }).join('');
 }
 
-/** 보고서 타입의 양식 파일 전문을 API에서 조회하여 뷰어 모달로 표시한다.
+/** 보고서 타입의 양식 파일 전문을 뷰어 모달로 표시한다.
  * @param {string} typeId - 보고서 타입 UUID
- * @param {string} name - 보고서 타입명 (모달 제목에 사용)
+ * @param {string} name - 보고서 타입명
  */
 async function openReportTypeView(typeId, name) {
   const res = await fetch(`/api/report-types/${typeId}`);
@@ -876,9 +1085,9 @@ async function openReportTypeView(typeId, name) {
   requestAnimationFrame(() => { contentEl.scrollTop = 0; });
 }
 
-/** 보고서 타입 삭제 확인 다이얼로그를 표시하고 확인 시 삭제 API를 호출한다.
+/** 보고서 타입 삭제 확인 다이얼로그를 표시한다.
  * @param {string} typeId - 보고서 타입 UUID
- * @param {string} name - 보고서 타입명 (확인 메시지에 표시)
+ * @param {string} name - 보고서 타입명
  */
 function confirmDeleteType(typeId, name) {
   document.getElementById('deleteConfirmMsg').textContent = `"${name}"을 삭제할까요?`;
@@ -890,7 +1099,6 @@ function confirmDeleteType(typeId, name) {
   document.getElementById('deleteConfirmOverlay').classList.add('open');
 }
 
-// 보고서 타입 등록 모달
 const typeUploadArea = document.getElementById('typeUploadArea');
 const typeFileInput  = document.getElementById('typeFileInput');
 
@@ -953,15 +1161,14 @@ async function submitReportType() {
 }
 
 // ══ 관리: API 키 ══
-
 const MASKED = '••••••••';
-const PROVIDER_ERRORS = {}; // 제공사별 마지막 유효성 검사 오류 메시지 저장
+const PROVIDER_ERRORS = {};
 
 /** API 키 오류 원인 알림 다이얼로그를 표시한다.
  * @param {string} provider - AI 제공사 식별자
  */
 function showApiKeyError(provider) {
-  const label = PROVIDER_LABEL[provider] || provider;
+  const label = providerLabel(provider);
   document.getElementById('apiKeyErrorProvider').textContent =
     `${label} 키가 유효하지 않습니다.`;
   document.getElementById('apiKeyErrorMsg').textContent =
@@ -969,11 +1176,11 @@ function showApiKeyError(provider) {
   document.getElementById('apiKeyErrorOverlay').classList.add('open');
 }
 
-/** 저장된 API 키 상태를 서버에서 조회하여 입력값(••••••••)과 사용가능 배지를 반영한다. */
+/** 저장된 API 키 상태를 서버에서 조회하여 입력값과 사용가능 배지를 반영한다. */
 async function loadApiKeys() {
   const res = await fetch('/api/settings');
   const data = await res.json();
-  ['claude','grok','groq','gemini','openai'].forEach(p => {
+  ['claude','groq'].forEach(p => {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
     const input = document.getElementById('key' + cap);
     const badge = document.getElementById('badge' + cap);
@@ -988,19 +1195,15 @@ async function loadApiKeys() {
   loadAwsCredentials();
 }
 
-/** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다.
- * - 값이 ••••••••이면 변경 없음으로 처리 (스킵)
- * - 값이 비어 있으면 기존 키 삭제
- * - 새 값이 입력되면 유효성 검사 후 유효한 경우에만 저장
- */
+/** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다. */
 async function saveApiKeys() {
-  const providers = ['claude','grok','groq','gemini','openai'];
+  const providers = ['claude','groq'];
   const btn = document.getElementById('saveApiKeysBtn');
   btn.disabled = true;
   btn.textContent = '검사 중...';
 
   const toSave = {};
-  const results = {}; // 제공사별 처리 결과 (skipped / deleted / valid / invalid)
+  const results = {};
 
   for (const p of providers) {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
@@ -1036,12 +1239,9 @@ async function saveApiKeys() {
       body: JSON.stringify(toSave),
     });
     loadAvailableProviders();
-    const fb = document.getElementById('saveFeedback');
-    fb.style.display = 'block';
-    setTimeout(() => fb.style.display = 'none', 3000);
+    showToast('API 키가 저장되었습니다.');
   }
 
-  // loadApiKeys() 호출 없이 제공사별 결과에 따라 직접 UI 갱신
   for (const p of providers) {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
     const input = document.getElementById('key' + cap);
@@ -1053,10 +1253,8 @@ async function saveApiKeys() {
       input.value = '';
       badge.innerHTML = '';
     } else if (results[p] === 'invalid') {
-      // 입력값 유지, 클릭 가능한 오류 배지 표시
-      badge.innerHTML = `<span class="badge badge-invalid" style="cursor:pointer;" onclick="showApiKeyError('${p}')">유효하지 않음 ▸</span>`;
+      badge.innerHTML = `<span class="badge badge-invalid" onclick="showApiKeyError('${p}')">유효하지 않음 ▸</span>`;
     }
-    // skipped → 변경 없음
   }
 
   btn.disabled = false;
@@ -1073,7 +1271,7 @@ function toggleKey(id, btn) {
   btn.textContent = input.type === 'password' ? '표시' : '숨김';
 }
 
-// ══ 관리: AWS 임시 자격증명 (Bedrock 쿠키) ══
+// ══ 관리: AWS 임시 자격증명 ══
 
 /** 현재 브라우저의 AWS 자격증명 쿠키 상태를 조회하여 배지와 상태 문구를 반영한다. */
 async function loadAwsCredentials() {
@@ -1083,10 +1281,10 @@ async function loadAwsCredentials() {
   const status = document.getElementById('awsCredStatus');
   if (data.set) {
     badge.innerHTML = '<span class="badge badge-valid">사용가능</span>';
-    status.style.color = '#8B8FA8';
+    status.className = 'form-status';
     status.textContent = `저장됨: ${data.masked_key_id}`;
   } else {
-    badge.innerHTML = '<span style="color:#8B8FA8;font-size:12px;">미설정</span>';
+    badge.innerHTML = '<span class="badge-unset">미설정</span>';
     status.textContent = '';
   }
 }
@@ -1099,7 +1297,7 @@ async function saveAwsCredentials() {
   const status = document.getElementById('awsCredStatus');
 
   if (!accessKeyId || !secretAccessKey) {
-    status.style.color = '#EF4444';
+    status.className = 'form-status err';
     status.textContent = 'Access Key ID와 Secret Access Key는 필수입니다.';
     return;
   }
@@ -1115,13 +1313,15 @@ async function saveAwsCredentials() {
     document.getElementById('awsAccessKeyId').value = '';
     document.getElementById('awsSecretAccessKey').value = '';
     document.getElementById('awsSessionToken').value = '';
-    status.style.color = '#22C55E';
+    status.className = 'form-status ok';
     status.textContent = `저장됨: ${data.masked_key_id}`;
     document.getElementById('badgeBedrock').innerHTML = '<span class="badge badge-valid">사용가능</span>';
     loadAvailableProviders();
+    showToast('AWS 자격증명이 저장되었습니다.');
   } else {
-    status.style.color = '#EF4444';
+    status.className = 'form-status err';
     status.textContent = data.detail || '저장 실패';
+    showToast(data.detail || '자격증명 저장에 실패했습니다.', 'error');
   }
 }
 
@@ -1132,12 +1332,162 @@ async function clearAwsCredentials() {
   document.getElementById('awsSecretAccessKey').value = '';
   document.getElementById('awsSessionToken').value = '';
   document.getElementById('awsCredStatus').textContent = '';
-  document.getElementById('badgeBedrock').innerHTML = '<span style="color:#8B8FA8;font-size:12px;">미설정</span>';
+  document.getElementById('badgeBedrock').innerHTML = '<span class="badge-unset">미설정</span>';
   loadAvailableProviders();
+}
+
+// ══ KPI 통계 바 ══
+
+/** 이력 데이터를 조회하여 글로벌 KPI 바를 업데이트한다. loadHistory()와 데이터를 공유한다. */
+async function loadStats() {
+  try {
+    const res = await fetch('/api/reports');
+    const list = await res.json();
+    _historyAll = list;
+    updateGlobalKpi(list);
+  } catch (e) { /* 통계 로드 실패 시 무시 */ }
+}
+
+/** 이력 배열로 글로벌 KPI 바 숫자를 갱신한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function updateGlobalKpi(list) {
+  const total = list.length;
+  const critical = list.filter(r => (r.analysis_result?.severity || '').toUpperCase() === 'CRITICAL').length;
+  const completed = list.filter(r => r.status === 'completed').length;
+  const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
+  const providerCount = {};
+  list.forEach(r => { if (r.ai_provider) providerCount[r.ai_provider] = (providerCount[r.ai_provider] || 0) + 1; });
+  const topProvider = Object.entries(providerCount).sort((a, b) => b[1] - a[1])[0];
+  animateCount('statTotal', total);
+  animateCount('statCritical', critical);
+  document.getElementById('statSuccessRate').textContent = total > 0 ? successRate + '%' : '—';
+  document.getElementById('statProvider').textContent = topProvider ? providerLabel(topProvider[0]) : '—';
+}
+
+/** 숫자를 0에서 target까지 ease-out 카운팅 애니메이션으로 표시한다.
+ * @param {string} id - 표시할 요소 ID
+ * @param {number} target - 목표 숫자값
+ */
+function animateCount(id, target) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (target === 0) { el.textContent = '0'; return; }
+  const start = Date.now();
+  const duration = 900;
+  function update() {
+    const p = Math.min((Date.now() - start) / duration, 1);
+    el.textContent = Math.round((1 - Math.pow(1 - p, 3)) * target);
+    if (p < 1) requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+}
+
+// ══ Chart.js ══
+let providerChartInst = null, trendChartInst = null;
+
+/** 이력 목록을 기반으로 AI 제공사별 도넛 차트와 최근 7일 라인 차트를 렌더링한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function renderCharts(list) {
+  const pCount = {};
+  list.forEach(r => { if (r.ai_provider) pCount[r.ai_provider] = (pCount[r.ai_provider] || 0) + 1; });
+  const pKeys = Object.keys(pCount);
+
+  if (providerChartInst) providerChartInst.destroy();
+  const pCtx = document.getElementById('providerChart');
+  if (pCtx) {
+    providerChartInst = new Chart(pCtx, {
+      type: 'doughnut',
+      data: {
+        labels: pKeys.map(providerLabel),
+        datasets: [{ data: pKeys.map(p => pCount[p]), backgroundColor: pKeys.map(providerColor), borderColor: 'rgba(255,255,255,0.7)', borderWidth: 3 }]
+      },
+      options: {
+        cutout: '68%',
+        plugins: { legend: { labels: { color: 'rgba(8,8,20,0.50)', font: { family: 'Inter', size: 12 }, padding: 16 } } }
+      }
+    });
+  }
+
+  const days = [], dayCounts = {};
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const key = formatDate(d);
+    days.push(key); dayCounts[key] = 0;
+  }
+  list.forEach(r => {
+    const d = new Date(r.created_at);
+    const key = formatDate(d);
+    if (key in dayCounts) dayCounts[key]++;
+  });
+
+  if (trendChartInst) trendChartInst.destroy();
+  const tCtx = document.getElementById('trendChart');
+  if (tCtx) {
+    trendChartInst = new Chart(tCtx, {
+      type: 'line',
+      data: {
+        labels: days,
+        datasets: [{ label: '장애 건수', data: days.map(d => dayCounts[d]), borderColor: '#5B21B6', backgroundColor: 'rgba(91,33,182,0.07)', fill: true, tension: 0.4, pointBackgroundColor: '#5B21B6', pointRadius: 4, pointHoverRadius: 6 }]
+      },
+      options: {
+        scales: {
+          x: { ticks: { color: 'rgba(8,8,20,0.40)', font: { family: 'Inter', size: 11 } }, grid: { color: 'rgba(8,8,20,0.06)' } },
+          y: { ticks: { color: 'rgba(8,8,20,0.40)', font: { family: 'Inter', size: 11 }, stepSize: 1 }, grid: { color: 'rgba(8,8,20,0.06)' }, beginAtZero: true }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+}
+
+// ══ 로딩 스텝 애니메이션 ══
+let stepTimers = [];
+
+/** 3단계 로딩 스텝 애니메이션을 초기화하고 순서대로 활성화한다. */
+function startLoadingSteps() {
+  stepTimers.forEach(t => clearTimeout(t));
+  stepTimers = [];
+  [1, 2, 3].forEach(i => {
+    document.getElementById('step' + i).classList.remove('active', 'done');
+    document.getElementById('icon' + i).textContent = '◌';
+  });
+  function activate(i) {
+    if (i > 1) {
+      document.getElementById('step' + (i-1)).classList.remove('active');
+      document.getElementById('step' + (i-1)).classList.add('done');
+      document.getElementById('icon' + (i-1)).textContent = '✓';
+    }
+    if (i <= 3) {
+      document.getElementById('step' + i).classList.add('active');
+      document.getElementById('icon' + i).textContent = '⟳';
+      if (i < 3) stepTimers.push(setTimeout(() => activate(i + 1), 1400 + Math.random() * 600));
+    }
+  }
+  activate(1);
+}
+
+/** 모든 스텝을 완료 상태(✓)로 설정한다. */
+function finishLoadingSteps() {
+  stepTimers.forEach(t => clearTimeout(t));
+  stepTimers = [];
+  [1, 2, 3].forEach(i => {
+    document.getElementById('step' + i).classList.remove('active');
+    document.getElementById('step' + i).classList.add('done');
+    document.getElementById('icon' + i).textContent = '✓';
+  });
 }
 
 // ── 초기 로드 ──
 loadAvailableProviders();
+loadStats();
 </script>
+
+<footer class="site-footer">
+  <span class="footer-copy">© 2026 Incident Autopsy</span>
+  <span class="footer-tagline">Jennifer AMP 로그 AI 분석 도구</span>
+</footer>
+
 </body>
 </html>
