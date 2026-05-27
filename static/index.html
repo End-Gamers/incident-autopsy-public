@@ -386,10 +386,16 @@
 <div class="modal-overlay" id="detailOverlay" onclick="closeOverlay(event,'detailOverlay')">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title">장애 보고서 상세</div>
-      <button class="btn-secondary sm" onclick="closeModal('detailOverlay')">닫기</button>
+      <div class="modal-header-left">
+        <span class="modal-title">장애 보고서 상세</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('detailOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
-    <div id="detailContent"></div>
+    <div class="modal-body" id="detailContent"></div>
   </div>
 </div>
 
@@ -397,10 +403,18 @@
 <div class="modal-overlay" id="reportViewOverlay" onclick="closeOverlay(event,'reportViewOverlay')">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title" id="reportViewTitle"></div>
-      <button class="btn-secondary" onclick="closeModal('reportViewOverlay')" class="btn-secondary sm">닫기</button>
+      <div class="modal-header-left">
+        <span class="modal-title" id="reportViewTitle"></span>
+      </div>
+      <button class="modal-close" onclick="closeModal('reportViewOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
-    <div class="output-area" id="reportViewContent"></div>
+    <div class="modal-body">
+      <div class="output-area" id="reportViewContent"></div>
+    </div>
   </div>
 </div>
 
@@ -408,8 +422,14 @@
 <div class="modal-overlay" id="deleteConfirmOverlay" onclick="closeOverlay(event,'deleteConfirmOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
-      <div class="modal-title">삭제 확인</div>
-      <button class="btn-secondary sm" onclick="closeModal('deleteConfirmOverlay')">✕</button>
+      <div class="modal-header-left">
+        <span class="modal-title">삭제 확인</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('deleteConfirmOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
     <div class="modal-body-text" id="deleteConfirmMsg"></div>
     <div class="modal-body-sub">이 작업은 되돌릴 수 없습니다.</div>
@@ -424,13 +444,19 @@
 <div class="modal-overlay" id="apiKeyErrorOverlay" onclick="closeOverlay(event,'apiKeyErrorOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
-      <div class="modal-title">API 키 오류</div>
-      <button class="btn-secondary sm" onclick="closeModal('apiKeyErrorOverlay')">✕</button>
+      <div class="modal-header-left">
+        <span class="modal-title">API 키 오류</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('apiKeyErrorOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
     <div class="modal-body-text" id="apiKeyErrorProvider"></div>
     <div class="modal-body-sub" style="margin-top:8px;margin-bottom:8px;">오류 내용:</div>
     <div class="output-area" id="apiKeyErrorMsg" style="max-height:120px;"></div>
-    <div class="modal-actions" style="margin-top:16px;">
+    <div class="modal-actions">
       <button class="btn-primary" onclick="closeModal('apiKeyErrorOverlay')">확인</button>
     </div>
   </div>
@@ -440,8 +466,14 @@
 <div class="modal-overlay" id="registerTypeOverlay" onclick="closeOverlay(event,'registerTypeOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
-      <div class="modal-title">보고서 타입 등록</div>
-      <button class="btn-secondary sm" onclick="closeModal('registerTypeOverlay')">✕</button>
+      <div class="modal-header-left">
+        <span class="modal-title">보고서 타입 등록</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('registerTypeOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
     </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
       <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
