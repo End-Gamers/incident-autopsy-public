@@ -976,10 +976,24 @@ async function openDetail(incidentId, status) {
     <div id="generateError-${incidentId}"></div>` : '';
 
   document.getElementById('detailContent').innerHTML = `
-    <div class="modal-meta">발생 시각: ${dateStr}</div>
-    <div class="modal-meta">파일명: ${incident.log_filename}</div>
-    <div class="modal-meta">분석 AI: ${providerLabel(incident.ai_provider)}</div>
-    <div class="modal-meta">상태: ${statusBadge}</div>
+    <div class="modal-meta-grid">
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">발생 시각</div>
+        <div class="modal-meta-value">${dateStr}</div>
+      </div>
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">상태</div>
+        <div class="modal-meta-value">${statusBadge}</div>
+      </div>
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">파일명</div>
+        <div class="modal-meta-value">${incident.log_filename}</div>
+      </div>
+      <div class="modal-meta-item">
+        <div class="modal-meta-label">분석 AI</div>
+        <div class="modal-meta-value">${providerLabel(incident.ai_provider)}</div>
+      </div>
+    </div>
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
     ${analysisHTML}
