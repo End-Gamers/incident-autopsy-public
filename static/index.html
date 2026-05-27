@@ -12,19 +12,24 @@
 </head>
 <body>
 
-<header>
-  <div class="header-inner">
-    <div class="logo">
-      <img src="/static/logo.jpg" alt="logo" style="width:30px;height:30px;border-radius:7px;object-fit:contain;">
-      Incident Autopsy
-    </div>
-    <nav>
-      <div class="tab active" data-tab="analyze">로그 분석</div>
-      <div class="tab" data-tab="history">오류 이력</div>
-      <div class="tab" data-tab="manage">관리</div>
-    </nav>
+<nav class="site-nav">
+  <a href="/static/landing.html" class="nav-logo">
+    <img src="/static/logo.jpg" alt="Incident Autopsy">
+    Incident Autopsy
+  </a>
+  <div class="nav-tabs">
+    <div class="tab active" data-tab="analyze">로그 분석</div>
+    <div class="tab" data-tab="history">오류 이력</div>
+    <div class="tab" data-tab="manage">관리</div>
   </div>
-</header>
+  <a href="/static/landing.html" class="nav-cta">
+    홈으로
+    <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 6L6 1L11 6"/>
+      <path d="M2 6v5h3V8h2v3h3V6"/>
+    </svg>
+  </a>
+</nav>
 
 <main>
 
@@ -50,47 +55,102 @@
 
   <!-- ══ Screen 1: 로그 분석 ══ -->
   <div class="page active" id="page-analyze">
-    <div class="page-title">로그 분석</div>
+
+    <div class="analyze-header">
+      <h2 class="analyze-title">로그 분석</h2>
+      <p class="analyze-desc">Jennifer AMP 로그 파일을 업로드하고 AI 분석을 실행하세요</p>
+    </div>
 
     <!-- 초기 입력 폼 -->
     <div id="analyzeForm">
-      <div class="card">
-        <div class="card-title">1. 로그 파일 업로드</div>
-        <div class="upload-area" id="uploadArea">
-          <input type="file" id="fileInput" accept=".log,.txt">
-          <div class="upload-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="12" y1="18" x2="12" y2="12"/>
-              <polyline points="9 15 12 12 15 15"/>
-            </svg>
+      <div class="analyze-steps">
+
+        <!-- Step 1: 업로드 -->
+        <div class="step-card" id="stepCard1">
+          <div class="step-card-label">
+            <span class="step-num">01</span>
+            <span class="step-card-title">로그 파일 업로드</span>
           </div>
-          <div class="upload-text" id="uploadText">
-            파일을 드래그하거나<br>
-            <span style="color:var(--accent);cursor:pointer;font-weight:600;" onclick="document.getElementById('fileInput').click()">파일 선택</span>을 클릭하세요
+          <div class="upload-area" id="uploadArea">
+            <input type="file" id="fileInput" accept=".log,.txt">
+            <div class="upload-icon-wrap">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="upload-text" id="uploadText">
+              파일을 드래그하거나&nbsp;
+              <span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>
+            </div>
+            <div class="upload-hint">.log · .txt &nbsp;/&nbsp; 최대 10MB</div>
           </div>
-          <div class="upload-hint">지원 형식: .log, .txt &nbsp;/&nbsp; 최대 10MB</div>
+          <!-- 파일 선택 후 미리보기 -->
+          <div class="file-preview" id="filePreview" style="display:none;">
+            <div class="file-preview-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+            </div>
+            <div class="file-preview-info">
+              <div class="file-preview-name" id="previewName"></div>
+              <div class="file-preview-meta" id="previewMeta"></div>
+            </div>
+            <button class="file-preview-remove" onclick="clearFile()" title="파일 제거">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="2" y1="2" x2="10" y2="10"/><line x1="10" y1="2" x2="2" y2="10"/>
+              </svg>
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="card-title">2. 분석 AI 선택</div>
-        <select id="aiSelect">
-          <option value="">AI를 선택하세요</option>
-        </select>
-        <div class="section-label" style="margin-top:8px;">※ 관리 탭에서 API 키가 등록된 AI만 표시됩니다</div>
-      </div>
+        <!-- Step 2: AI 선택 -->
+        <div class="step-card" id="stepCard2">
+          <div class="step-card-label">
+            <span class="step-num">02</span>
+            <span class="step-card-title">분석 AI 선택</span>
+          </div>
+          <select id="aiSelect">
+            <option value="">AI를 선택하세요</option>
+          </select>
+          <div class="step-hint">관리 탭에서 API 키가 등록된 AI만 표시됩니다</div>
+        </div>
 
-      <div id="analyzeError"></div>
-      <div style="text-align:right; margin-top:16px;">
-        <button class="btn-primary" id="analyzeBtn" disabled onclick="runAnalyze()">분석 시작 →</button>
+        <!-- Step 3: 실행 -->
+        <div class="step-card step-card-run" id="stepCard3">
+          <div class="step-card-label">
+            <span class="step-num">03</span>
+            <span class="step-card-title">분석 실행</span>
+          </div>
+          <div class="autosave-row">
+            <label class="autosave-label">
+              <input type="checkbox" id="autoSaveCheck" class="autosave-checkbox">
+              <span class="autosave-toggle"></span>
+              <span class="autosave-text">완료 시 자동 저장</span>
+            </label>
+          </div>
+          <div id="analyzeError"></div>
+          <button class="btn-run" id="analyzeBtn" disabled onclick="runAnalyze()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/>
+            </svg>
+            분석 시작
+          </button>
+        </div>
+
       </div>
     </div>
 
     <!-- 분석 중 -->
     <div id="analyzingBox" style="display:none;">
       <div class="card loading-box">
+        <div class="loading-header">
+          <div class="loading-spinner"></div>
+          <span class="loading-title">AI가 로그를 분석하고 있습니다</span>
+        </div>
         <div class="step-list">
           <div class="step" id="step1">
             <span class="step-icon" id="icon1">◌</span>
@@ -110,38 +170,74 @@
 
     <!-- 분석 결과 -->
     <div class="result-section" id="resultSection">
-      <div class="card result-card-complete">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+      <div class="result-toolbar">
+        <div class="result-toolbar-left">
           <span class="badge badge-completed">분석 완료</span>
-          <span id="resultMeta" style="font-size:13px;color:var(--muted);"></span>
+          <span id="resultMeta" class="result-meta"></span>
         </div>
-        <div class="modal-section-title">AI 분석 결과</div>
-        <div id="resultAnalysis"></div>
-        <div class="modal-section-title">생성된 보고서</div>
-        <div class="output-area" id="resultReport"></div>
-        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
-          <button class="btn-secondary" onclick="resetAnalyze()">새 분석 시작</button>
+        <div class="result-toolbar-right">
+          <button class="btn-secondary" onclick="resetAnalyze()">새 분석</button>
           <button class="btn-primary" id="saveBtn" onclick="saveIncident()">이력에 저장</button>
         </div>
-        <div id="saveError"></div>
+      </div>
+      <div id="saveError"></div>
+
+      <div class="result-body">
+        <div class="result-block">
+          <div class="result-block-title">AI 분석 결과</div>
+          <div id="resultAnalysis"></div>
+        </div>
+        <div class="result-block">
+          <div class="result-block-header">
+            <div class="result-block-title">생성된 보고서</div>
+            <button class="btn-copy" id="copyReportBtn" onclick="copyReport()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              복사
+            </button>
+          </div>
+          <div class="output-area" id="resultReport"></div>
+        </div>
       </div>
     </div>
 
     <!-- 분석 실패 -->
     <div id="analyzeFailBox" style="display:none;">
       <div class="card result-card-fail">
-        <span class="badge badge-failed">분석 실패</span>
-        <div class="error-box" id="analyzeFailMsg" style="margin-top:12px;"></div>
-        <div style="text-align:right;margin-top:12px;">
+        <div class="fail-header">
+          <span class="badge badge-failed">분석 실패</span>
           <button class="btn-secondary" onclick="resetAnalyze()">다시 시도</button>
         </div>
+        <div class="error-box" id="analyzeFailMsg" style="margin-top:12px;"></div>
       </div>
     </div>
+
   </div>
 
   <!-- ══ Screen 2: 오류 이력 ══ -->
   <div class="page" id="page-history">
     <div class="page-title">오류 이력</div>
+
+    <div class="stats-bar" style="margin-bottom:20px;">
+      <div class="stat-card">
+        <div class="stat-value" id="histStatTotal">—</div>
+        <div class="stat-label">총 분석</div>
+      </div>
+      <div class="stat-card stat-success">
+        <div class="stat-value" id="histStatSuccess">—</div>
+        <div class="stat-label">성공률</div>
+      </div>
+      <div class="stat-card stat-critical">
+        <div class="stat-value" id="histStatCritical">—</div>
+        <div class="stat-label">Critical</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="histStatWeek">—</div>
+        <div class="stat-label">이번 주</div>
+      </div>
+    </div>
+
     <div class="charts-row">
       <div class="card chart-card">
         <div class="card-title">AI 제공사별 분석 현황</div>
@@ -166,7 +262,7 @@
             </tr>
           </thead>
           <tbody id="historyBody">
-            <tr><td colspan="6" class="empty-state">불러오는 중...</td></tr>
+            <tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span><br>분석 이력이 없습니다</td></tr>
           </tbody>
         </table>
       </div>
@@ -179,77 +275,91 @@
 
     <div class="section-divider">보고서 타입 관리</div>
     <div class="card card-table">
+      <div class="table-header-row">
+        <span class="card-title" style="margin-bottom:0;">등록된 타입</span>
+        <button class="btn-primary" style="padding:8px 16px;font-size:12px;" onclick="openRegisterTypeModal()">+ 타입 등록</button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>타입명</th><th>등록일</th><th></th></tr></thead>
           <tbody id="reportTypeBody">
-            <tr><td colspan="3" class="empty-state">불러오는 중...</td></tr>
+            <tr><td colspan="3" class="empty-state"><span class="empty-icon">📄</span><br>등록된 보고서 타입이 없습니다</td></tr>
           </tbody>
         </table>
       </div>
     </div>
-    <div style="text-align:right;margin-top:12px;">
-      <button class="btn-primary" onclick="openRegisterTypeModal()">보고서 타입 등록</button>
-    </div>
 
     <div class="section-divider" style="margin-top:40px;">API 키 관리</div>
 
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Claude (Anthropic)</div>
-        <span id="badgeClaude"></span>
+    <div class="api-keys-grid">
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span class="key-provider-dot" style="background:#D97706;"></span>Claude (Anthropic)
+          </div>
+          <span id="badgeClaude"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyClaude" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyClaude', this)">표시</button>
+        </div>
       </div>
-      <div class="input-row">
-        <input type="password" id="keyClaude" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyClaude', this)">표시</button>
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span class="key-provider-dot" style="background:#111827;"></span>Grok (xAI)
+          </div>
+          <span id="badgeGrok"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyGrok" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyGrok', this)">표시</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span class="key-provider-dot" style="background:#4285F4;"></span>Gemini (Google)
+          </div>
+          <span id="badgeGemini"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyGemini" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyGemini', this)">표시</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span class="key-provider-dot" style="background:#F55036;"></span>Groq
+          </div>
+          <span id="badgeGroq"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyGroq" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <div class="key-card-header">
+          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+            <span class="key-provider-dot" style="background:#10A37F;"></span>ChatGPT (OpenAI)
+          </div>
+          <span id="badgeOpenai"></span>
+        </div>
+        <div class="input-row">
+          <input type="password" id="keyOpenai" placeholder="API 키 입력">
+          <button class="btn-toggle" onclick="toggleKey('keyOpenai', this)">표시</button>
+        </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" style="margin-top:10px;">
       <div class="key-card-header">
-        <div class="card-title">Grok (xAI)</div>
-        <span id="badgeGrok"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyGrok" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyGrok', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Gemini (Google)</div>
-        <span id="badgeGemini"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyGemini" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyGemini', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Groq</div>
-        <span id="badgeGroq"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyGroq" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">ChatGPT (OpenAI)</div>
-        <span id="badgeOpenai"></span>
-      </div>
-      <div class="input-row">
-        <input type="password" id="keyOpenai" placeholder="API 키 입력">
-        <button class="btn-toggle" onclick="toggleKey('keyOpenai', this)">표시</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="key-card-header">
-        <div class="card-title">Bedrock (AWS Claude Sonnet)</div>
+        <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+          <span class="key-provider-dot" style="background:#FF9900;"></span>Bedrock (AWS Claude Sonnet)</div>
         <span id="badgeBedrock"></span>
       </div>
-      <div style="color:var(--muted);font-size:12px;margin-bottom:14px;">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
+      <div style="color:var(--text-muted);font-size:12px;margin-bottom:14px;">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div class="input-row">
           <input type="password" id="awsAccessKeyId" placeholder="AWS_ACCESS_KEY_ID (ASIA...)">
@@ -268,7 +378,7 @@
         <button class="btn-primary" onclick="saveAwsCredentials()">저장 (쿠키)</button>
         <button class="btn-secondary" onclick="clearAwsCredentials()">초기화</button>
       </div>
-      <div id="awsCredStatus" style="margin-top:8px;font-size:12px;color:var(--muted);"></div>
+      <div id="awsCredStatus" style="margin-top:8px;font-size:12px;color:var(--text-muted);"></div>
     </div>
     <div style="text-align:right;">
       <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">저장</button>
@@ -341,11 +451,11 @@
     </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
       <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
-      <div id="typeUploadText" style="color:var(--muted);">
+      <div id="typeUploadText" style="color:var(--text-muted);">
         파일을 드래그하거나 클릭하여 선택하세요
       </div>
     </div>
-    <div style="font-size:12px;color:var(--subtle);margin-bottom:20px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div style="font-size:12px;color:var(--text-subtle);margin-bottom:20px;">지원 형식: .md, .txt, .docx, .xlsx</div>
     <div id="registerTypeError"></div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('registerTypeOverlay')">취소</button>
@@ -456,14 +566,40 @@ uploadArea.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleLogFile(fileInput.files[0]); });
 
-/** 선택된 로그 파일 정보를 업로드 영역에 표시하고 분석 버튼 상태를 갱신한다.
+/** 선택된 로그 파일 정보를 업로드 영역과 미리보기 카드에 표시하고 분석 버튼 상태를 갱신한다.
  * @param {File} file - 선택된 로그 파일 객체
  */
 function handleLogFile(file) {
   uploadArea.classList.add('has-file');
   document.getElementById('uploadText').innerHTML =
-    `<div class="file-selected">✓ ${file.name}</div>
-     <div style="color:var(--muted);font-size:12px;">${(file.size/1024/1024).toFixed(2)} MB</div>`;
+    `<div class="file-selected">✓ 파일 선택됨</div>`;
+
+  /* 파일 미리보기 */
+  const preview = document.getElementById('filePreview');
+  document.getElementById('previewName').textContent = file.name;
+  const sizeMB = file.size < 1024 * 1024
+    ? `${(file.size / 1024).toFixed(1)} KB`
+    : `${(file.size / 1024 / 1024).toFixed(2)} MB`;
+
+  /* 줄 수 비동기 카운트 */
+  const reader = new FileReader();
+  reader.onload = e => {
+    const lines = (e.target.result.match(/\n/g) || []).length + 1;
+    document.getElementById('previewMeta').textContent = `${sizeMB}  ·  ${lines.toLocaleString()}줄`;
+  };
+  reader.readAsText(file);
+  document.getElementById('previewMeta').textContent = sizeMB;
+  preview.style.display = 'flex';
+  checkReady();
+}
+
+/** 파일 선택을 초기화하고 미리보기를 숨긴다. */
+function clearFile() {
+  fileInput.value = '';
+  uploadArea.classList.remove('has-file');
+  document.getElementById('uploadText').innerHTML =
+    `파일을 드래그하거나&nbsp;<span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>`;
+  document.getElementById('filePreview').style.display = 'none';
   checkReady();
 }
 
@@ -489,6 +625,9 @@ async function runAnalyze() {
   document.getElementById('resultSection').style.display = 'none';
   startLoadingSteps();
 
+  /* 소요 시간 타이머 시작 */
+  const startTime = Date.now();
+
   const formData = new FormData();
   formData.append('file', file);
   formData.append('ai_provider', provider);
@@ -496,6 +635,7 @@ async function runAnalyze() {
   try {
     const res = await fetch('/api/analyze', { method: 'POST', body: formData });
     const data = await res.json();
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
 
     if (!res.ok) {
       finishLoadingSteps();
@@ -509,11 +649,17 @@ async function runAnalyze() {
     finishLoadingSteps();
     document.getElementById('analyzingBox').style.display = 'none';
     document.getElementById('resultSection').style.display = 'block';
-    document.getElementById('resultMeta').textContent = `${file.name}  |  ${PROVIDER_LABEL[provider]}`;
+    document.getElementById('resultMeta').textContent =
+      `${file.name}  ·  ${PROVIDER_LABEL[provider]}  ·  ${elapsed}초`;
 
     const ar = data.analysis_result;
     document.getElementById('resultAnalysis').innerHTML = renderAnalysisResult(ar);
     document.getElementById('resultReport').textContent = data.report_content;
+
+    /* 자동 저장 */
+    if (document.getElementById('autoSaveCheck').checked) {
+      await saveIncident(true);
+    }
   } catch (e) {
     finishLoadingSteps();
     document.getElementById('analyzingBox').style.display = 'none';
@@ -522,12 +668,14 @@ async function runAnalyze() {
   }
 }
 
-/** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다. */
-async function saveIncident() {
+/** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다.
+ * @param {boolean} [silent=false] - true면 자동 저장 (버튼 상태 변경 최소화)
+ */
+async function saveIncident(silent = false) {
   if (!currentAnalysisData) return;
   const btn = document.getElementById('saveBtn');
   btn.disabled = true;
-  btn.textContent = '저장 중...';
+  if (!silent) btn.textContent = '저장 중...';
 
   const res = await fetch('/api/reports', {
     method: 'POST',
@@ -552,8 +700,9 @@ async function saveIncident() {
 function resetAnalyze() {
   uploadArea.classList.remove('has-file');
   document.getElementById('uploadText').innerHTML =
-    `파일을 드래그하거나<br><span style="color:var(--accent);cursor:pointer;font-weight:600;" onclick="document.getElementById('fileInput').click()">파일 선택</span>을 클릭하세요`;
+    `파일을 드래그하거나&nbsp;<span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>`;
   fileInput.value = '';
+  document.getElementById('filePreview').style.display = 'none';
   document.getElementById('aiSelect').value = '';
   document.getElementById('analyzeForm').style.display = 'block';
   document.getElementById('analyzingBox').style.display = 'none';
@@ -562,7 +711,24 @@ function resetAnalyze() {
   document.getElementById('analyzeBtn').disabled = true;
   document.getElementById('saveBtn').disabled = false;
   document.getElementById('saveBtn').textContent = '이력에 저장';
+  document.getElementById('copyReportBtn').textContent = '복사';
+  document.getElementById('saveError').innerHTML = '';
   currentAnalysisData = null;
+}
+
+/** 보고서 텍스트를 클립보드에 복사한다. */
+async function copyReport() {
+  const text = document.getElementById('resultReport').textContent;
+  const btn = document.getElementById('copyReportBtn');
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> 복사됨`;
+    setTimeout(() => {
+      btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> 복사`;
+    }, 2000);
+  } catch {
+    btn.textContent = '실패';
+  }
 }
 
 // ══ 오류 이력 ══
@@ -574,8 +740,20 @@ async function loadHistory() {
   renderCharts(list);
   const tbody = document.getElementById('historyBody');
 
+  // KPI 통계 집계
+  const total = list.length;
+  const completed = list.filter(r => r.status === 'completed').length;
+  const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
+  const critical = list.filter(r => r.analysis_result?.severity === 'CRITICAL').length;
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const thisWeek = list.filter(r => new Date(r.created_at).getTime() >= weekAgo).length;
+  document.getElementById('histStatTotal').textContent    = total;
+  document.getElementById('histStatSuccess').textContent  = total > 0 ? successRate + '%' : '—';
+  document.getElementById('histStatCritical').textContent = critical;
+  document.getElementById('histStatWeek').textContent     = thisWeek;
+
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">분석된 이력이 없습니다.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span>분석된 이력이 없습니다.</td></tr>';
     return;
   }
 
@@ -590,7 +768,7 @@ async function loadHistory() {
     const reportBadge = r.generated_report_count > 0
       ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
     return `<tr>
-      <td style="color:var(--muted);font-size:12px;">${dateStr}</td>
+      <td style="color:var(--text-muted);font-size:12px;">${dateStr}</td>
       <td>${r.log_filename}</td>
       <td>${PROVIDER_LABEL[r.ai_provider] || r.ai_provider}</td>
       <td>${statusBadge}</td>
@@ -633,7 +811,7 @@ async function openDetail(incidentId, status) {
           </div>
         </div>`;
       }).join('')}</div>`
-    : '<div style="color:var(--muted);font-size:13px;margin-bottom:12px;">생성된 보고서가 없습니다.</div>';
+    : '<div style="color:var(--text-muted);font-size:13px;margin-bottom:12px;">생성된 보고서가 없습니다.</div>';
 
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
@@ -744,7 +922,7 @@ async function loadReportTypes() {
     const ds = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
     return `<tr>
       <td><span class="btn-link" onclick="openReportTypeView('${t.id}','${t.name}')">${t.name}</span></td>
-      <td style="color:var(--muted);font-size:12px;">${ds}</td>
+      <td style="color:var(--text-muted);font-size:12px;">${ds}</td>
       <td style="text-align:right;">
         <button class="btn-link-danger" onclick="confirmDeleteType('${t.id}','${t.name}')">삭제</button>
       </td>
@@ -964,10 +1142,10 @@ async function loadAwsCredentials() {
   const status = document.getElementById('awsCredStatus');
   if (data.set) {
     badge.innerHTML = '<span class="badge badge-valid">사용가능</span>';
-    status.style.color = 'var(--muted)';
+    status.style.color = 'var(--text-muted)';
     status.textContent = `저장됨: ${data.masked_key_id}`;
   } else {
-    badge.innerHTML = '<span style="color:var(--subtle);font-size:12px;">미설정</span>';
+    badge.innerHTML = '<span style="color:var(--text-subtle);font-size:12px;">미설정</span>';
     status.textContent = '';
   }
 }
@@ -1013,7 +1191,7 @@ async function clearAwsCredentials() {
   document.getElementById('awsSecretAccessKey').value = '';
   document.getElementById('awsSessionToken').value = '';
   document.getElementById('awsCredStatus').textContent = '';
-  document.getElementById('badgeBedrock').innerHTML = '<span style="color:var(--subtle);font-size:12px;">미설정</span>';
+  document.getElementById('badgeBedrock').innerHTML = '<span style="color:var(--text-subtle);font-size:12px;">미설정</span>';
   loadAvailableProviders();
 }
 
@@ -1157,5 +1335,11 @@ function finishLoadingSteps() {
 loadAvailableProviders();
 loadStats();
 </script>
+
+<footer class="site-footer">
+  <span class="footer-copy">© 2026 Incident Autopsy</span>
+  <span class="footer-tagline">Jennifer AMP 로그 AI 분석 도구</span>
+</footer>
+
 </body>
 </html>

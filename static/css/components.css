@@ -3,63 +3,104 @@
    헤더, 푸터, 버튼, 배지, 카드, 모달, 인풋
    ═══════════════════════════════════════════ */
 
-/* ── 사이트 헤더 ── */
-.site-header {
-  position: sticky; top: 0; z-index: 100;
-  background: rgba(180,182,205,0.55);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  border-bottom: 1px solid var(--border);
-  padding: 0 48px;
-}
-.site-header-inner {
-  max-width: 1080px; margin: 0 auto;
-  display: flex; align-items: center; height: 58px; gap: 32px;
-}
-
-/* ── 로고 ── */
-.logo {
-  display: flex; align-items: center; gap: 9px;
-  font-size: 13px; font-weight: 700; color: var(--text);
-  letter-spacing: -0.02em; white-space: nowrap;
-  text-decoration: none;
-}
-.logo img {
-  width: 30px; height: 30px;
-  border-radius: 7px; object-fit: contain; flex-shrink: 0;
+/* ══════════════════════════════════════
+   공통 네비게이션 (.site-nav)
+   landing.html, index.html 동일 사용
+   ══════════════════════════════════════ */
+.site-nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  height: 64px; padding: 0 48px;
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(164,166,192,0.70);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border-bottom: 1px solid rgba(255,255,255,0.22);
 }
 
-/* ── 탭 네비 ── */
-.tab-nav { display: flex; }
+/* 로고 */
+.nav-logo {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 14px; font-weight: 700; color: #0C0C1E;
+  letter-spacing: -0.03em; text-decoration: none; flex-shrink: 0;
+}
+.nav-logo img {
+  width: 30px; height: 30px; border-radius: 7px; object-fit: contain;
+}
+
+/* 링크 그룹 (랜딩용) */
+.nav-links { display: flex; align-items: center; gap: 4px; }
+.nav-links a {
+  font-size: 13px; font-weight: 500; color: rgba(12,12,30,0.70);
+  text-decoration: none; padding: 6px 14px; border-radius: 7px;
+  transition: color .15s, background .15s;
+}
+.nav-links a:hover { color: #0C0C1E; background: rgba(255,255,255,0.35); }
+
+/* 탭 그룹 (앱용) */
+.nav-tabs { display: flex; align-items: center; height: 64px; }
 .tab {
-  padding: 0 14px; height: 58px;
-  font-size: 13px; font-weight: 500; color: var(--text-muted);
+  padding: 0 16px; height: 64px;
+  font-size: 13px; font-weight: 500; color: rgba(12,12,30,0.60);
   cursor: pointer; border-bottom: 2px solid transparent;
   display: flex; align-items: center;
   transition: color .15s, border-color .15s;
   white-space: nowrap;
 }
-.tab:hover { color: var(--text); }
-.tab.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.tab:hover { color: #0C0C1E; }
+.tab.active { color: #0C0C1E; font-weight: 700; border-bottom-color: #4F46E5; }
 
-/* ── 푸터 ── */
-.site-footer {
+/* 우측 CTA 버튼 */
+.nav-cta {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #0C0C1E; color: #fff;
+  border-radius: 100px; padding: 9px 20px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
+  text-decoration: none;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.22);
+  transition: transform .18s cubic-bezier(0.16,1,0.3,1), box-shadow .18s, background .15s;
+  flex-shrink: 0;
+}
+.nav-cta:hover {
+  transform: translateY(-1px); background: #1a1a2e;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.32);
+}
+.nav-cta svg { width: 12px; height: 12px; }
+
+/* ══════════════════════════════════════
+   공통 푸터 (footer / .site-footer)
+   landing.html, index.html 동일 사용
+   ══════════════════════════════════════ */
+footer, .site-footer {
   position: relative; z-index: 1;
-  border-top: 1px solid var(--border);
-  padding: 22px 48px;
+  padding: 24px 48px;
   display: flex; align-items: center; justify-content: space-between;
   background: transparent;
+  border-top: 1px solid rgba(12,12,30,0.10);
 }
-.site-footer .footer-logo {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; font-weight: 600; color: var(--text);
-  text-decoration: none;
+
+/* 푸터 로고 — .nav-logo와 별도 정의 (배경 무관하게 동일하게 보이도록) */
+.footer-logo {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 13px; font-weight: 700;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif;
+  color: #0C0C1E;
+  letter-spacing: -0.02em; text-decoration: none;
 }
-.site-footer .footer-logo img {
+.footer-logo-img {
   width: 26px; height: 26px; border-radius: 6px; object-fit: contain;
 }
-.site-footer .footer-copy {
-  font-size: 12px; color: var(--text-subtle);
+.footer-right {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
+}
+.footer-copy {
+  font-size: 12px; font-weight: 500;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif;
+  color: rgba(12,12,30,0.45);
+}
+.footer-tagline {
+  font-size: 11px; font-weight: 400;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif;
+  color: rgba(12,12,30,0.30);
 }
 
 /* ── 버튼 ── */

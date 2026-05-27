@@ -27,44 +27,7 @@ body {
   background-attachment: fixed;
 }
 
-/* ── 네비 (랜딩 고정 헤더) ── */
-.landing-nav {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-  padding: 16px 48px;
-  display: flex; align-items: center; justify-content: space-between;
-  background: rgba(180,182,205,0.60);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border-bottom: 1px solid rgba(99,102,241,0.12);
-}
-
-.nav-logo {
-  display: flex; align-items: center; gap: 9px;
-  font-size: 13px; font-weight: 700; color: var(--text);
-  letter-spacing: -0.02em; text-decoration: none;
-}
-
-/* 동그란 START 버튼 */
-.nav-cta {
-  width: 52px; height: 52px; border-radius: 50%;
-  background: var(--accent); color: #fff;
-  font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
-  text-transform: uppercase; text-decoration: none;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 4px 20px rgba(79,70,229,0.45);
-  transition: transform .2s cubic-bezier(0.16,1,0.3,1), box-shadow .2s;
-}
-.nav-cta:hover {
-  transform: scale(1.08);
-  box-shadow: 0 6px 32px rgba(79,70,229,0.65);
-}
-
-.nav-links { display: flex; align-items: center; gap: 28px; }
-.nav-links a {
-  font-size: 13px; font-weight: 500; color: var(--text-muted);
-  text-decoration: none; transition: color .15s;
-}
-.nav-links a:hover { color: var(--text); }
+/* 네비/푸터는 components.css의 .site-nav, footer 공통 스타일 사용 */
 
 /* ── 히어로 ── */
 .hero {
@@ -295,20 +258,4 @@ body {
 .btn-big:hover { transform: translateY(-3px); box-shadow: 0 16px 52px rgba(79,70,229,0.45); }
 .btn-big svg { width: 17px; height: 17px; }
 
-/* ── 랜딩 푸터 ── */
-footer {
-  position: relative; z-index: 1;
-  border-top: none;
-  padding: 22px 48px;
-  display: flex; align-items: center; justify-content: space-between;
-  background: transparent;
-  font-size: 12px; color: rgba(12,12,30,0.38);
-}
-.footer-logo {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; font-weight: 600; color: var(--text);
-  text-decoration: none;
-}
-.footer-logo-img {
-  width: 26px; height: 26px; border-radius: 6px; object-fit: contain;
-}
+/* 푸터는 components.css의 footer 공통 스타일 사용 */
