@@ -321,7 +321,7 @@
     <div class="api-keys-grid">
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
-          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+          <div class="card-title title-with-dot">
             <span class="key-provider-dot" style="background:#D97706;"></span>Claude (Anthropic)
           </div>
           <span id="badgeClaude"></span>
@@ -333,7 +333,7 @@
       </div>
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
-          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+          <div class="card-title title-with-dot">
             <span class="key-provider-dot" style="background:#111827;"></span>Grok (xAI)
           </div>
           <span id="badgeGrok"></span>
@@ -345,7 +345,7 @@
       </div>
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
-          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+          <div class="card-title title-with-dot">
             <span class="key-provider-dot" style="background:#4285F4;"></span>Gemini (Google)
           </div>
           <span id="badgeGemini"></span>
@@ -357,7 +357,7 @@
       </div>
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
-          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+          <div class="card-title title-with-dot">
             <span class="key-provider-dot" style="background:#F55036;"></span>Groq
           </div>
           <span id="badgeGroq"></span>
@@ -369,7 +369,7 @@
       </div>
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
-          <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+          <div class="card-title title-with-dot">
             <span class="key-provider-dot" style="background:#10A37F;"></span>ChatGPT (OpenAI)
           </div>
           <span id="badgeOpenai"></span>
@@ -382,12 +382,12 @@
     </div>
     <div class="card" style="margin-top:10px;">
       <div class="key-card-header">
-        <div class="card-title" style="display:flex;align-items:center;gap:8px;">
+        <div class="card-title title-with-dot">
           <span class="key-provider-dot" style="background:#FF9900;"></span>Bedrock (AWS Claude Sonnet)</div>
         <span id="badgeBedrock"></span>
       </div>
-      <div style="color:var(--text-muted);font-size:12px;margin-bottom:14px;">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="field-hint">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
+      <div class="input-stack">
         <div class="input-row">
           <input type="password" id="awsAccessKeyId" placeholder="AWS_ACCESS_KEY_ID (ASIA...)">
           <button class="btn-toggle" onclick="toggleKey('awsAccessKeyId', this)">표시</button>
@@ -401,13 +401,13 @@
           <button class="btn-toggle" onclick="toggleKey('awsSessionToken', this)">표시</button>
         </div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
+      <div class="button-row">
         <button class="btn-primary" onclick="saveAwsCredentials()">저장 (쿠키)</button>
         <button class="btn-secondary" onclick="clearAwsCredentials()">초기화</button>
       </div>
-      <div id="awsCredStatus" style="margin-top:8px;font-size:12px;color:var(--text-muted);"></div>
+      <div id="awsCredStatus" class="form-status"></div>
     </div>
-    <div style="text-align:right;">
+    <div class="text-right">
       <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">저장</button>
     </div>
     <div class="save-feedback" id="saveFeedback">✓ 저장되었습니다.</div>
@@ -423,7 +423,7 @@
   <div class="modal">
     <div class="modal-header">
       <div class="modal-title">장애 보고서 상세</div>
-      <button class="btn-secondary" style="padding:6px 14px;" onclick="closeModal('detailOverlay')">닫기</button>
+      <button class="btn-secondary sm" onclick="closeModal('detailOverlay')">닫기</button>
     </div>
     <div id="detailContent"></div>
   </div>
@@ -434,7 +434,7 @@
   <div class="modal">
     <div class="modal-header">
       <div class="modal-title" id="reportViewTitle"></div>
-      <button class="btn-secondary" style="padding:6px 14px;" onclick="closeModal('reportViewOverlay')">닫기</button>
+      <button class="btn-secondary" onclick="closeModal('reportViewOverlay')" class="btn-secondary sm">닫기</button>
     </div>
     <div class="output-area" id="reportViewContent"></div>
   </div>
@@ -445,7 +445,7 @@
   <div class="modal-sm">
     <div class="modal-header">
       <div class="modal-title">삭제 확인</div>
-      <button class="btn-secondary" style="padding:5px 12px;" onclick="closeModal('deleteConfirmOverlay')">✕</button>
+      <button class="btn-secondary sm" onclick="closeModal('deleteConfirmOverlay')">✕</button>
     </div>
     <div class="modal-body-text" id="deleteConfirmMsg"></div>
     <div class="modal-body-sub">이 작업은 되돌릴 수 없습니다.</div>
@@ -461,7 +461,7 @@
   <div class="modal-sm">
     <div class="modal-header">
       <div class="modal-title">API 키 오류</div>
-      <button class="btn-secondary" style="padding:5px 12px;" onclick="closeModal('apiKeyErrorOverlay')">✕</button>
+      <button class="btn-secondary sm" onclick="closeModal('apiKeyErrorOverlay')">✕</button>
     </div>
     <div class="modal-body-text" id="apiKeyErrorProvider"></div>
     <div class="modal-body-sub" style="margin-top:8px;margin-bottom:8px;">오류 내용:</div>
@@ -477,7 +477,7 @@
   <div class="modal-sm">
     <div class="modal-header">
       <div class="modal-title">보고서 타입 등록</div>
-      <button class="btn-secondary" style="padding:5px 12px;" onclick="closeModal('registerTypeOverlay')">✕</button>
+      <button class="btn-secondary sm" onclick="closeModal('registerTypeOverlay')">✕</button>
     </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
       <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
@@ -496,6 +496,34 @@
 
 <script>
 const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT', bedrock:'Bedrock (Claude Sonnet)' };
+
+/** Date 객체를 MM-DD 형식의 문자열로 반환한다.
+ * @param {Date} dt - 변환할 날짜
+ * @returns {string} MM-DD 형식 문자열
+ */
+function formatDate(dt) {
+  return `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+}
+
+/** Date 객체를 YYYY-MM-DD HH:MM 형식의 문자열로 반환한다.
+ * @param {Date} dt - 변환할 날짜
+ * @returns {string} YYYY-MM-DD HH:MM 형식 문자열
+ */
+function formatDateTime(dt) {
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+}
+
+/** 상태 문자열을 뱃지 HTML로 반환한다.
+ * @param {string} status - 상태 식별자 (completed/failed/analyzing)
+ * @returns {string} 뱃지 HTML 문자열
+ */
+function renderStatusBadge(status) {
+  return {
+    completed: '<span class="badge badge-completed">완료</span>',
+    failed:    '<span class="badge badge-failed">실패</span>',
+    analyzing: '<span class="badge badge-analyzing">분석 중</span>',
+  }[status] || status;
+}
 
 /** 화면 하단에 토스트 알림을 표시한다.
  * @param {string} message - 표시할 메시지
@@ -858,12 +886,8 @@ function renderHistoryTable() {
   } else {
     tbody.innerHTML = page.map(r => {
       const dt = new Date(r.created_at);
-      const dateStr = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-      const statusBadge = {
-        completed: '<span class="badge badge-completed">완료</span>',
-        failed:    '<span class="badge badge-failed">실패</span>',
-        analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-      }[r.status] || r.status;
+      const dateStr = `${formatDate(dt)}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      const statusBadge = renderStatusBadge(r.status);
       const reportBadge = r.generated_report_count > 0
         ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
       return `<tr>
@@ -909,19 +933,14 @@ async function openDetail(incidentId, status) {
   const analysisHTML = renderAnalysisResult(ar);
 
   const dt = new Date(incident.created_at);
-  const dateStr = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-
-  const statusBadge = {
-    completed: '<span class="badge badge-completed">완료</span>',
-    failed:    '<span class="badge badge-failed">실패</span>',
-    analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-  }[status] || status;
+  const dateStr = formatDateTime(dt);
+  const statusBadge = renderStatusBadge(status);
 
   const genReports = incident.generated_reports || [];
   const genListHTML = genReports.length
     ? `<div class="report-list">${genReports.map(g => {
         const gdt = new Date(g.created_at);
-        const gdStr = `${String(gdt.getMonth()+1).padStart(2,'0')}-${String(gdt.getDate()).padStart(2,'0')} ${String(gdt.getHours()).padStart(2,'0')}:${String(gdt.getMinutes()).padStart(2,'0')}`;
+        const gdStr = `${formatDate(gdt)} ${String(gdt.getHours()).padStart(2,'0')}:${String(gdt.getMinutes()).padStart(2,'0')}`;
         return `<div class="report-item">
           <span class="report-item-name" onclick="openReportView('${incidentId}','${g.id}','${g.report_type_name}')">${g.report_type_name}</span>
           <div class="report-item-right">
@@ -1038,7 +1057,7 @@ async function loadReportTypes() {
   }
   tbody.innerHTML = types.map(t => {
     const dt = new Date(t.created_at);
-    const ds = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    const ds = formatDate(dt);
     return `<tr>
       <td><span class="btn-link" onclick="openReportTypeView('${t.id}','${t.name}')">${t.name}</span></td>
       <td style="color:var(--text-muted);font-size:12px;">${ds}</td>
@@ -1384,12 +1403,12 @@ function renderCharts(list) {
   const days = [], dayCounts = {};
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
-    const key = `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const key = formatDate(d);
     days.push(key); dayCounts[key] = 0;
   }
   list.forEach(r => {
     const d = new Date(r.created_at);
-    const key = `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const key = formatDate(d);
     if (key in dayCounts) dayCounts[key]++;
   });
 
