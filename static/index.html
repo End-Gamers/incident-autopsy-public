@@ -219,25 +219,6 @@
   <div class="page" id="page-history">
     <div class="page-title">오류 이력</div>
 
-    <div class="stats-bar stats-bar--history">
-      <div class="stat-card">
-        <div class="stat-value" id="histStatTotal">—</div>
-        <div class="stat-label">총 분석</div>
-      </div>
-      <div class="stat-card stat-success">
-        <div class="stat-value" id="histStatSuccess">—</div>
-        <div class="stat-label">성공률</div>
-      </div>
-      <div class="stat-card stat-critical">
-        <div class="stat-value" id="histStatCritical">—</div>
-        <div class="stat-label">Critical</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-value" id="histStatWeek">—</div>
-        <div class="stat-label">이번 주</div>
-      </div>
-    </div>
-
     <div class="charts-row">
       <div class="card chart-card">
         <div class="card-title">AI 제공사별 분석 현황</div>
@@ -838,12 +819,6 @@ async function loadHistory() {
   const completed = _historyAll.filter(r => r.status === 'completed').length;
   const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
   const critical = _historyAll.filter(r => r.analysis_result?.severity === 'CRITICAL').length;
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const thisWeek = _historyAll.filter(r => new Date(r.created_at).getTime() >= weekAgo).length;
-  document.getElementById('histStatTotal').textContent    = total;
-  document.getElementById('histStatSuccess').textContent  = total > 0 ? successRate + '%' : '—';
-  document.getElementById('histStatCritical').textContent = critical;
-  document.getElementById('histStatWeek').textContent     = thisWeek;
 
   // 필터 AI 목록 동적 생성
   const providers = [...new Set(_historyAll.map(r => r.ai_provider))];
