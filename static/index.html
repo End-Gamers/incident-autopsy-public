@@ -48,7 +48,7 @@
       <div class="stat-label">분석 성공률</div>
     </div>
     <div class="stat-card">
-      <div class="stat-value" id="statProvider" style="font-size:14px;padding-top:4px;">—</div>
+      <div class="stat-value stat-provider-val" id="statProvider">—</div>
       <div class="stat-label">주 사용 AI</div>
     </div>
   </div>
@@ -219,7 +219,7 @@
   <div class="page" id="page-history">
     <div class="page-title">오류 이력</div>
 
-    <div class="stats-bar" style="margin-bottom:20px;">
+    <div class="stats-bar stats-bar--history">
       <div class="stat-card">
         <div class="stat-value" id="histStatTotal">—</div>
         <div class="stat-label">총 분석</div>
@@ -316,13 +316,13 @@
       </div>
     </div>
 
-    <div class="section-divider" style="margin-top:40px;">API 키 관리</div>
+    <div class="section-divider section-divider--spaced">API 키 관리</div>
 
     <div class="api-keys-grid">
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
           <div class="card-title title-with-dot">
-            <span class="key-provider-dot" style="background:#D97706;"></span>Claude (Anthropic)
+            <span class="key-provider-dot" style="background:#5B21B6;"></span>Claude (Anthropic)
           </div>
           <span id="badgeClaude"></span>
         </div>
@@ -334,31 +334,7 @@
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
           <div class="card-title title-with-dot">
-            <span class="key-provider-dot" style="background:#111827;"></span>Grok (xAI)
-          </div>
-          <span id="badgeGrok"></span>
-        </div>
-        <div class="input-row">
-          <input type="password" id="keyGrok" placeholder="API 키 입력">
-          <button class="btn-toggle" onclick="toggleKey('keyGrok', this)">표시</button>
-        </div>
-      </div>
-      <div class="card" style="margin-bottom:0;">
-        <div class="key-card-header">
-          <div class="card-title title-with-dot">
-            <span class="key-provider-dot" style="background:#4285F4;"></span>Gemini (Google)
-          </div>
-          <span id="badgeGemini"></span>
-        </div>
-        <div class="input-row">
-          <input type="password" id="keyGemini" placeholder="API 키 입력">
-          <button class="btn-toggle" onclick="toggleKey('keyGemini', this)">표시</button>
-        </div>
-      </div>
-      <div class="card" style="margin-bottom:0;">
-        <div class="key-card-header">
-          <div class="card-title title-with-dot">
-            <span class="key-provider-dot" style="background:#F55036;"></span>Groq
+            <span class="key-provider-dot" style="background:#2563EB;"></span>Groq
           </div>
           <span id="badgeGroq"></span>
         </div>
@@ -367,20 +343,8 @@
           <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
         </div>
       </div>
-      <div class="card" style="margin-bottom:0;">
-        <div class="key-card-header">
-          <div class="card-title title-with-dot">
-            <span class="key-provider-dot" style="background:#10A37F;"></span>ChatGPT (OpenAI)
-          </div>
-          <span id="badgeOpenai"></span>
-        </div>
-        <div class="input-row">
-          <input type="password" id="keyOpenai" placeholder="API 키 입력">
-          <button class="btn-toggle" onclick="toggleKey('keyOpenai', this)">표시</button>
-        </div>
-      </div>
     </div>
-    <div class="card" style="margin-top:10px;">
+    <div class="card card--mt">
       <div class="key-card-header">
         <div class="card-title title-with-dot">
           <span class="key-provider-dot" style="background:#FF9900;"></span>Bedrock (AWS Claude Sonnet)</div>
@@ -481,11 +445,11 @@
     </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
       <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
-      <div id="typeUploadText" style="color:var(--text-muted);">
+      <div id="typeUploadText" class="section-label">
         파일을 드래그하거나 클릭하여 선택하세요
       </div>
     </div>
-    <div style="font-size:12px;color:var(--text-subtle);margin-bottom:20px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div class="format-hint">지원 형식: .md, .txt, .docx, .xlsx</div>
     <div id="registerTypeError"></div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('registerTypeOverlay')">취소</button>
@@ -495,7 +459,22 @@
 </div>
 
 <script>
-const PROVIDER_LABEL = { claude:'Claude', grok:'Grok (xAI)', groq:'Groq', gemini:'Gemini', openai:'ChatGPT', bedrock:'Bedrock (Claude Sonnet)' };
+/** 제공사별 표시명·차트 색상 통합 설정 */
+const PROVIDERS = {
+  claude:  { label: 'Claude',                  color: '#5B21B6' },
+  groq:    { label: 'Groq',                    color: '#2563EB' },
+  bedrock: { label: 'Bedrock (Claude Sonnet)', color: '#C2410C' },
+};
+/** 제공사 표시명을 반환한다. 없으면 키 그대로 반환.
+ * @param {string} key - 제공사 식별자
+ * @returns {string}
+ */
+const providerLabel = key => PROVIDERS[key]?.label || key;
+/** 제공사 차트 색상을 반환한다.
+ * @param {string} key - 제공사 식별자
+ * @returns {string}
+ */
+const providerColor = key => PROVIDERS[key]?.color || '#94A3B8';
 
 /** Date 객체를 MM-DD 형식의 문자열로 반환한다.
  * @param {Date} dt - 변환할 날짜
@@ -549,7 +528,7 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');
     document.getElementById('page-' + tab.dataset.tab).classList.add('active');
-    if (tab.dataset.tab === 'history') { loadHistory(); loadStats(); }
+    if (tab.dataset.tab === 'history') { loadHistory(); }
     if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); }
     if (tab.dataset.tab === 'analyze') { loadAvailableProviders(); loadStats(); }
   });
@@ -624,7 +603,7 @@ async function loadAvailableProviders() {
   providers.forEach(p => {
     const opt = document.createElement('option');
     opt.value = p;
-    opt.textContent = PROVIDER_LABEL[p] || p;
+    opt.textContent = providerLabel(p);
     sel.appendChild(opt);
   });
   checkReady();
@@ -725,7 +704,7 @@ async function runAnalyze() {
     document.getElementById('analyzingBox').style.display = 'none';
     document.getElementById('resultSection').style.display = 'block';
     document.getElementById('resultMeta').textContent =
-      `${file.name}  ·  ${PROVIDER_LABEL[provider]}  ·  ${elapsed}초`;
+      `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
 
     const ar = data.analysis_result;
     document.getElementById('resultAnalysis').innerHTML = renderAnalysisResult(ar);
@@ -839,7 +818,10 @@ async function loadHistory() {
   const sel = document.getElementById('filterProvider');
   const cur = sel.value;
   sel.innerHTML = '<option value="">전체 AI</option>' +
-    providers.map(p => `<option value="${p}"${p===cur?' selected':''}>${PROVIDER_LABEL[p]||p}</option>`).join('');
+    providers.map(p => `<option value="${p}"${p===cur?' selected':''}>${providerLabel(p)}</option>`).join('');
+
+  // 상단 글로벌 KPI 바도 동시 업데이트 (별도 API 호출 불필요)
+  updateGlobalKpi(_historyAll);
 
   _historyPage = 1;
   renderHistoryTable();
@@ -891,9 +873,9 @@ function renderHistoryTable() {
       const reportBadge = r.generated_report_count > 0
         ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
       return `<tr>
-        <td style="color:var(--text-muted);font-size:12px;">${dateStr}</td>
+        <td class="td-meta">${dateStr}</td>
         <td>${r.log_filename}</td>
-        <td>${PROVIDER_LABEL[r.ai_provider] || r.ai_provider}</td>
+        <td>${providerLabel(r.ai_provider)}</td>
         <td>${statusBadge}</td>
         <td>${reportBadge}</td>
         <td><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
@@ -949,7 +931,7 @@ async function openDetail(incidentId, status) {
           </div>
         </div>`;
       }).join('')}</div>`
-    : '<div style="color:var(--text-muted);font-size:13px;margin-bottom:12px;">생성된 보고서가 없습니다.</div>';
+    : '<div class="empty-text">생성된 보고서가 없습니다.</div>';
 
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
@@ -964,7 +946,7 @@ async function openDetail(incidentId, status) {
   document.getElementById('detailContent').innerHTML = `
     <div class="modal-meta">발생 시각: ${dateStr}</div>
     <div class="modal-meta">파일명: ${incident.log_filename}</div>
-    <div class="modal-meta">분석 AI: ${PROVIDER_LABEL[incident.ai_provider] || incident.ai_provider}</div>
+    <div class="modal-meta">분석 AI: ${providerLabel(incident.ai_provider)}</div>
     <div class="modal-meta">상태: ${statusBadge}</div>
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
@@ -1060,8 +1042,8 @@ async function loadReportTypes() {
     const ds = formatDate(dt);
     return `<tr>
       <td><span class="btn-link" onclick="openReportTypeView('${t.id}','${t.name}')">${t.name}</span></td>
-      <td style="color:var(--text-muted);font-size:12px;">${ds}</td>
-      <td style="text-align:right;">
+      <td class="td-meta">${ds}</td>
+      <td class="text-right">
         <button class="btn-link-danger" onclick="confirmDeleteType('${t.id}','${t.name}')">삭제</button>
       </td>
     </tr>`;
@@ -1165,7 +1147,7 @@ const PROVIDER_ERRORS = {};
  * @param {string} provider - AI 제공사 식별자
  */
 function showApiKeyError(provider) {
-  const label = PROVIDER_LABEL[provider] || provider;
+  const label = providerLabel(provider);
   document.getElementById('apiKeyErrorProvider').textContent =
     `${label} 키가 유효하지 않습니다.`;
   document.getElementById('apiKeyErrorMsg').textContent =
@@ -1177,7 +1159,7 @@ function showApiKeyError(provider) {
 async function loadApiKeys() {
   const res = await fetch('/api/settings');
   const data = await res.json();
-  ['claude','grok','groq','gemini','openai'].forEach(p => {
+  ['claude','groq'].forEach(p => {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
     const input = document.getElementById('key' + cap);
     const badge = document.getElementById('badge' + cap);
@@ -1194,7 +1176,7 @@ async function loadApiKeys() {
 
 /** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다. */
 async function saveApiKeys() {
-  const providers = ['claude','grok','groq','gemini','openai'];
+  const providers = ['claude','groq'];
   const btn = document.getElementById('saveApiKeysBtn');
   btn.disabled = true;
   btn.textContent = '검사 중...';
@@ -1250,7 +1232,7 @@ async function saveApiKeys() {
       input.value = '';
       badge.innerHTML = '';
     } else if (results[p] === 'invalid') {
-      badge.innerHTML = `<span class="badge badge-invalid" style="cursor:pointer;" onclick="showApiKeyError('${p}')">유효하지 않음 ▸</span>`;
+      badge.innerHTML = `<span class="badge badge-invalid" onclick="showApiKeyError('${p}')">유효하지 않음 ▸</span>`;
     }
   }
 
@@ -1278,10 +1260,10 @@ async function loadAwsCredentials() {
   const status = document.getElementById('awsCredStatus');
   if (data.set) {
     badge.innerHTML = '<span class="badge badge-valid">사용가능</span>';
-    status.style.color = 'var(--text-muted)';
+    status.className = 'form-status';
     status.textContent = `저장됨: ${data.masked_key_id}`;
   } else {
-    badge.innerHTML = '<span style="color:var(--text-subtle);font-size:12px;">미설정</span>';
+    badge.innerHTML = '<span class="badge-unset">미설정</span>';
     status.textContent = '';
   }
 }
@@ -1294,7 +1276,7 @@ async function saveAwsCredentials() {
   const status = document.getElementById('awsCredStatus');
 
   if (!accessKeyId || !secretAccessKey) {
-    status.style.color = '#B91C1C';
+    status.className = 'form-status err';
     status.textContent = 'Access Key ID와 Secret Access Key는 필수입니다.';
     return;
   }
@@ -1310,13 +1292,13 @@ async function saveAwsCredentials() {
     document.getElementById('awsAccessKeyId').value = '';
     document.getElementById('awsSecretAccessKey').value = '';
     document.getElementById('awsSessionToken').value = '';
-    status.style.color = '#15803D';
+    status.className = 'form-status ok';
     status.textContent = `저장됨: ${data.masked_key_id}`;
     document.getElementById('badgeBedrock').innerHTML = '<span class="badge badge-valid">사용가능</span>';
     loadAvailableProviders();
     showToast('AWS 자격증명이 저장되었습니다.');
   } else {
-    status.style.color = '#B91C1C';
+    status.className = 'form-status err';
     status.textContent = data.detail || '저장 실패';
     showToast(data.detail || '자격증명 저장에 실패했습니다.', 'error');
   }
@@ -1329,29 +1311,37 @@ async function clearAwsCredentials() {
   document.getElementById('awsSecretAccessKey').value = '';
   document.getElementById('awsSessionToken').value = '';
   document.getElementById('awsCredStatus').textContent = '';
-  document.getElementById('badgeBedrock').innerHTML = '<span style="color:var(--text-subtle);font-size:12px;">미설정</span>';
+  document.getElementById('badgeBedrock').innerHTML = '<span class="badge-unset">미설정</span>';
   loadAvailableProviders();
 }
 
 // ══ KPI 통계 바 ══
 
-/** API에서 이력을 조회하여 KPI 통계 바의 숫자를 카운팅 애니메이션으로 업데이트한다. */
+/** 이력 데이터를 조회하여 글로벌 KPI 바를 업데이트한다. loadHistory()와 데이터를 공유한다. */
 async function loadStats() {
   try {
     const res = await fetch('/api/reports');
     const list = await res.json();
-    const total = list.length;
-    const critical = list.filter(r => (r.analysis_result?.severity || '').toUpperCase() === 'CRITICAL').length;
-    const completed = list.filter(r => r.status === 'completed').length;
-    const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
-    const providerCount = {};
-    list.forEach(r => { if (r.ai_provider) providerCount[r.ai_provider] = (providerCount[r.ai_provider] || 0) + 1; });
-    const topProvider = Object.entries(providerCount).sort((a, b) => b[1] - a[1])[0];
-    animateCount('statTotal', total);
-    animateCount('statCritical', critical);
-    document.getElementById('statSuccessRate').textContent = total > 0 ? successRate + '%' : '—';
-    document.getElementById('statProvider').textContent = topProvider ? (PROVIDER_LABEL[topProvider[0]] || topProvider[0]) : '—';
+    _historyAll = list;
+    updateGlobalKpi(list);
   } catch (e) { /* 통계 로드 실패 시 무시 */ }
+}
+
+/** 이력 배열로 글로벌 KPI 바 숫자를 갱신한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function updateGlobalKpi(list) {
+  const total = list.length;
+  const critical = list.filter(r => (r.analysis_result?.severity || '').toUpperCase() === 'CRITICAL').length;
+  const completed = list.filter(r => r.status === 'completed').length;
+  const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
+  const providerCount = {};
+  list.forEach(r => { if (r.ai_provider) providerCount[r.ai_provider] = (providerCount[r.ai_provider] || 0) + 1; });
+  const topProvider = Object.entries(providerCount).sort((a, b) => b[1] - a[1])[0];
+  animateCount('statTotal', total);
+  animateCount('statCritical', critical);
+  document.getElementById('statSuccessRate').textContent = total > 0 ? successRate + '%' : '—';
+  document.getElementById('statProvider').textContent = topProvider ? providerLabel(topProvider[0]) : '—';
 }
 
 /** 숫자를 0에서 target까지 ease-out 카운팅 애니메이션으로 표시한다.
@@ -1382,7 +1372,6 @@ function renderCharts(list) {
   const pCount = {};
   list.forEach(r => { if (r.ai_provider) pCount[r.ai_provider] = (pCount[r.ai_provider] || 0) + 1; });
   const pKeys = Object.keys(pCount);
-  const pColors = { claude:'#5B21B6', grok:'#7C3AED', groq:'#2563EB', gemini:'#B45309', openai:'#15803D', bedrock:'#C2410C' };
 
   if (providerChartInst) providerChartInst.destroy();
   const pCtx = document.getElementById('providerChart');
@@ -1390,8 +1379,8 @@ function renderCharts(list) {
     providerChartInst = new Chart(pCtx, {
       type: 'doughnut',
       data: {
-        labels: pKeys.map(p => PROVIDER_LABEL[p] || p),
-        datasets: [{ data: pKeys.map(p => pCount[p]), backgroundColor: pKeys.map(p => pColors[p] || '#94A3B8'), borderColor: 'rgba(255,255,255,0.7)', borderWidth: 3 }]
+        labels: pKeys.map(providerLabel),
+        datasets: [{ data: pKeys.map(p => pCount[p]), backgroundColor: pKeys.map(providerColor), borderColor: 'rgba(255,255,255,0.7)', borderWidth: 3 }]
       },
       options: {
         cutout: '68%',
