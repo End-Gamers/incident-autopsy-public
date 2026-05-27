@@ -1,0 +1,208 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Incident Autopsy</title>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/landing.css">
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="landing-nav">
+  <div class="nav-logo">
+    <img src="/static/logo.jpg" alt="Incident Autopsy" style="width:34px;height:34px;border-radius:8px;object-fit:contain;">
+    Incident Autopsy
+  </div>
+
+  <div class="nav-links">
+    <a href="#">분석 시작</a>
+    <a href="#">기능</a>
+    <a href="#">문의</a>
+  </div>
+
+  <a href="/static/index.html" class="nav-cta">START</a>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+
+  <!-- 배경 거대 텍스트 -->
+  <div class="bg-word bg-word-1">INCIDENT</div>
+  <div class="bg-word bg-word-2">AUTOPSY</div>
+
+  <!-- 스크립트 오버레이 -->
+  <div class="script-overlay">AI-powered</div>
+
+  <!-- 플로팅 필 배지 -->
+  <div class="float pill pill-1">
+    <div class="pill-dot" style="background:#22C55E; box-shadow:0 0 5px rgba(34,197,94,0.6);"></div>
+    <span>실시간 분석</span>
+  </div>
+  <div class="float pill pill-2">
+    <div class="pill-icon">
+      <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1,6.5 3.5,6.5 4.5,3 6.5,10 8,4.5 9.5,6.5 12,6.5"/>
+      </svg>
+    </div>
+    <span>Jennifer AMP</span>
+  </div>
+  <div class="float pill pill-3">
+    <div class="pill-icon">
+      <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="6.5" cy="6.5" r="2"/>
+        <path d="M6.5 1v2M6.5 10v2M2.05 2.05l1.41 1.41M9.54 9.54l1.41 1.41M1 6.5h2M10 6.5h2M2.05 10.95l1.41-1.41M9.54 3.46l1.41-1.41"/>
+      </svg>
+    </div>
+    <span>Multi-AI</span>
+  </div>
+
+  <!-- 앱 목업 카드 (중앙) -->
+  <div class="float app-mock">
+    <div class="mock-header">
+      <div class="mock-dot" style="background:#FF5F57;"></div>
+      <div class="mock-dot" style="background:#FFBD2E;"></div>
+      <div class="mock-dot" style="background:#28C840;"></div>
+      <div class="mock-tabs">
+        <div class="mock-tab active">로그 분석</div>
+        <div class="mock-tab">이력</div>
+        <div class="mock-tab">관리</div>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="mock-upload">
+        <div class="mock-upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="12" y1="18" x2="12" y2="12"/>
+            <polyline points="9 15 12 12 15 15"/>
+          </svg>
+        </div>
+        <div class="mock-upload-text">
+          <span>파일 선택</span> 또는 드래그
+        </div>
+      </div>
+      <div class="mock-select">
+        <span>AI를 선택하세요</span>
+        <svg width="8" height="8" viewBox="0 0 8 8" fill="rgba(255,255,255,0.25)"><path d="M4 6L0.5 2h7z"/></svg>
+      </div>
+      <div class="mock-btn">분석 시작</div>
+    </div>
+  </div>
+
+  <!-- 왼쪽 플로팅 결과 카드 -->
+  <div class="float result-card-float">
+    <div class="rc-label">AI 분석 결과</div>
+    <div class="rc-badge">
+      <svg width="7" height="7" viewBox="0 0 7 7" fill="currentColor"><circle cx="3.5" cy="3.5" r="3.5"/></svg>
+      CRITICAL
+    </div>
+    <div class="rc-line" style="width:90%;"></div>
+    <div class="rc-line" style="width:70%;"></div>
+    <div class="rc-line" style="width:82%;"></div>
+    <div style="margin-top:11px;padding-top:11px;border-top:1px solid rgba(0,0,0,0.07);">
+      <div style="font-size:9px;font-weight:600;letter-spacing:0.07em;text-transform:uppercase;color:rgba(8,8,20,0.35);margin-bottom:6px;">장애 원인</div>
+      <div class="rc-line" style="width:88%;background:rgba(220,38,38,0.14);"></div>
+      <div class="rc-line" style="width:65%;background:rgba(220,38,38,0.09);"></div>
+    </div>
+  </div>
+
+  <!-- 오른쪽 플로팅 통계 카드 -->
+  <div class="float stats-card-float">
+    <div class="sc-row">
+      <span class="sc-label">총 분석</span>
+      <span class="sc-val purple">247</span>
+    </div>
+    <div class="sc-divider"></div>
+    <div class="sc-row">
+      <span class="sc-label">성공률</span>
+      <span class="sc-val green">98.7%</span>
+    </div>
+    <div class="sc-divider"></div>
+    <div class="sc-row">
+      <span class="sc-label">Critical</span>
+      <span class="sc-val red">12</span>
+    </div>
+  </div>
+
+  <!-- 하단 사용 가능 필 -->
+  <div class="float cta-pill">
+    <span>지금 사용 가능</span>
+    <div class="cta-pill-sep"></div>
+    <span class="cta-pill-date">v1.0 · 2026</span>
+  </div>
+
+  <!-- 하단 헤드라인 + CTA -->
+  <div class="hero-bottom">
+    <h1 class="hero-headline">
+      장애 원인을<br>5초 안에<br>파악하세요
+    </h1>
+    <div class="hero-sub">
+      <p>Jennifer AMP 로그를 업로드하면<br>AI가 장애 원인과 영향도를<br>자동으로 분석합니다.</p>
+      <a href="/static/index.html" class="btn-start">
+        앱 열기
+        <svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2.5" y1="7.5" x2="12.5" y2="7.5"/>
+          <polyline points="8.5,3.5 12.5,7.5 8.5,11.5"/>
+        </svg>
+      </a>
+    </div>
+  </div>
+
+</section>
+
+<!-- FEATURES -->
+<div class="features-strip">
+  <div class="feat-item">
+    <div class="feat-num">01</div>
+    <div class="feat-divider"></div>
+    <div class="feat-title">자동 로그 파싱</div>
+    <div class="feat-desc">Jennifer AMP 포맷을 자동 인식하고 구조화된 데이터로 변환합니다.</div>
+  </div>
+  <div class="feat-item">
+    <div class="feat-num">02</div>
+    <div class="feat-divider"></div>
+    <div class="feat-title">멀티 AI 분석</div>
+    <div class="feat-desc">Claude, GPT, Gemini, Bedrock 등 원하는 AI로 분석 결과를 비교하세요.</div>
+  </div>
+  <div class="feat-item">
+    <div class="feat-num">03</div>
+    <div class="feat-divider"></div>
+    <div class="feat-title">보고서 자동 생성</div>
+    <div class="feat-desc">팀 양식에 맞는 보고서를 분석 즉시 자동으로 생성하고 저장합니다.</div>
+  </div>
+</div>
+
+<!-- BOTTOM CTA -->
+<section class="bottom-section">
+  <div class="bottom-bg-word">START</div>
+  <div class="bottom-label">Incident Autopsy · AI 장애 분석 도구</div>
+  <h2 class="bottom-title">
+    지금 바로<br><span>시작하세요</span>
+  </h2>
+  <a href="/static/index.html" class="btn-big">
+    앱 열기
+    <svg viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="2.5" y1="8.5" x2="14.5" y2="8.5"/>
+      <polyline points="9.5,4 14.5,8.5 9.5,13"/>
+    </svg>
+  </a>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">
+    <img src="/static/logo.jpg" alt="Incident Autopsy" class="footer-logo-img">
+    Incident Autopsy
+  </div>
+  <span>© 2026 · Jennifer AMP 로그 분석 도구</span>
+</footer>
+
+</body>
+</html>
