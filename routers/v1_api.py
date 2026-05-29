@@ -271,11 +271,21 @@ def validate_api_key(body: ValidateApiKeyBody):
             from groq import Groq
             Groq(api_key=api_key).models.list()
         elif body.provider == "bedrock":
-            import boto3
-            boto3.client(
-                "bedrock",
-                region_name=os.getenv("AWS_REGION", "us-east-1"),
-            ).list_foundation_models()
+            region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
+            if api_key.startswith("ABSK"):
+                import httpx as _httpx
+                resp = _httpx.post(
+                    f"https://bedrock-runtime.{region}.amazonaws.com/model/us.anthropic.claude-sonnet-4-6/converse",
+                    headers={"Authorization": f"Basic {api_key}", "Content-Type": "application/json"},
+                    json={"messages": [{"role": "user", "content": [{"text": "hi"}]}], "inferenceConfig": {"maxTokens": 1}},
+                    timeout=30,
+                )
+                if resp.status_code in (401, 403):
+                    raise Exception("API 키가 유효하지 않습니다.")
+                resp.raise_for_status()
+            else:
+                import boto3
+                boto3.client("bedrock", region_name=region).list_foundation_models()
         elif body.provider == "gemini":
             import google.generativeai as genai
             genai.configure(api_key=api_key)
