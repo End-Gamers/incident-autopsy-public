@@ -2,6 +2,7 @@ import logging
 import os
 
 import boto3
+import httpx
 
 from ai.base import BaseAIClient, extract_json
 from ai.prompts import TOOL_SYSTEM_PROMPT, build_tool_user_prompt
@@ -72,6 +73,9 @@ _TOOL_CONFIG = {
 # cross-region inference profile ID (Claude Sonnet 4.6)
 _MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
+# Bedrock 네이티브 API 키 접두사 (콘솔에서 발급한 장기/단기 키)
+_NATIVE_KEY_PREFIX = "ABSK"
+
 
 def _mask(v: str) -> str:
     """자격증명 값을 앞 4자만 보이고 나머지를 마스킹한다."""
@@ -82,6 +86,7 @@ def _mask(v: str) -> str:
 
 class BedrockClient(BaseAIClient):
     """AWS Bedrock Converse API를 사용하는 AI 클라이언트.
+    IAM 자격증명(Access Key) 또는 Bedrock 네이티브 API 키(ABSK 접두사) 두 가지 인증을 지원한다.
     로그 분석 중 직원 ID / 거래코드 / 도메인 ID 발견 시 Tool Use로 레퍼런스 데이터를 자동 조회한다.
     """
 
@@ -89,40 +94,92 @@ class BedrockClient(BaseAIClient):
         """Bedrock 클라이언트를 초기화한다.
 
         Args:
-            api_key: AWS Access Key ID.
+            api_key: Bedrock 네이티브 API 키(ABSK 접두사) 또는 AWS Access Key ID.
             secret: AWS Secret Access Key. None이면 AWS_SECRET_ACCESS_KEY 환경변수에서 읽는다.
+                    네이티브 API 키 사용 시 무시된다.
             token: AWS Session Token (MFA 임시 자격증명). None이면 AWS_SESSION_TOKEN 환경변수에서 읽는다.
+                   네이티브 API 키 사용 시 무시된다.
         """
-        secret = secret or os.getenv("AWS_SECRET_ACCESS_KEY", "")
-        token = token or os.getenv("AWS_SESSION_TOKEN", "")
-        region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
-
-        logger.debug(
-            "[Bedrock] 자격증명 확인\n"
-            "  ACCESS_KEY_ID   : %s (길이 %d)\n"
-            "  SECRET_ACCESS_KEY: %s (길이 %d)\n"
-            "  SESSION_TOKEN   : %s (길이 %d)\n"
-            "  REGION          : %s\n"
-            "  MODEL_ID        : %s",
-            _mask(api_key), len(api_key),
-            _mask(secret), len(secret),
-            _mask(token), len(token),
-            region,
-            _MODEL_ID,
-        )
+        self._region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
 
         if not api_key:
-            raise ValueError("AWS_ACCESS_KEY_ID가 설정되지 않았습니다.")
-        if not secret:
-            raise ValueError("AWS_SECRET_ACCESS_KEY가 설정되지 않았습니다.")
+            raise ValueError("Bedrock API 키 또는 AWS_ACCESS_KEY_ID가 설정되지 않았습니다.")
 
-        self.client = boto3.client(
-            "bedrock-runtime",
-            aws_access_key_id=api_key,
-            aws_secret_access_key=secret,
-            aws_session_token=token or None,
-            region_name=region,
+        if api_key.startswith(_NATIVE_KEY_PREFIX):
+            # Bedrock 네이티브 API 키 (콘솔 장기/단기 키) — httpx Basic Auth 사용
+            self._native_api_key = api_key
+            self.client = None
+            logger.debug(
+                "[Bedrock] 네이티브 API 키 모드  KEY=%s  REGION=%s  MODEL=%s",
+                _mask(api_key), self._region, _MODEL_ID,
+            )
+        else:
+            # IAM 자격증명 — boto3 SigV4 사용
+            self._native_api_key = None
+            secret = secret or os.getenv("AWS_SECRET_ACCESS_KEY", "")
+            token = token or os.getenv("AWS_SESSION_TOKEN", "")
+
+            logger.debug(
+                "[Bedrock] IAM 자격증명 모드\n"
+                "  ACCESS_KEY_ID   : %s (길이 %d)\n"
+                "  SECRET_ACCESS_KEY: %s (길이 %d)\n"
+                "  SESSION_TOKEN   : %s (길이 %d)\n"
+                "  REGION          : %s  MODEL_ID: %s",
+                _mask(api_key), len(api_key),
+                _mask(secret), len(secret),
+                _mask(token), len(token),
+                self._region, _MODEL_ID,
+            )
+
+            if not secret:
+                raise ValueError("AWS_SECRET_ACCESS_KEY가 설정되지 않았습니다.")
+
+            self.client = boto3.client(
+                "bedrock-runtime",
+                aws_access_key_id=api_key,
+                aws_secret_access_key=secret,
+                aws_session_token=token or None,
+                region_name=self._region,
+            )
+
+    def _call_converse(self, converse_kwargs: dict, messages: list) -> dict:
+        """인증 방식에 따라 Converse API를 호출하고 응답 딕셔너리를 반환한다.
+
+        Args:
+            converse_kwargs: modelId, system, inferenceConfig, toolConfig 등을 담은 dict
+            messages: Converse API 메시지 리스트
+        Returns:
+            Bedrock Converse API 응답 딕셔너리
+        """
+        if self._native_api_key:
+            return self._call_converse_native(converse_kwargs, messages)
+        return self.client.converse(**converse_kwargs, messages=messages)
+
+    def _call_converse_native(self, converse_kwargs: dict, messages: list) -> dict:
+        """Bedrock 네이티브 API 키로 Converse API를 httpx Basic Auth로 직접 호출한다.
+
+        Args:
+            converse_kwargs: modelId, system, inferenceConfig, toolConfig 등을 담은 dict
+            messages: Converse API 메시지 리스트
+        Returns:
+            Bedrock Converse API 응답 딕셔너리
+        """
+        model_id = converse_kwargs["modelId"]
+        body = {k: v for k, v in converse_kwargs.items() if k != "modelId"}
+        body["messages"] = messages
+
+        url = f"https://bedrock-runtime.{self._region}.amazonaws.com/model/{model_id}/converse"
+        resp = httpx.post(
+            url,
+            json=body,
+            headers={
+                "Authorization": f"Basic {self._native_api_key}",
+                "Content-Type": "application/json",
+            },
+            timeout=120,
         )
+        resp.raise_for_status()
+        return resp.json()
 
     def analyze(self, log_content: str) -> dict:
         """Bedrock Converse API로 로그를 분석하고 결과를 반환한다.
@@ -153,7 +210,7 @@ class BedrockClient(BaseAIClient):
         raw = ""
 
         for turn in range(10):  # 최대 10회 루프 (무한루프 방지)
-            response = self.client.converse(**converse_kwargs, messages=messages)
+            response = self._call_converse(converse_kwargs, messages)
             stop_reason = response["stopReason"]
             output_msg = response["output"]["message"]
             messages.append(output_msg)
