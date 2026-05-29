@@ -331,6 +331,13 @@
           <span class="key-provider-dot" style="background:#FF9900;"></span>Bedrock (AWS Claude Sonnet)</div>
         <span id="badgeBedrock"></span>
       </div>
+      <div class="field-label">장기 / 단기 API 키</div>
+      <div class="field-hint">Amazon Bedrock 콘솔에서 발급한 API 키(ABSK...)를 입력하면 DB에 저장되어 자동으로 사용됩니다.</div>
+      <div class="input-row">
+        <input type="password" id="keyBedrock" placeholder="Bedrock API 키 (ABSK...)">
+        <button class="btn-toggle" onclick="toggleKey('keyBedrock', this)">표시</button>
+      </div>
+      <div class="field-label" style="margin-top:12px;">MFA 임시 자격증명 (단기 세션)</div>
       <div class="field-hint">MFA 세션 자격증명을 입력하면 이 브라우저에서만 유효한 암호화 쿠키로 저장됩니다. 유효기간: 12시간</div>
       <div class="input-stack">
         <div class="input-row">
@@ -1180,10 +1187,11 @@ function showApiKeyError(provider) {
 async function loadApiKeys() {
   const res = await fetch('/api/settings');
   const data = await res.json();
-  ['claude','groq'].forEach(p => {
+  ['claude', 'groq', 'bedrock'].forEach(p => {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
     const input = document.getElementById('key' + cap);
     const badge = document.getElementById('badge' + cap);
+    if (!input) return;
     if (data[p]) {
       input.value = MASKED;
       badge.innerHTML = '<span class="badge badge-valid">사용가능</span>';
@@ -1197,7 +1205,7 @@ async function loadApiKeys() {
 
 /** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다. */
 async function saveApiKeys() {
-  const providers = ['claude','groq'];
+  const providers = ['claude', 'groq', 'bedrock'];
   const btn = document.getElementById('saveApiKeysBtn');
   btn.disabled = true;
   btn.textContent = '검사 중...';
