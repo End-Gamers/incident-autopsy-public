@@ -3,6 +3,8 @@ import os
 import re
 from contextlib import asynccontextmanager
 
+import httpx
+
 logging.basicConfig(
     level=logging.DEBUG if os.getenv("DEBUG") else logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -47,6 +49,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             return StarletteResponse(status_code=404)
         return await call_next(request)
 
+
+# Bedrock 네이티브 API 키 검증 시 사용하는 모델 ID
+_BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 db = SQLiteRepo()
 

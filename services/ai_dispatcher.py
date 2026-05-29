@@ -21,8 +21,8 @@ class AIDispatcher:
         Args:
             provider: AI 제공사 식별자 (claude/grok/groq/gemini/openai/bedrock)
             log_content: 분석할 로그 텍스트
-            api_key: 해당 제공사의 API 키 (bedrock은 AWS Access Key ID)
-            aws_credentials: Bedrock 전용 임시 자격증명 딕셔너리
+            api_key: 해당 제공사의 API 키 (bedrock은 네이티브 API 키 또는 AWS Access Key ID)
+            aws_credentials: Bedrock IAM 임시 자격증명 딕셔너리
                              (access_key_id, secret_access_key, session_token)
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
