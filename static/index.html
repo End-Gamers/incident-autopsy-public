@@ -637,7 +637,8 @@ function closeOverlay(e, id) { if (e.target === document.getElementById(id)) clo
 
 // ══ RAG 조치 이력 관리 ══
 
-let _ragAll = [];  // 전체 RAG 인시던트 캐시
+const _guideLinks = {};   // {incidentId: [{name, url}, ...]}
+let _ragAll = [];         // 전체 RAG 인시던트 캐시
 
 /** ChromaDB 인덱스 통계와 목록을 로드한다. */
 async function loadRagIncidents() {
@@ -672,6 +673,29 @@ function filterRagList() {
     : '<div class="empty-state">검색 결과가 없습니다.</div>';
 }
 
+/** 참고문서 배열 또는 JSON 문자열을 링크 HTML로 변환한다.
+ * @param {Array|string|null} raw - guide_links 배열 또는 guide_url 문자열
+ * @returns {string} HTML 문자열
+ */
+function renderGuideLinksHtml(raw) {
+  let links = [];
+  if (!raw) return '';
+  if (Array.isArray(raw)) {
+    links = raw;
+  } else {
+    try {
+      const p = JSON.parse(raw);
+      links = Array.isArray(p) ? p : [];
+    } catch { links = raw ? [{name: '', url: raw}] : []; }
+  }
+  const filtered = links.filter(l => l.url);
+  if (!filtered.length) return '';
+  const escape = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return filtered.map(l =>
+    `<a href="${escape(l.url)}" target="_blank" class="guide-link">📄 ${escape(l.name || l.url)}</a>`
+  ).join(' ');
+}
+
 /** RAG 인시던트 하나를 관리 카드 HTML로 렌더링한다.
  * @param {Object} m - ChromaDB 메타데이터 딕셔너리
  * @returns {string} 카드 HTML 문자열
@@ -696,10 +720,10 @@ function renderRagCard(m) {
     ${comps ? `<div class="rag-mgmt-row"><span class="rag-mgmt-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
     <div class="rag-mgmt-row">
       ${m.resolver_role ? `<span class="resolver-role-badge">${escape(m.resolver_role)}</span>` : ''}
-      ${m.resolved_at   ? `<span class="rag-mgmt-date" style="margin-left:4px">${m.resolved_at}</span>` : ''}
+      ${m.resolved_at   ? `<span class="rag-mgmt-date" style="margin-left:4px">📅 ${m.resolved_at}</span>` : ''}
     </div>
     <div class="rag-mgmt-row"><span class="rag-mgmt-label">조치 내용</span><span class="rag-mgmt-resolution">${escape(m.resolution)}</span></div>
-    ${m.guide_url ? `<div class="rag-mgmt-row"><span class="rag-mgmt-label">가이드</span><a href="${escape(m.guide_url)}" target="_blank" class="guide-link">📄 문서 보기</a></div>` : ''}
+    ${(() => { const h = renderGuideLinksHtml(m.guide_url); return h ? `<div class="rag-mgmt-row"><span class="rag-mgmt-label">참고문서</span><div style="display:flex;gap:6px;flex-wrap:wrap">${h}</div></div>` : ''; })()}
   </div>`;
 }
 
@@ -742,7 +766,7 @@ function renderPastIncidents(pastIncidents) {
       <div class="past-incident-row"><span class="past-incident-label">원인</span><span>${escape(p.cause)}</span></div>
       ${comps ? `<div class="past-incident-row"><span class="past-incident-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
       <div class="past-incident-row"><span class="past-incident-label">실제 조치</span><span class="past-incident-resolution">${escape(p.resolution)}</span></div>
-      ${p.guide_url ? `<div class="past-incident-row"><span class="past-incident-label">가이드</span><a href="${escape(p.guide_url)}" target="_blank" class="guide-link">📄 문서 보기</a></div>` : ''}
+      ${(() => { const h = renderGuideLinksHtml(p.guide_links || p.guide_url); return h ? `<div class="past-incident-row"><span class="past-incident-label">참고문서</span><div style="display:flex;gap:6px;flex-wrap:wrap">${h}</div></div>` : ''; })()}
     </div>`;
   }).join('');
   return `<div class="past-incidents-section">
@@ -751,14 +775,53 @@ function renderPastIncidents(pastIncidents) {
   </div>`;
 }
 
+/** 참고문서 링크 행을 DOM에 렌더링한다.
+ * @param {string} incidentId - 인시던트 UUID
+ */
+function renderGuideLinkRows(incidentId) {
+  const container = document.getElementById(`guideLinksContainer-${incidentId}`);
+  if (!container) return;
+  const links = _guideLinks[incidentId] || [];
+  container.innerHTML = links.map((l, idx) => `
+    <div class="guide-link-row" id="guide-row-${incidentId}-${idx}">
+      <input type="text" placeholder="문서명" class="resolution-input guide-name"
+        value="${(l.name||'').replace(/"/g,'&quot;')}"
+        oninput="_guideLinks['${incidentId}'][${idx}].name=this.value">
+      <input type="text" placeholder="링크 (https://... 또는 /내부경로)"
+        class="resolution-input guide-url-input"
+        value="${(l.url||'').replace(/"/g,'&quot;')}"
+        oninput="_guideLinks['${incidentId}'][${idx}].url=this.value">
+      <button type="button" class="btn-remove-link" onclick="removeGuideLink('${incidentId}',${idx})">×</button>
+    </div>`).join('');
+}
+
+/** 참고문서 행을 추가한다.
+ * @param {string} incidentId - 인시던트 UUID
+ */
+function addGuideLink(incidentId) {
+  if (!_guideLinks[incidentId]) _guideLinks[incidentId] = [];
+  _guideLinks[incidentId].push({name: '', url: ''});
+  renderGuideLinkRows(incidentId);
+}
+
+/** 참고문서 행을 제거한다.
+ * @param {string} incidentId - 인시던트 UUID
+ * @param {number} idx - 제거할 인덱스
+ */
+function removeGuideLink(incidentId, idx) {
+  _guideLinks[incidentId]?.splice(idx, 1);
+  renderGuideLinkRows(incidentId);
+}
+
 /** 운영자 조치 결과를 저장하고 벡터 DB에 인덱싱한다.
  * @param {string} incidentId - 인시던트 UUID
  */
 async function saveResolution(incidentId) {
-  const text = (document.getElementById(`resolutionInput-${incidentId}`)?.value || '').trim();
-  const role = document.getElementById(`resolverRole-${incidentId}`)?.value || null;
-  const date = document.getElementById(`resolvedAt-${incidentId}`)?.value || null;
-  const url  = (document.getElementById(`guideUrl-${incidentId}`)?.value || '').trim() || null;
+  const text  = (document.getElementById(`resolutionInput-${incidentId}`)?.value || '').trim();
+  const role  = document.getElementById(`resolverRole-${incidentId}`)?.value || null;
+  const links = (_guideLinks[incidentId] || [])
+    .filter(l => (l.url || '').trim())
+    .map(l => ({ name: (l.name || '').trim(), url: (l.url || '').trim() }));
   if (!text) { showToast('조치 내용을 입력하세요.', 'error'); return; }
 
   const res = await fetch(`/api/v2/incidents/${incidentId}/resolution`, {
@@ -767,20 +830,23 @@ async function saveResolution(incidentId) {
     body: JSON.stringify({
       resolution:    text,
       resolver_role: role,
-      resolved_at:   date,
-      guide_url:     url,
+      guide_links:   links.length ? links : null,
     }),
   });
 
   if (res.ok) {
+    const saved = await res.json();
     showToast('조치 결과가 저장되었습니다.');
     const section = document.getElementById(`resolutionSection-${incidentId}`);
     const btn = section?.querySelector('.btn-primary');
     if (btn) btn.textContent = '수정';
     const existingBadge = section?.querySelector('.badge-valid');
     if (!existingBadge) {
+      const regDate = saved.resolved_at || '';
       section?.querySelector('.resolution-actions')
-        ?.insertAdjacentHTML('beforeend', '<span class="badge badge-valid">저장됨</span>');
+        ?.insertAdjacentHTML('beforeend',
+          `<span class="badge badge-valid">저장됨</span>
+           <span class="resolution-reg-date">📅 ${regDate}</span>`);
     }
   } else {
     const err = await res.json().catch(() => ({}));
@@ -1145,7 +1211,15 @@ async function openDetail(incidentId, status) {
   const existingResolution   = incident.resolution    || '';
   const existingResolverRole = incident.resolver_role || '';
   const existingResolvedAt   = incident.resolved_at   || '';
-  const existingGuideUrl     = incident.guide_url     || '';
+  // guide_url 컬럼에서 참고문서 배열 파싱 (기존 단순 문자열도 호환)
+  let _existingLinks = [];
+  try {
+    const _raw = incident.guide_url;
+    if (_raw?.startsWith('[')) _existingLinks = JSON.parse(_raw);
+    else if (_raw) _existingLinks = [{name: '', url: _raw}];
+  } catch {}
+  _guideLinks[incidentId] = _existingLinks;
+
   const _roles = ['IT담당자','인프라담당자','프레임워크담당자','서비스담당자','상품담당자'];
   const roleOptions = _roles.map(r =>
     `<option value="${r}"${existingResolverRole===r?' selected':''}>${r}</option>`).join('');
@@ -1154,18 +1228,12 @@ async function openDetail(incidentId, status) {
     <div class="modal-section-title">운영자 조치 결과</div>
     <div id="resolutionSection-${incidentId}">
       <div class="resolution-form">
-        <div class="resolution-field-row">
-          <div class="resolution-field">
-            <label class="resolution-label">조치 일자</label>
-            <input type="date" id="resolvedAt-${incidentId}" class="resolution-date" value="${existingResolvedAt}">
-          </div>
-          <div class="resolution-field">
-            <label class="resolution-label">조치자 구분</label>
-            <select id="resolverRole-${incidentId}" class="resolution-select">
-              <option value="">선택하세요</option>
-              ${roleOptions}
-            </select>
-          </div>
+        <div class="resolution-field">
+          <label class="resolution-label">조치자 구분</label>
+          <select id="resolverRole-${incidentId}" class="resolution-input">
+            <option value="">선택하세요</option>
+            ${roleOptions}
+          </select>
         </div>
         <div class="resolution-field">
           <label class="resolution-label">조치 내용 <span class="required">*</span></label>
@@ -1174,16 +1242,18 @@ async function openDetail(incidentId, status) {
             rows="4">${existingResolution}</textarea>
         </div>
         <div class="resolution-field">
-          <label class="resolution-label">가이드/문서 링크</label>
-          <input type="url" id="guideUrl-${incidentId}" class="resolution-url"
-            placeholder="https://confluence.example.com/..."
-            value="${existingGuideUrl}">
+          <label class="resolution-label">참고문서</label>
+          <div id="guideLinksContainer-${incidentId}"></div>
+          <button type="button" class="btn-add-link" onclick="addGuideLink('${incidentId}')">+ 참고문서 추가</button>
         </div>
         <div class="resolution-actions">
           <button class="btn-primary" onclick="saveResolution('${incidentId}')">
             ${existingResolution ? '수정' : '저장'}
           </button>
-          ${existingResolution ? '<span class="badge badge-valid">저장됨</span>' : ''}
+          ${existingResolution
+            ? `<span class="badge badge-valid">저장됨</span>
+               <span class="resolution-reg-date">📅 ${existingResolvedAt}</span>`
+            : ''}
         </div>
       </div>
     </div>` : '';
@@ -1224,6 +1294,8 @@ async function openDetail(incidentId, status) {
       opt.textContent = t.name;
       sel.appendChild(opt);
     });
+    // 참고문서 행 초기 렌더링
+    renderGuideLinkRows(incidentId);
   }
 
   document.getElementById('detailOverlay').classList.add('open');
