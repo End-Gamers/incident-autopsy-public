@@ -1,7 +1,7 @@
-"""운영자 조치 결과 저장 및 RAG 재분석 라우터.
+"""운영자 조치 결과 저장·삭제 및 RAG 인덱스 관리 라우터.
 
-조치 결과(resolution)를 SQLite와 ChromaDB에 저장하고,
-과거 유사 사례를 참고한 RAG 재분석을 수행한다.
+조치 결과(resolution)를 SQLite와 ChromaDB에 저장·삭제하고,
+인덱싱된 조치 이력 목록과 통계를 제공한다.
 """
 from __future__ import annotations
 
@@ -103,3 +103,57 @@ def get_resolution(incident_id: str):
     """
     incident = _get_incident_or_404(incident_id)
     return {"resolution": incident.get("resolution")}
+
+
+@router.delete("/incidents/{incident_id}/resolution")
+def delete_resolution(incident_id: str):
+    """조치 결과를 SQLite에서 초기화하고 ChromaDB 임베딩을 삭제한다.
+
+    Args:
+        incident_id: 인시던트 UUID
+    Returns:
+        삭제 결과 딕셔너리
+    """
+    _get_incident_or_404(incident_id)
+    db.update_incident(incident_id, {"resolution": None, "rag_context": None})
+    try:
+        from db.vector_store import delete_incident
+        delete_incident(incident_id)
+    except Exception as e:
+        logger.warning("[resolution] ChromaDB 삭제 실패: %s", e)
+    return {"ok": True, "incident_id": incident_id}
+
+
+# ── RAG 인덱스 관리 ────────────────────────────────────────────────────────────
+
+@router.get("/rag/stats")
+def rag_stats():
+    """ChromaDB 인덱스 통계를 반환한다.
+
+    Returns:
+        {"total": int, "model_available": bool} 딕셔너리
+    """
+    from db.vector_store import get_count
+    from services.rag_service import is_available
+    return {
+        "total": get_count(),
+        "model_available": is_available(),
+    }
+
+
+@router.get("/rag/incidents")
+def list_rag_incidents():
+    """인덱싱된 모든 조치 이력 목록을 최신순으로 반환한다.
+
+    Returns:
+        메타데이터 딕셔너리 리스트
+    """
+    import json as _json
+    from db.vector_store import list_all
+    metas = list_all()
+    for m in metas:
+        try:
+            m["affected_components"] = _json.loads(m.get("affected_components", "[]"))
+        except Exception:
+            m["affected_components"] = []
+    return metas

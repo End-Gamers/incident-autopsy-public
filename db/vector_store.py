@@ -100,3 +100,27 @@ def get_count() -> int:
         return _get_collection().count()
     except Exception:
         return 0
+
+
+def list_all() -> list[dict]:
+    """인덱싱된 모든 인시던트 메타데이터를 최신순으로 반환한다.
+
+    Returns:
+        메타데이터 딕셔너리 리스트 (비어있으면 [])
+    """
+    col = _get_collection()
+    if col.count() == 0:
+        return []
+    result = col.get(include=["metadatas"])
+    metas = result.get("metadatas") or []
+    return sorted(metas, key=lambda m: m.get("created_at", ""), reverse=True)
+
+
+def delete_incident(incident_id: str):
+    """ChromaDB에서 인시던트 임베딩을 삭제한다.
+
+    Args:
+        incident_id: 삭제할 인시던트 UUID (ChromaDB id와 동일)
+    """
+    _get_collection().delete(ids=[incident_id])
+    logger.debug("[VectorStore] delete 완료: %s", incident_id)

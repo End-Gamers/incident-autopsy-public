@@ -356,5 +356,26 @@ select:focus { outline: none; border-color: var(--accent); }
 .modal-body-sub { font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
+/* ── RAG 관리 카드 ── */
+.rag-mgmt-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 16px; margin-bottom: 10px;
+}
+.rag-mgmt-card:last-child { margin-bottom: 0; }
+.rag-mgmt-header {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;
+}
+.rag-mgmt-title { font-size: 14px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; }
+.rag-mgmt-date  { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.rag-mgmt-row   { display: flex; gap: 8px; font-size: 12px; margin-bottom: 5px; align-items: flex-start; }
+.rag-mgmt-row:last-child { margin-bottom: 0; }
+.rag-mgmt-label {
+  color: var(--text-muted); font-weight: 600; white-space: nowrap;
+  min-width: 52px; padding-top: 1px;
+}
+.rag-mgmt-resolution {
+  color: var(--text); background: var(--bg); border-radius: 6px; padding: 4px 8px; flex: 1;
+}
+
 /* ── 섹션 서브레이블 ── */
 .section-label { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
