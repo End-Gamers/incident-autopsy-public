@@ -11,7 +11,7 @@ DB_PATH = "incident_autopsy.db"
 # update 허용 컬럼 화이트리스트 — 동적 SQL 컬럼명 삽입을 안전하게 제한한다
 _INCIDENT_UPDATE_COLS = frozenset({
     "status", "analysis_result", "report_content",
-    "resolution", "rag_context", "rag_analysis_result",
+    "resolution", "rag_context",
 })
 _IMPROVEMENT_UPDATE_COLS = frozenset({"title", "description", "assignee", "due_date", "status"})
 
@@ -67,7 +67,7 @@ class SQLiteRepo(BaseDBRepo):
                 );
             """)
             # 기존 DB 마이그레이션 — 컬럼이 이미 존재하면 무시
-            for col in ("resolution", "rag_context", "rag_analysis_result"):
+            for col in ("resolution", "rag_context"):
                 try:
                     conn.execute(
                         f"ALTER TABLE incident_reports ADD COLUMN {col} TEXT DEFAULT NULL"
@@ -100,8 +100,9 @@ class SQLiteRepo(BaseDBRepo):
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO incident_reports
-                   (id, created_at, log_filename, ai_provider, status, analysis_result, report_content)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   (id, created_at, log_filename, ai_provider, status,
+                    analysis_result, report_content, rag_context)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     incident_id,
                     self._now(),
@@ -110,6 +111,7 @@ class SQLiteRepo(BaseDBRepo):
                     data["status"],
                     json.dumps(data.get("analysis_result"), ensure_ascii=False),
                     data.get("report_content"),
+                    data.get("rag_context"),
                 ),
             )
         return incident_id

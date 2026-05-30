@@ -15,7 +15,6 @@ class AIDispatcher:
         log_content: str,
         api_key: str,
         aws_credentials: dict | None = None,
-        rag_context: str | None = None,
     ) -> dict:
         """AI 제공사에 로그 분석 요청을 전달하고 결과를 반환한다.
 
@@ -25,7 +24,6 @@ class AIDispatcher:
             api_key: 해당 제공사의 API 키 (bedrock은 네이티브 API 키 또는 AWS Access Key ID)
             aws_credentials: Bedrock IAM 임시 자격증명 딕셔너리
                              (access_key_id, secret_access_key, session_token)
-            rag_context: 유사 과거 사례 컨텍스트 (있으면 프롬프트 앞에 삽입)
         Returns:
             분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
         Raises:
@@ -50,4 +48,4 @@ class AIDispatcher:
             )
         else:
             client = clients[provider](api_key)
-        return client.analyze(log_content, rag_context=rag_context)
+        return client.analyze(log_content)

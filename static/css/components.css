@@ -306,20 +306,41 @@ select:focus { outline: none; border-color: var(--accent); }
   font-size: 10px; color: var(--text-subtle); font-weight: 700;
   text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px;
 }
-.modal-section-title-row {
-  display: flex; align-items: center; gap: 14px; margin-bottom: 12px;
+/* ── 과거 유사 장애 조치 이력 ── */
+.past-incidents-section {
+  margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;
 }
-.modal-section-title-row .modal-section-title { margin-bottom: 0; }
-
-/* ── RAG 분석 버전 토글 ── */
-.rag-toggle {
-  display: flex; align-items: center; gap: 10px;
-  background: var(--accent-dim); border-radius: 8px;
-  padding: 6px 12px; font-size: 12px;
+.past-incidents-title {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .08em; color: var(--text-subtle); margin-bottom: 10px;
 }
-.rag-toggle-label { color: var(--text-subtle); font-weight: 600; white-space: nowrap; }
-.rag-radio { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text); }
-.rag-radio input { accent-color: var(--accent); cursor: pointer; }
+.past-incident-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px; margin-bottom: 8px;
+}
+.past-incident-card:last-child { margin-bottom: 0; }
+.past-incident-header {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;
+}
+.past-incident-title {
+  font-size: 13px; font-weight: 600; color: var(--text); flex: 1; min-width: 0;
+}
+.past-incident-sim {
+  font-size: 11px; font-weight: 700; color: var(--accent);
+  background: var(--accent-dim); border-radius: 6px; padding: 2px 8px; white-space: nowrap;
+}
+.past-incident-row {
+  display: flex; gap: 8px; font-size: 12px; margin-bottom: 5px; align-items: flex-start;
+}
+.past-incident-row:last-child { margin-bottom: 0; }
+.past-incident-label {
+  color: var(--text-muted); font-weight: 600; white-space: nowrap;
+  min-width: 52px; padding-top: 1px;
+}
+.past-incident-resolution {
+  color: var(--text); background: var(--bg); border-radius: 6px;
+  padding: 4px 8px; font-size: 12px; flex: 1;
+}
 
 /* ── 조치 결과 입력 ── */
 .resolution-textarea {

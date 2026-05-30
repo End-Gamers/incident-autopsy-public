@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import uuid as _uuid
+
+logger = logging.getLogger(__name__)
 
 import docx
 import openpyxl
@@ -46,6 +49,7 @@ class SaveReportBody(BaseModel):
     ai_provider: str
     analysis_result: dict | None = None
     report_content: str | None = None
+    past_incidents: list | None = None
 
 
 class GenerateReportBody(BaseModel):
@@ -124,12 +128,21 @@ async def analyze(
 
     report_content = report_generator.generate(analysis_result, file.filename, ai_provider)
 
+    # RAG: 분석 결과로 유사 과거 조치 이력 검색 (실패해도 분석 결과에 영향 없음)
+    past_incidents = None
+    try:
+        from services.rag_service import search_similar_incidents
+        past_incidents = search_similar_incidents(analysis_result)
+    except Exception as _rag_err:
+        logger.debug("[analyze] RAG 검색 스킵: %s", _rag_err)
+
     return {
         "status": "completed",
         "ai_provider": ai_provider,
         "log_filename": file.filename,
         "analysis_result": analysis_result,
         "report_content": report_content,
+        "past_incidents": past_incidents,
     }
 
 
@@ -172,6 +185,8 @@ def save_report(body: SaveReportBody):
         "status": "completed",
         "analysis_result": body.analysis_result,
         "report_content": body.report_content,
+        "rag_context": json.dumps(body.past_incidents, ensure_ascii=False)
+                       if body.past_incidents else None,
     })
     return {"id": incident_id}
 

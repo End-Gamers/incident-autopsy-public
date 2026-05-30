@@ -169,6 +169,53 @@ def _format_rag_context(hits: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def search_similar_incidents(query_analysis: dict,
+                             exclude_id: str | None = None,
+                             n_results: int = 3) -> list[dict] | None:
+    """1차 분석 결과를 기반으로 유사한 과거 인시던트를 검색한다.
+
+    UI 표시용 딕셔너리 리스트를 반환한다.
+    임계값(distance < 0.4) 이상의 유사 이력이 없으면 None을 반환한다.
+
+    Args:
+        query_analysis: 새 인시던트의 AI 분석 결과
+        exclude_id: 검색 결과에서 제외할 incident_id
+        n_results: 최대 반환 건수
+    Returns:
+        [{incident_id, title, cause, resolution, severity,
+          affected_components, similarity_pct, created_at}, ...] 또는 None
+    """
+    if _model is None or not _store_available:
+        return None
+
+    query_text = _build_query_text(query_analysis)
+    query_embedding = _model.encode(query_text).tolist()
+    hits = query_similar(query_embedding, n_results=n_results, exclude_id=exclude_id)
+
+    filtered = [h for h in hits if h["distance"] < _DISTANCE_THRESHOLD]
+    if not filtered:
+        return None
+
+    result = []
+    for hit in filtered:
+        meta = hit["metadata"]
+        try:
+            comps = json.loads(meta.get("affected_components", "[]"))
+        except (json.JSONDecodeError, TypeError):
+            comps = []
+        result.append({
+            "incident_id": meta.get("incident_id", ""),
+            "title": meta.get("title", ""),
+            "cause": meta.get("cause", ""),
+            "resolution": meta.get("resolution", ""),
+            "severity": meta.get("severity", ""),
+            "affected_components": comps,
+            "similarity_pct": round((1 - hit["distance"]) * 100),
+            "created_at": meta.get("created_at", ""),
+        })
+    return result or None
+
+
 def is_available() -> bool:
     """RAG 서비스 가용 여부를 반환한다.
 
