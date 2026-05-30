@@ -690,9 +690,16 @@ function renderRagCard(m) {
       <span class="rag-mgmt-date">${date}</span>
       <button class="btn-link-danger" onclick="confirmDeleteResolution('${m.incident_id}','${safeTitle}')">삭제</button>
     </div>
-    <div class="rag-mgmt-row"><span class="rag-mgmt-label">원인</span><span>${escape(m.cause)}</span></div>
+    <div class="rag-mgmt-row">
+      <span class="rag-mgmt-label">원인</span><span>${escape(m.cause)}</span>
+    </div>
     ${comps ? `<div class="rag-mgmt-row"><span class="rag-mgmt-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
+    <div class="rag-mgmt-row">
+      ${m.resolver_role ? `<span class="resolver-role-badge">${escape(m.resolver_role)}</span>` : ''}
+      ${m.resolved_at   ? `<span class="rag-mgmt-date" style="margin-left:4px">${m.resolved_at}</span>` : ''}
+    </div>
     <div class="rag-mgmt-row"><span class="rag-mgmt-label">조치 내용</span><span class="rag-mgmt-resolution">${escape(m.resolution)}</span></div>
+    ${m.guide_url ? `<div class="rag-mgmt-row"><span class="rag-mgmt-label">가이드</span><a href="${escape(m.guide_url)}" target="_blank" class="guide-link">📄 문서 보기</a></div>` : ''}
   </div>`;
 }
 
@@ -729,10 +736,13 @@ function renderPastIncidents(pastIncidents) {
         <span class="badge badge-${sevClass}">${escape(p.severity)}</span>
         <span class="past-incident-title">${escape(p.title)}</span>
         <span class="past-incident-sim">${p.similarity_pct}% 유사</span>
+        ${p.resolver_role ? `<span class="resolver-role-badge">${escape(p.resolver_role)}</span>` : ''}
+        ${p.resolved_at   ? `<span class="past-incident-date-tag">${p.resolved_at}</span>`           : ''}
       </div>
       <div class="past-incident-row"><span class="past-incident-label">원인</span><span>${escape(p.cause)}</span></div>
       ${comps ? `<div class="past-incident-row"><span class="past-incident-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
       <div class="past-incident-row"><span class="past-incident-label">실제 조치</span><span class="past-incident-resolution">${escape(p.resolution)}</span></div>
+      ${p.guide_url ? `<div class="past-incident-row"><span class="past-incident-label">가이드</span><a href="${escape(p.guide_url)}" target="_blank" class="guide-link">📄 문서 보기</a></div>` : ''}
     </div>`;
   }).join('');
   return `<div class="past-incidents-section">
@@ -745,14 +755,21 @@ function renderPastIncidents(pastIncidents) {
  * @param {string} incidentId - 인시던트 UUID
  */
 async function saveResolution(incidentId) {
-  const textarea = document.getElementById(`resolutionInput-${incidentId}`);
-  const text = (textarea?.value || '').trim();
+  const text = (document.getElementById(`resolutionInput-${incidentId}`)?.value || '').trim();
+  const role = document.getElementById(`resolverRole-${incidentId}`)?.value || null;
+  const date = document.getElementById(`resolvedAt-${incidentId}`)?.value || null;
+  const url  = (document.getElementById(`guideUrl-${incidentId}`)?.value || '').trim() || null;
   if (!text) { showToast('조치 내용을 입력하세요.', 'error'); return; }
 
   const res = await fetch(`/api/v2/incidents/${incidentId}/resolution`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ resolution: text }),
+    body: JSON.stringify({
+      resolution:    text,
+      resolver_role: role,
+      resolved_at:   date,
+      guide_url:     url,
+    }),
   });
 
   if (res.ok) {
@@ -1125,19 +1142,49 @@ async function openDetail(incidentId, status) {
   })();
 
   // 조치 결과 입력 섹션: completed 상태에서만 표시
-  const existingResolution = incident.resolution || '';
+  const existingResolution   = incident.resolution    || '';
+  const existingResolverRole = incident.resolver_role || '';
+  const existingResolvedAt   = incident.resolved_at   || '';
+  const existingGuideUrl     = incident.guide_url     || '';
+  const _roles = ['IT담당자','인프라담당자','프레임워크담당자','서비스담당자','상품담당자'];
+  const roleOptions = _roles.map(r =>
+    `<option value="${r}"${existingResolverRole===r?' selected':''}>${r}</option>`).join('');
   const resolutionSection = status === 'completed' ? `
     <hr class="modal-divider">
     <div class="modal-section-title">운영자 조치 결과</div>
     <div id="resolutionSection-${incidentId}">
-      <textarea id="resolutionInput-${incidentId}" class="resolution-textarea"
-        placeholder="실제로 어떻게 조치했는지 입력하세요 (예: DB 커넥션 풀 크기를 50→200으로 조정 후 서비스 재시작)"
-        rows="4">${existingResolution}</textarea>
-      <div class="resolution-actions">
-        <button class="btn-primary" onclick="saveResolution('${incidentId}')">
-          ${existingResolution ? '수정' : '저장'}
-        </button>
-        ${existingResolution ? '<span class="badge badge-valid">저장됨</span>' : ''}
+      <div class="resolution-form">
+        <div class="resolution-field-row">
+          <div class="resolution-field">
+            <label class="resolution-label">조치 일자</label>
+            <input type="date" id="resolvedAt-${incidentId}" class="resolution-date" value="${existingResolvedAt}">
+          </div>
+          <div class="resolution-field">
+            <label class="resolution-label">조치자 구분</label>
+            <select id="resolverRole-${incidentId}" class="resolution-select">
+              <option value="">선택하세요</option>
+              ${roleOptions}
+            </select>
+          </div>
+        </div>
+        <div class="resolution-field">
+          <label class="resolution-label">조치 내용 <span class="required">*</span></label>
+          <textarea id="resolutionInput-${incidentId}" class="resolution-textarea"
+            placeholder="실제로 어떻게 조치했는지 입력하세요"
+            rows="4">${existingResolution}</textarea>
+        </div>
+        <div class="resolution-field">
+          <label class="resolution-label">가이드/문서 링크</label>
+          <input type="url" id="guideUrl-${incidentId}" class="resolution-url"
+            placeholder="https://confluence.example.com/..."
+            value="${existingGuideUrl}">
+        </div>
+        <div class="resolution-actions">
+          <button class="btn-primary" onclick="saveResolution('${incidentId}')">
+            ${existingResolution ? '수정' : '저장'}
+          </button>
+          ${existingResolution ? '<span class="badge badge-valid">저장됨</span>' : ''}
+        </div>
       </div>
     </div>` : '';
 

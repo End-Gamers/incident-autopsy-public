@@ -76,7 +76,8 @@ def _build_query_text(analysis: dict) -> str:
 
 
 def index_resolution(incident_id: str, analysis: dict, resolution: str,
-                     log_filename: str, ai_provider: str, created_at: str):
+                     log_filename: str, ai_provider: str, created_at: str,
+                     resolver_role: str = "", resolved_at: str = "", guide_url: str = ""):
     """운영자 조치 결과를 벡터 DB에 인덱싱한다.
 
     Args:
@@ -86,6 +87,9 @@ def index_resolution(incident_id: str, analysis: dict, resolution: str,
         log_filename: 원본 로그 파일명
         ai_provider: 사용한 AI 제공사
         created_at: 인시던트 생성 시각 (ISO 8601)
+        resolver_role: 조치자 구분 (IT담당자 등)
+        resolved_at: 조치 일자 (YYYY-MM-DD)
+        guide_url: 가이드 또는 문서 링크
     """
     if _model is None or not _store_available:
         logger.info("[RAGService] 비활성화 — 인덱싱 스킵 (%s)", incident_id)
@@ -107,6 +111,9 @@ def index_resolution(incident_id: str, analysis: dict, resolution: str,
         "log_filename": log_filename,
         "ai_provider": ai_provider,
         "created_at": created_at,
+        "resolver_role": resolver_role,
+        "resolved_at": resolved_at,
+        "guide_url": guide_url,
     }
 
     upsert_incident(incident_id, embedding, embed_text, metadata)
@@ -204,14 +211,17 @@ def search_similar_incidents(query_analysis: dict,
         except (json.JSONDecodeError, TypeError):
             comps = []
         result.append({
-            "incident_id": meta.get("incident_id", ""),
-            "title": meta.get("title", ""),
-            "cause": meta.get("cause", ""),
-            "resolution": meta.get("resolution", ""),
-            "severity": meta.get("severity", ""),
+            "incident_id":    meta.get("incident_id", ""),
+            "title":          meta.get("title", ""),
+            "cause":          meta.get("cause", ""),
+            "resolution":     meta.get("resolution", ""),
+            "severity":       meta.get("severity", ""),
             "affected_components": comps,
             "similarity_pct": round((1 - hit["distance"]) * 100),
-            "created_at": meta.get("created_at", ""),
+            "created_at":     meta.get("created_at", ""),
+            "resolver_role":  meta.get("resolver_role", ""),
+            "resolved_at":    meta.get("resolved_at", ""),
+            "guide_url":      meta.get("guide_url", ""),
         })
     return result or None
 

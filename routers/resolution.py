@@ -21,6 +21,9 @@ db = SQLiteRepo()
 class ResolutionBody(BaseModel):
     """조치 결과 저장 요청 바디"""
     resolution: str
+    resolver_role: str | None = None
+    resolved_at: str | None = None
+    guide_url: str | None = None
 
 
 def _get_incident_or_404(incident_id: str) -> dict:
@@ -73,7 +76,12 @@ def save_resolution(incident_id: str, body: ResolutionBody):
             detail="분석이 완료된 인시던트만 조치 결과를 입력할 수 있습니다.",
         )
 
-    db.update_incident(incident_id, {"resolution": body.resolution})
+    db.update_incident(incident_id, {
+        "resolution":    body.resolution,
+        "resolver_role": body.resolver_role,
+        "resolved_at":   body.resolved_at,
+        "guide_url":     body.guide_url,
+    })
 
     analysis = _parse_analysis(incident)
     try:
@@ -85,6 +93,9 @@ def save_resolution(incident_id: str, body: ResolutionBody):
             log_filename=incident.get("log_filename", ""),
             ai_provider=incident.get("ai_provider", ""),
             created_at=incident.get("created_at", ""),
+            resolver_role=body.resolver_role or "",
+            resolved_at=body.resolved_at or "",
+            guide_url=body.guide_url or "",
         )
     except Exception as e:
         logger.warning("[resolution] RAG 인덱싱 실패 (분석은 정상 저장됨): %s", e)

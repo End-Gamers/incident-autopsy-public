@@ -342,6 +342,40 @@ select:focus { outline: none; border-color: var(--accent); }
   padding: 4px 8px; font-size: 12px; flex: 1;
 }
 
+/* ── 조치 결과 폼 ── */
+.resolution-form { display: flex; flex-direction: column; gap: 10px; }
+.resolution-field { display: flex; flex-direction: column; gap: 4px; }
+.resolution-field-row { display: flex; gap: 12px; }
+.resolution-field-row .resolution-field { flex: 1; }
+.resolution-label {
+  font-size: 11px; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.required { color: var(--red); }
+.resolution-date, .resolution-select, .resolution-url {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-size: 13px; padding: 7px 10px;
+  font-family: inherit; width: 100%; box-sizing: border-box;
+}
+.resolution-date:focus, .resolution-select:focus, .resolution-url:focus {
+  outline: none; border-color: var(--accent);
+}
+/* ── 조치자 구분 배지 ── */
+.resolver-role-badge {
+  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+  background: var(--accent-dim); color: var(--accent); white-space: nowrap;
+}
+/* ── 조치 일자 태그 (과거 이력 카드용) ── */
+.past-incident-date-tag {
+  font-size: 11px; color: var(--text-muted); white-space: nowrap;
+}
+/* ── 가이드 링크 ── */
+.guide-link {
+  font-size: 12px; color: var(--accent); text-decoration: none;
+  display: inline-flex; align-items: center; gap: 3px;
+}
+.guide-link:hover { text-decoration: underline; }
+
 /* ── 조치 결과 입력 ── */
 .resolution-textarea {
   width: 100%; box-sizing: border-box;
