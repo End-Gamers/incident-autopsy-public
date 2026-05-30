@@ -19,7 +19,7 @@ from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
 
 from db.sqlite_repo import SQLiteRepo
-from routers import incident, report, rca, improvement, dashboard
+from routers import incident, report, rca, improvement, dashboard, resolution
 from routers.v1_api import router as v1_router
 
 load_dotenv()
@@ -72,6 +72,7 @@ app.include_router(incident.router)
 app.include_router(report.router)
 app.include_router(rca.router)
 app.include_router(improvement.router)
+app.include_router(resolution.router)
 app.include_router(dashboard.router)
 
 

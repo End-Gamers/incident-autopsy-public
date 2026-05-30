@@ -46,7 +46,8 @@ def analyze_log_task(
         S3Client().save_analysis(incident_id, result)
 
         # 분석 결과와 완료 상태를 DB에 반영한다 (RCA 승인 흐름에서 status 체크 필요)
-        SQLiteRepo().update_incident(incident_id, {
+        db = SQLiteRepo()
+        db.update_incident(incident_id, {
             "status": "completed",
             "analysis_result": json.dumps(result, ensure_ascii=False),
         })

@@ -20,6 +20,7 @@
   <div class="nav-tabs">
     <div class="tab active" data-tab="analyze">로그 분석</div>
     <div class="tab" data-tab="history">오류 이력</div>
+    <div class="tab" data-tab="rag">조치 이력 관리</div>
     <div class="tab" data-tab="manage">관리</div>
   </div>
   <a href="/static/landing.html" class="nav-cta">
@@ -277,7 +278,29 @@
     <div class="pagination" id="pagination"></div>
   </div>
 
-  <!-- ══ Screen 3: 관리 ══ -->
+  <!-- ══ Screen 3: 조치 이력 관리 ══ -->
+  <div class="page" id="page-rag">
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">조치 이력 관리</div>
+        <div class="page-subtitle" id="ragStatsText">ChromaDB 인덱스 현황</div>
+      </div>
+      <button class="btn-secondary" onclick="loadRagIncidents()">새로고침</button>
+    </div>
+
+    <div class="filter-bar">
+      <input type="text" id="ragSearchInput" class="search-input"
+        placeholder="제목·원인·조치 내용으로 검색..."
+        oninput="filterRagList()">
+      <span class="filter-count" id="ragCount"></span>
+    </div>
+
+    <div id="ragList">
+      <div class="empty-state">조치 이력이 없습니다.</div>
+    </div>
+  </div>
+
+  <!-- ══ Screen 4: 관리 ══ -->
   <div class="page" id="page-manage">
     <div class="page-title">관리</div>
 
@@ -550,6 +573,7 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.getElementById('page-' + tab.dataset.tab).classList.add('active');
     if (tab.dataset.tab === 'history') { loadHistory(); }
     if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); }
+    if (tab.dataset.tab === 'rag') { loadRagIncidents(); }
     if (tab.dataset.tab === 'analyze') { loadAvailableProviders(); loadStats(); }
   });
 });
@@ -610,6 +634,142 @@ function renderAnalysisResult(ar) {
  * @param {string} id - 닫을 모달 오버레이 요소의 ID
  */
 function closeOverlay(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }
+
+// ══ RAG 조치 이력 관리 ══
+
+let _ragAll = [];  // 전체 RAG 인시던트 캐시
+
+/** ChromaDB 인덱스 통계와 목록을 로드한다. */
+async function loadRagIncidents() {
+  const [statsRes, listRes] = await Promise.all([
+    fetch('/api/v2/rag/stats'),
+    fetch('/api/v2/rag/incidents'),
+  ]);
+  const stats = await statsRes.json();
+  const list  = await listRes.json();
+
+  _ragAll = list;
+  const modelStatus = stats.model_available ? '모델 활성' : '모델 비활성';
+  document.getElementById('ragStatsText').textContent =
+    `총 ${stats.total}개 인덱싱됨  ·  ${modelStatus}`;
+
+  filterRagList();
+}
+
+/** 검색어로 RAG 목록을 클라이언트 사이드 필터링한다. */
+function filterRagList() {
+  const q = (document.getElementById('ragSearchInput')?.value || '').toLowerCase();
+  const filtered = q
+    ? _ragAll.filter(m =>
+        (m.title      || '').toLowerCase().includes(q) ||
+        (m.cause      || '').toLowerCase().includes(q) ||
+        (m.resolution || '').toLowerCase().includes(q))
+    : _ragAll;
+
+  document.getElementById('ragCount').textContent = `${filtered.length}건`;
+  document.getElementById('ragList').innerHTML = filtered.length
+    ? filtered.map(renderRagCard).join('')
+    : '<div class="empty-state">검색 결과가 없습니다.</div>';
+}
+
+/** RAG 인시던트 하나를 관리 카드 HTML로 렌더링한다.
+ * @param {Object} m - ChromaDB 메타데이터 딕셔너리
+ * @returns {string} 카드 HTML 문자열
+ */
+function renderRagCard(m) {
+  const escape = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const sevClass = (m.severity || '').toLowerCase();
+  const comps = (m.affected_components || [])
+    .map(c => `<span class="component-chip">${escape(c)}</span>`).join('');
+  const date = m.created_at ? m.created_at.split('T')[0] : '';
+  const safeTitle = escape(m.title).replace(/'/g, '&#39;');
+  return `<div class="rag-mgmt-card">
+    <div class="rag-mgmt-header">
+      <span class="badge badge-${sevClass}">${escape(m.severity)}</span>
+      <span class="rag-mgmt-title">${escape(m.title)}</span>
+      <span class="rag-mgmt-date">${date}</span>
+      <button class="btn-link-danger" onclick="confirmDeleteResolution('${m.incident_id}','${safeTitle}')">삭제</button>
+    </div>
+    <div class="rag-mgmt-row"><span class="rag-mgmt-label">원인</span><span>${escape(m.cause)}</span></div>
+    ${comps ? `<div class="rag-mgmt-row"><span class="rag-mgmt-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
+    <div class="rag-mgmt-row"><span class="rag-mgmt-label">조치 내용</span><span class="rag-mgmt-resolution">${escape(m.resolution)}</span></div>
+  </div>`;
+}
+
+/** 조치 이력 삭제 확인 다이얼로그를 표시한다.
+ * @param {string} incidentId - 인시던트 UUID
+ * @param {string} title - 인시던트 제목
+ */
+function confirmDeleteResolution(incidentId, title) {
+  document.getElementById('deleteConfirmMsg').textContent =
+    `"${title}" 의 조치 이력을 삭제하시겠습니까? RAG 검색에서 제외됩니다.`;
+  const btn = document.getElementById('deleteConfirmBtn');
+  btn.onclick = async () => {
+    closeModal('deleteConfirmOverlay');
+    const res = await fetch(`/api/v2/incidents/${incidentId}/resolution`, { method: 'DELETE' });
+    if (res.ok) { showToast('조치 이력이 삭제되었습니다.'); await loadRagIncidents(); }
+    else { showToast('삭제에 실패했습니다.', 'error'); }
+  };
+  document.getElementById('deleteConfirmOverlay').classList.add('open');
+}
+
+/** 유사 과거 조치 이력 리스트를 카드 HTML로 렌더링한다.
+ * @param {Array|null} pastIncidents - 과거 조치 이력 배열 (null이면 빈 문자열 반환)
+ * @returns {string} HTML 문자열
+ */
+function renderPastIncidents(pastIncidents) {
+  if (!pastIncidents || !pastIncidents.length) return '';
+  const escape = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const items = pastIncidents.map(p => {
+    const sevClass = (p.severity || '').toLowerCase();
+    const comps = (p.affected_components || [])
+      .map(c => `<span class="component-chip">${escape(c)}</span>`).join('');
+    return `<div class="past-incident-card">
+      <div class="past-incident-header">
+        <span class="badge badge-${sevClass}">${escape(p.severity)}</span>
+        <span class="past-incident-title">${escape(p.title)}</span>
+        <span class="past-incident-sim">${p.similarity_pct}% 유사</span>
+      </div>
+      <div class="past-incident-row"><span class="past-incident-label">원인</span><span>${escape(p.cause)}</span></div>
+      ${comps ? `<div class="past-incident-row"><span class="past-incident-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
+      <div class="past-incident-row"><span class="past-incident-label">실제 조치</span><span class="past-incident-resolution">${escape(p.resolution)}</span></div>
+    </div>`;
+  }).join('');
+  return `<div class="past-incidents-section">
+    <div class="past-incidents-title">🔍 과거 유사 장애 조치 이력</div>
+    ${items}
+  </div>`;
+}
+
+/** 운영자 조치 결과를 저장하고 벡터 DB에 인덱싱한다.
+ * @param {string} incidentId - 인시던트 UUID
+ */
+async function saveResolution(incidentId) {
+  const textarea = document.getElementById(`resolutionInput-${incidentId}`);
+  const text = (textarea?.value || '').trim();
+  if (!text) { showToast('조치 내용을 입력하세요.', 'error'); return; }
+
+  const res = await fetch(`/api/v2/incidents/${incidentId}/resolution`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resolution: text }),
+  });
+
+  if (res.ok) {
+    showToast('조치 결과가 저장되었습니다.');
+    const section = document.getElementById(`resolutionSection-${incidentId}`);
+    const btn = section?.querySelector('.btn-primary');
+    if (btn) btn.textContent = '수정';
+    const existingBadge = section?.querySelector('.badge-valid');
+    if (!existingBadge) {
+      section?.querySelector('.resolution-actions')
+        ?.insertAdjacentHTML('beforeend', '<span class="badge badge-valid">저장됨</span>');
+    }
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || '저장에 실패했습니다.', 'error');
+  }
+}
 
 // ══ 로그 분석 ══
 let currentAnalysisData = null;
@@ -727,7 +887,8 @@ async function runAnalyze() {
       `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
 
     const ar = data.analysis_result;
-    document.getElementById('resultAnalysis').innerHTML = renderAnalysisResult(ar);
+    document.getElementById('resultAnalysis').innerHTML =
+      renderAnalysisResult(ar) + renderPastIncidents(data.past_incidents);
     document.getElementById('resultReport').textContent = data.report_content;
 
     /* 자동 저장 */
@@ -957,6 +1118,29 @@ async function openDetail(incidentId, status) {
     </div>
     <div id="generateError-${incidentId}"></div>` : '';
 
+  // 과거 유사 조치 이력 파싱 (rag_context는 JSON 배열 문자열)
+  const pastIncidents = (() => {
+    try { return incident.rag_context ? JSON.parse(incident.rag_context) : null; }
+    catch { return null; }
+  })();
+
+  // 조치 결과 입력 섹션: completed 상태에서만 표시
+  const existingResolution = incident.resolution || '';
+  const resolutionSection = status === 'completed' ? `
+    <hr class="modal-divider">
+    <div class="modal-section-title">운영자 조치 결과</div>
+    <div id="resolutionSection-${incidentId}">
+      <textarea id="resolutionInput-${incidentId}" class="resolution-textarea"
+        placeholder="실제로 어떻게 조치했는지 입력하세요 (예: DB 커넥션 풀 크기를 50→200으로 조정 후 서비스 재시작)"
+        rows="4">${existingResolution}</textarea>
+      <div class="resolution-actions">
+        <button class="btn-primary" onclick="saveResolution('${incidentId}')">
+          ${existingResolution ? '수정' : '저장'}
+        </button>
+        ${existingResolution ? '<span class="badge badge-valid">저장됨</span>' : ''}
+      </div>
+    </div>` : '';
+
   document.getElementById('detailContent').innerHTML = `
     <div class="modal-meta-grid">
       <div class="modal-meta-item">
@@ -979,7 +1163,9 @@ async function openDetail(incidentId, status) {
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
     ${analysisHTML}
-    ${generateSection}`;
+    ${renderPastIncidents(pastIncidents)}
+    ${generateSection}
+    ${resolutionSection}`;
 
   if (status === 'completed') {
     const typesRes = await fetch('/api/report-types');
