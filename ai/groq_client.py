@@ -81,20 +81,23 @@ class GroqClient(BaseAIClient):
         """
         self.client = Groq(api_key=api_key)
 
-    def analyze(self, log_content: str) -> dict:
+    def analyze(self, log_content: str, rag_context: str | None = None) -> dict:
         """Groq API로 로그를 분석하고 결과를 반환한다.
         레퍼런스 레포지토리가 초기화된 경우 Tool Use 루프를 통해
         직원 ID / 거래코드 / 도메인 ID 정보를 AI 분석에 자동 반영한다.
 
         Args:
             log_content: 분석할 로그 텍스트
+            rag_context: 유사 과거 사례 컨텍스트 (없으면 None)
         Returns:
             분석 결과 딕셔너리 (severity, title, summary, cause, evidence,
                               affected_components, impact, priority_actions, recommendation)
         """
         messages = [
             {"role": "system", "content": TOOL_SYSTEM_PROMPT},
-            {"role": "user", "content": build_tool_user_prompt(log_content, include_tool_hint=True)},
+            {"role": "user", "content": build_tool_user_prompt(
+                log_content, include_tool_hint=True, rag_context=rag_context
+            )},
         ]
 
         # _repo가 없으면 tools 없이 기본 방식으로 동작

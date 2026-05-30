@@ -19,15 +19,19 @@ _SIMPLE_TEMPLATE = """\
 {log_content}"""
 
 
-def build_simple_prompt(log_content: str) -> str:
+def build_simple_prompt(log_content: str, rag_context: str | None = None) -> str:
     """Claude / Grok / OpenAI / Gemini 용 단일 프롬프트를 생성한다.
 
     Args:
         log_content: 분석할 로그 텍스트
+        rag_context: 유사 과거 사례 컨텍스트 (있으면 프롬프트 앞에 삽입)
     Returns:
         완성된 프롬프트 문자열
     """
-    return _SIMPLE_TEMPLATE.format(log_content=log_content)
+    base = _SIMPLE_TEMPLATE.format(log_content=log_content)
+    if rag_context:
+        return rag_context + "\n\n위 과거 사례를 참고하여 현재 로그를 분석하세요.\n\n" + base
+    return base
 
 
 # ── Tool Use 클라이언트 (Groq / Bedrock) ────────────────────────────────────
@@ -76,16 +80,21 @@ _TOOL_JSON_SCHEMA = """\
 }"""
 
 
-def build_tool_user_prompt(log_content: str, include_tool_hint: bool = False) -> str:
+def build_tool_user_prompt(log_content: str, include_tool_hint: bool = False,
+                           rag_context: str | None = None) -> str:
     """Tool Use 클라이언트(Groq, Bedrock)용 사용자 프롬프트를 생성한다.
 
     Args:
         log_content: 분석할 로그 텍스트
         include_tool_hint: Groq(llama 계열) 전용 도구 강제 호출 지침 포함 여부
+        rag_context: 유사 과거 사례 컨텍스트 (있으면 프롬프트 앞에 삽입)
     Returns:
         완성된 사용자 프롬프트 문자열
     """
-    parts = ["아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요.\n"]
+    parts = []
+    if rag_context:
+        parts.append(rag_context + "\n\n위 과거 사례를 참고하여 현재 로그를 분석하세요.\n\n")
+    parts.append("아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요.\n")
     if include_tool_hint:
         parts.append(_GROQ_TOOL_HINT)
     parts.append(f"\n{_TOOL_JSON_SCHEMA}\n\n[로그 내용]\n{log_content}")

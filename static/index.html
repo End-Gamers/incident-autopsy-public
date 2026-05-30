@@ -611,6 +611,71 @@ function renderAnalysisResult(ar) {
  */
 function closeOverlay(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }
 
+// ══ RAG 조치 이력 ══
+
+// 인시던트별 기본 분석 HTML 캐시 — 라디오 버튼으로 기본↔RAG 전환 시 재사용
+const _baseAnalysisCache = {};
+
+/** 운영자 조치 결과를 저장하고 벡터 DB에 인덱싱한다.
+ * @param {string} incidentId - 인시던트 UUID
+ */
+async function saveResolution(incidentId) {
+  const textarea = document.getElementById(`resolutionInput-${incidentId}`);
+  const text = (textarea?.value || '').trim();
+  if (!text) { showToast('조치 내용을 입력하세요.', 'error'); return; }
+
+  const res = await fetch(`/api/v2/incidents/${incidentId}/resolution`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resolution: text }),
+  });
+
+  if (res.ok) {
+    showToast('조치 결과가 저장되었습니다.');
+    const section = document.getElementById(`resolutionSection-${incidentId}`);
+    const btn = section?.querySelector('.btn-primary');
+    if (btn) btn.textContent = '수정';
+    const existingBadge = section?.querySelector('.badge-valid');
+    if (!existingBadge) {
+      section?.querySelector('.resolution-actions')
+        ?.insertAdjacentHTML('beforeend', '<span class="badge badge-valid">저장됨</span>');
+    }
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || '저장에 실패했습니다.', 'error');
+  }
+}
+
+/** 분석 버전을 기본 ↔ 과거 사례 참고 버전으로 전환한다.
+ * @param {string} incidentId - 인시던트 UUID
+ * @param {'basic'|'rag'} mode - 전환할 버전
+ */
+async function switchAnalysisMode(incidentId, mode) {
+  const container = document.getElementById(`analysisContainer-${incidentId}`);
+  if (!container) return;
+
+  if (mode === 'basic') {
+    container.innerHTML = _baseAnalysisCache[incidentId] || container.innerHTML;
+    return;
+  }
+
+  // mode === 'rag': 서버에서 RAG 재분석 (캐시 있으면 즉시 반환)
+  container.innerHTML = '<div style="padding:1rem;color:var(--text-muted)">유사 사례를 참고하여 재분석 중...</div>';
+  const res = await fetch(`/api/v2/incidents/${incidentId}/rag-reanalysis`, { method: 'POST' });
+
+  if (res.ok) {
+    const ragResult = await res.json();
+    container.innerHTML = renderAnalysisResult(ragResult);
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || 'RAG 재분석에 실패했습니다.', 'error');
+    container.innerHTML = _baseAnalysisCache[incidentId] || container.innerHTML;
+    // 라디오 버튼을 기본으로 복구
+    const basicRadio = document.querySelector(`input[name="ragMode-${incidentId}"][value="basic"]`);
+    if (basicRadio) basicRadio.checked = true;
+  }
+}
+
 // ══ 로그 분석 ══
 let currentAnalysisData = null;
 
@@ -927,6 +992,7 @@ async function openDetail(incidentId, status) {
 
   const ar = incident.analysis_result || {};
   const analysisHTML = renderAnalysisResult(ar);
+  _baseAnalysisCache[incidentId] = analysisHTML;  // 기본 분석 캐시 (RAG 모드 ↔ 기본 모드 전환용)
 
   const dt = new Date(incident.created_at);
   const dateStr = formatDateTime(dt);
@@ -957,6 +1023,33 @@ async function openDetail(incidentId, status) {
     </div>
     <div id="generateError-${incidentId}"></div>` : '';
 
+  // RAG 토글: 유사 과거 사례 이력이 있을 때만 표시
+  const ragToggleSection = incident.rag_context ? `
+    <div class="rag-toggle" id="ragToggle-${incidentId}">
+      <span class="rag-toggle-label">분석 버전:</span>
+      <label class="rag-radio"><input type="radio" name="ragMode-${incidentId}" value="basic" checked
+        onchange="switchAnalysisMode('${incidentId}', 'basic')"> 기본 분석</label>
+      <label class="rag-radio"><input type="radio" name="ragMode-${incidentId}" value="rag"
+        onchange="switchAnalysisMode('${incidentId}', 'rag')"> ✨ 과거 사례 참고 버전</label>
+    </div>` : '';
+
+  // 조치 결과 입력 섹션: completed 상태에서만 표시
+  const existingResolution = incident.resolution || '';
+  const resolutionSection = status === 'completed' ? `
+    <hr class="modal-divider">
+    <div class="modal-section-title">운영자 조치 결과</div>
+    <div id="resolutionSection-${incidentId}">
+      <textarea id="resolutionInput-${incidentId}" class="resolution-textarea"
+        placeholder="실제로 어떻게 조치했는지 입력하세요 (예: DB 커넥션 풀 크기를 50→200으로 조정 후 서비스 재시작)"
+        rows="4">${existingResolution}</textarea>
+      <div class="resolution-actions">
+        <button class="btn-primary" onclick="saveResolution('${incidentId}')">
+          ${existingResolution ? '수정' : '저장'}
+        </button>
+        ${existingResolution ? '<span class="badge badge-valid">저장됨</span>' : ''}
+      </div>
+    </div>` : '';
+
   document.getElementById('detailContent').innerHTML = `
     <div class="modal-meta-grid">
       <div class="modal-meta-item">
@@ -977,9 +1070,13 @@ async function openDetail(incidentId, status) {
       </div>
     </div>
     <hr class="modal-divider">
-    <div class="modal-section-title">AI 분석 결과</div>
-    ${analysisHTML}
-    ${generateSection}`;
+    <div class="modal-section-title-row">
+      <span class="modal-section-title">AI 분석 결과</span>
+      ${ragToggleSection}
+    </div>
+    <div id="analysisContainer-${incidentId}">${analysisHTML}</div>
+    ${generateSection}
+    ${resolutionSection}`;
 
   if (status === 'completed') {
     const typesRes = await fetch('/api/report-types');

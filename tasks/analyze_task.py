@@ -46,7 +46,8 @@ def analyze_log_task(
         S3Client().save_analysis(incident_id, result)
 
         # 분석 결과와 완료 상태를 DB에 반영한다 (RCA 승인 흐름에서 status 체크 필요)
-        SQLiteRepo().update_incident(incident_id, {
+        db = SQLiteRepo()
+        db.update_incident(incident_id, {
             "status": "completed",
             "analysis_result": json.dumps(result, ensure_ascii=False),
         })
@@ -54,6 +55,17 @@ def analyze_log_task(
         _publish_progress(incident_id, "complete", "분석 완료")
 
         notify_analysis_complete_task.delay(incident_id, result.get("cause", ""))
+
+        # RAG: 1차 분석 결과로 유사 이력 검색 (API 호출 없음 — 임베딩 검색만)
+        try:
+            from services.rag_service import search_similar_context
+            rag_context = search_similar_context(result, exclude_id=incident_id)
+            if rag_context:
+                db.update_incident(incident_id, {"rag_context": rag_context})
+                _publish_progress(incident_id, "rag_ready", "유사 장애 이력 발견")
+                logger.debug("[analyze_task] RAG 컨텍스트 저장 완료: %s", incident_id)
+        except Exception as rag_exc:
+            logger.warning("[analyze_task] RAG 검색 실패 (분석 완료): %s", rag_exc)
 
         return result
 

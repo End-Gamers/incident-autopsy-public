@@ -98,6 +98,28 @@ class S3Client:
         self.client.put_object(Bucket=self.bucket, Key=key, Body=content)
         return key
 
+    def get_log(self, incident_id: str, filename: str) -> str | None:
+        """S3에서 원본 로그 파일을 텍스트로 읽어 반환한다.
+
+        Args:
+            incident_id: 인시던트 ID
+            filename: 원본 로그 파일명
+        Returns:
+            로그 텍스트 또는 None (S3 없음 / 파일 없음)
+        """
+        key = self._log_key(incident_id, filename)
+        try:
+            obj = self.client.get_object(Bucket=self.bucket, Key=key)
+            raw = obj["Body"].read()
+            for enc in ("utf-8", "cp949"):
+                try:
+                    return raw.decode(enc)
+                except UnicodeDecodeError:
+                    continue
+            return raw.decode("utf-8", errors="replace")
+        except ClientError:
+            return None
+
     def save_analysis(self, incident_id: str, result: dict) -> str:
         """AI 분석 결과를 S3에 저장한다.
 

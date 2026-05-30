@@ -306,6 +306,31 @@ select:focus { outline: none; border-color: var(--accent); }
   font-size: 10px; color: var(--text-subtle); font-weight: 700;
   text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px;
 }
+.modal-section-title-row {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 12px;
+}
+.modal-section-title-row .modal-section-title { margin-bottom: 0; }
+
+/* ── RAG 분석 버전 토글 ── */
+.rag-toggle {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--accent-dim); border-radius: 8px;
+  padding: 6px 12px; font-size: 12px;
+}
+.rag-toggle-label { color: var(--text-subtle); font-weight: 600; white-space: nowrap; }
+.rag-radio { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text); }
+.rag-radio input { accent-color: var(--accent); cursor: pointer; }
+
+/* ── 조치 결과 입력 ── */
+.resolution-textarea {
+  width: 100%; box-sizing: border-box;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-size: 13px; padding: 10px 12px; resize: vertical;
+  font-family: inherit; line-height: 1.5;
+}
+.resolution-textarea:focus { outline: none; border-color: var(--accent); }
+.resolution-textarea::placeholder { color: var(--text-muted); }
+.resolution-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .modal-body-text { font-size: 14px; color: var(--text); margin-bottom: 8px; }
 .modal-body-sub { font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }

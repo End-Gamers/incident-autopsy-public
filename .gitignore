@@ -7,6 +7,7 @@
 
 ### Project Specific ###
 incident_autopsy.db
+chroma_db/
 *.pyc
 *.pem
 *.key
@@ -619,3 +620,4 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/windows,linux,macos,visualstudiocode,intellij,eclipse,node,python,jupyternotebooks,git
+.aws_cred_key

@@ -9,7 +9,10 @@ from db.base import BaseDBRepo
 DB_PATH = "incident_autopsy.db"
 
 # update 허용 컬럼 화이트리스트 — 동적 SQL 컬럼명 삽입을 안전하게 제한한다
-_INCIDENT_UPDATE_COLS = frozenset({"status", "analysis_result", "report_content"})
+_INCIDENT_UPDATE_COLS = frozenset({
+    "status", "analysis_result", "report_content",
+    "resolution", "rag_context", "rag_analysis_result",
+})
 _IMPROVEMENT_UPDATE_COLS = frozenset({"title", "description", "assignee", "due_date", "status"})
 
 
@@ -17,7 +20,7 @@ class SQLiteRepo(BaseDBRepo):
     """SQLite를 사용하는 DB 레포지토리 구현체"""
 
     def init_db(self):
-        """데이터베이스 및 4개 테이블을 초기화한다."""
+        """데이터베이스 및 테이블을 초기화하고 RAG 컬럼 마이그레이션을 수행한다."""
         with self._connect() as conn:
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS incident_reports (
@@ -63,6 +66,14 @@ class SQLiteRepo(BaseDBRepo):
                     created_at TEXT NOT NULL
                 );
             """)
+            # 기존 DB 마이그레이션 — 컬럼이 이미 존재하면 무시
+            for col in ("resolution", "rag_context", "rag_analysis_result"):
+                try:
+                    conn.execute(
+                        f"ALTER TABLE incident_reports ADD COLUMN {col} TEXT DEFAULT NULL"
+                    )
+                except Exception:
+                    pass
 
     def _connect(self) -> sqlite3.Connection:
         """SQLite 연결을 반환한다."""

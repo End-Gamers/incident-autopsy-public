@@ -16,14 +16,15 @@ class GeminiClient(BaseAIClient):
         genai.configure(api_key=api_key)
         self.model = genai.GenerativeModel("gemini-2.0-flash")
 
-    def analyze(self, log_content: str) -> dict:
+    def analyze(self, log_content: str, rag_context: str | None = None) -> dict:
         """Gemini API로 로그를 분석하고 결과를 반환한다.
 
         Args:
             log_content: 분석할 로그 텍스트
+            rag_context: 유사 과거 사례 컨텍스트 (없으면 None)
         Returns:
             분석 결과 딕셔너리 (cause, impact, recommendation)
         """
-        response = self.model.generate_content(build_simple_prompt(log_content))
+        response = self.model.generate_content(build_simple_prompt(log_content, rag_context))
         raw = response.text.strip()
         return extract_json(raw)
