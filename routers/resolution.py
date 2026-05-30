@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -21,6 +22,8 @@ db = SQLiteRepo()
 class ResolutionBody(BaseModel):
     """조치 결과 저장 요청 바디"""
     resolution: str
+    resolver_role: str | None = None
+    guide_links: list[dict] | None = None  # [{name: str, url: str}, ...]
 
 
 def _get_incident_or_404(incident_id: str) -> dict:
@@ -73,7 +76,18 @@ def save_resolution(incident_id: str, body: ResolutionBody):
             detail="분석이 완료된 인시던트만 조치 결과를 입력할 수 있습니다.",
         )
 
-    db.update_incident(incident_id, {"resolution": body.resolution})
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    guide_json = (
+        json.dumps(body.guide_links, ensure_ascii=False)
+        if body.guide_links else None
+    )
+
+    db.update_incident(incident_id, {
+        "resolution":    body.resolution,
+        "resolver_role": body.resolver_role,
+        "resolved_at":   now_str,
+        "guide_url":     guide_json,
+    })
 
     analysis = _parse_analysis(incident)
     try:
@@ -85,11 +99,14 @@ def save_resolution(incident_id: str, body: ResolutionBody):
             log_filename=incident.get("log_filename", ""),
             ai_provider=incident.get("ai_provider", ""),
             created_at=incident.get("created_at", ""),
+            resolver_role=body.resolver_role or "",
+            resolved_at=now_str,
+            guide_links=body.guide_links or [],
         )
     except Exception as e:
         logger.warning("[resolution] RAG 인덱싱 실패 (분석은 정상 저장됨): %s", e)
 
-    return {"ok": True, "incident_id": incident_id}
+    return {"ok": True, "incident_id": incident_id, "resolved_at": now_str}
 
 
 @router.get("/incidents/{incident_id}/resolution")

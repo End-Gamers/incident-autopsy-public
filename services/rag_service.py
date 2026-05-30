@@ -76,7 +76,9 @@ def _build_query_text(analysis: dict) -> str:
 
 
 def index_resolution(incident_id: str, analysis: dict, resolution: str,
-                     log_filename: str, ai_provider: str, created_at: str):
+                     log_filename: str, ai_provider: str, created_at: str,
+                     resolver_role: str = "", resolved_at: str = "",
+                     guide_links: list | None = None):
     """운영자 조치 결과를 벡터 DB에 인덱싱한다.
 
     Args:
@@ -86,6 +88,9 @@ def index_resolution(incident_id: str, analysis: dict, resolution: str,
         log_filename: 원본 로그 파일명
         ai_provider: 사용한 AI 제공사
         created_at: 인시던트 생성 시각 (ISO 8601)
+        resolver_role: 조치자 구분 (IT담당자 등)
+        resolved_at: 등록 일시 (YYYY-MM-DD HH:MM)
+        guide_links: 참고문서 리스트 [{name: str, url: str}, ...]
     """
     if _model is None or not _store_available:
         logger.info("[RAGService] 비활성화 — 인덱싱 스킵 (%s)", incident_id)
@@ -107,6 +112,9 @@ def index_resolution(incident_id: str, analysis: dict, resolution: str,
         "log_filename": log_filename,
         "ai_provider": ai_provider,
         "created_at": created_at,
+        "resolver_role": resolver_role,
+        "resolved_at": resolved_at,
+        "guide_url": json.dumps(guide_links or [], ensure_ascii=False),
     }
 
     upsert_incident(incident_id, embedding, embed_text, metadata)
@@ -203,15 +211,27 @@ def search_similar_incidents(query_analysis: dict,
             comps = json.loads(meta.get("affected_components", "[]"))
         except (json.JSONDecodeError, TypeError):
             comps = []
+        # guide_url에는 JSON 배열이 저장됨 — 파싱하여 리스트로 반환
+        raw_guide = meta.get("guide_url", "[]")
+        try:
+            guide_links = json.loads(raw_guide) if raw_guide else []
+            if not isinstance(guide_links, list):
+                guide_links = [{"name": "", "url": raw_guide}] if raw_guide else []
+        except (json.JSONDecodeError, TypeError):
+            guide_links = [{"name": "", "url": raw_guide}] if raw_guide else []
+
         result.append({
-            "incident_id": meta.get("incident_id", ""),
-            "title": meta.get("title", ""),
-            "cause": meta.get("cause", ""),
-            "resolution": meta.get("resolution", ""),
-            "severity": meta.get("severity", ""),
+            "incident_id":    meta.get("incident_id", ""),
+            "title":          meta.get("title", ""),
+            "cause":          meta.get("cause", ""),
+            "resolution":     meta.get("resolution", ""),
+            "severity":       meta.get("severity", ""),
             "affected_components": comps,
             "similarity_pct": round((1 - hit["distance"]) * 100),
-            "created_at": meta.get("created_at", ""),
+            "created_at":     meta.get("created_at", ""),
+            "resolver_role":  meta.get("resolver_role", ""),
+            "resolved_at":    meta.get("resolved_at", ""),
+            "guide_links":    guide_links,
         })
     return result or None
 
