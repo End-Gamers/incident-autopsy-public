@@ -368,15 +368,8 @@ select.resolution-input { cursor: pointer; }
 .guide-link-row .resolution-input { width: auto; min-width: 0; }
 .guide-link-row .guide-name      { flex: 0 0 28%; }
 .guide-link-row .guide-url-input { flex: 1; }
-/* × 삭제 / + 추가 — 동일한 베이스 스타일 */
-.btn-guide-action {
-  flex-shrink: 0; height: 36px; padding: 0 12px;
-  font-size: 12px; font-weight: 600; white-space: nowrap;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: 8px; color: var(--text-muted); cursor: pointer; line-height: 1;
-}
-.btn-guide-action:hover { border-color: var(--accent); color: var(--accent); }
-.btn-guide-action.remove:hover { border-color: var(--red); color: var(--red); }
+/* guide-link-row 내 삭제 버튼은 세로 중앙 정렬 */
+.guide-link-row .btn-link-danger { flex-shrink: 0; }
 /* ── 등록일자 ── */
 .resolution-reg-date { font-size: 11px; color: var(--text-muted); }
 /* ── 조치자 구분 배지 ── */

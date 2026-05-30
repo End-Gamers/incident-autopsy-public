@@ -791,7 +791,7 @@ function renderGuideLinkRows(incidentId) {
         class="resolution-input guide-url-input"
         value="${(l.url||'').replace(/"/g,'&quot;')}"
         oninput="_guideLinks['${incidentId}'][${idx}].url=this.value">
-      <button type="button" class="btn-guide-action remove" onclick="removeGuideLink('${incidentId}',${idx})">삭제</button>
+      <button type="button" class="btn-link-danger" onclick="removeGuideLink('${incidentId}',${idx})">삭제</button>
     </div>`).join('');
 }
 
@@ -1244,7 +1244,7 @@ async function openDetail(incidentId, status) {
         <div class="resolution-field">
           <label class="resolution-label">참고문서</label>
           <div id="guideLinksContainer-${incidentId}"></div>
-          <button type="button" class="btn-guide-action" onclick="addGuideLink('${incidentId}')">+ 참고문서 추가</button>
+          <button type="button" class="btn-secondary sm" onclick="addGuideLink('${incidentId}')">+ 참고문서 추가</button>
         </div>
         <div class="resolution-actions">
           <button class="btn-primary" onclick="saveResolution('${incidentId}')">
