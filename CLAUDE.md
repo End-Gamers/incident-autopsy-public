@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - [docs/prototype-plan.md](docs/prototype-plan.md) — 1차 프로토타입 기획 (화면 레이아웃, API 명세, 에러 케이스, 데이터 흐름)
 - [docs/DESIGN.md](docs/DESIGN.md) — UI 디자인 가이드 (컬러, 컴포넌트 스타일, 타이포그래피)
+- [docs/ISSUES.md](docs/ISSUES.md) — GitHub 이슈 목록 (v2/v3 기능 구현 Todo)
+- [docs/infra/ARCHITECTURE.md](docs/infra/ARCHITECTURE.md) — v2 아키텍처 설계 (인프라 구성도, 화면별 기능 명세, Celery/WebSocket 플로우)
+- [docs/infra/ARCHITECTURE_V2.md](docs/infra/ARCHITECTURE_V2.md) — v3 아키텍처 설계 (Groq 전처리 + Bedrock 정밀 분석, RAG, Jira 연동, 예산)
+- [docs/infra/OPERATIONS.md](docs/infra/OPERATIONS.md) — 서버 운영 가이드 (EC2 시작/종료, SSH 접속, 앱 로그, MFA 갱신, 수동 배포)
+- [docs/infra/SECURITY_AUDIT.md](docs/infra/SECURITY_AUDIT.md) — 보안 취약점 감사 보고서 (nginx/Redis/cryptography CVE 및 조치 방법)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 커밋 컨벤션 및 협업 규칙
 
 ## 커밋 규칙
