@@ -83,14 +83,6 @@ app = FastAPI(title="incident-autopsy", lifespan=lifespan)
 app.add_middleware(SecurityMiddleware)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-app.include_router(v1_router)
-app.include_router(incident.router)
-app.include_router(report.router)
-app.include_router(rca.router)
-app.include_router(improvement.router)
-app.include_router(resolution.router)
-app.include_router(dashboard.router)
-
 
 # ── 루트 ──
 
@@ -987,6 +979,16 @@ def retry_synthesis(type_id: str, body: dict):
 def get_available_providers():
     """API 키가 등록된 AI 제공사 목록을 반환한다."""
     return settings_service.get_available_providers()
+
+
+# ── 라우터 포함 (app.py 직접 정의 라우트 이후 등록하여 우선순위 보장) ──
+app.include_router(incident.router)
+app.include_router(report.router)
+app.include_router(rca.router)
+app.include_router(improvement.router)
+app.include_router(resolution.router)
+app.include_router(dashboard.router)
+app.include_router(v1_router)  # 중복 경로는 위 직접 정의 라우트가 우선 처리
 
 
 if __name__ == "__main__":

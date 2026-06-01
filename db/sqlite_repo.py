@@ -267,13 +267,14 @@ class SQLiteRepo(BaseDBRepo):
             )
 
     def delete_incident(self, incident_id: str):
-        """장애 분석 이력과 연관된 생성 보고서를 삭제한다.
+        """장애 분석 이력과 연관된 모든 데이터를 삭제한다.
 
         Args:
             incident_id: 이력 UUID
         """
         with self._connect() as conn:
             conn.execute("DELETE FROM generated_reports WHERE incident_id = ?", (incident_id,))
+            conn.execute("DELETE FROM improvements WHERE incident_id = ?", (incident_id,))
             conn.execute("DELETE FROM incident_reports WHERE id = ?", (incident_id,))
 
     # ── api_settings ──
@@ -393,7 +394,7 @@ class SQLiteRepo(BaseDBRepo):
         return dict(row) if row else None
 
     def delete_report_type(self, type_id: str):
-        """보고서 타입과 연결된 모든 레코드를 삭제한다.
+        """보고서 타입과 연결된 모든 데이터를 삭제한다.
 
         Args:
             type_id: 타입 UUID
@@ -403,6 +404,7 @@ class SQLiteRepo(BaseDBRepo):
             conn.execute("DELETE FROM report_type_templates WHERE type_id = ?", (type_id,))
             conn.execute("DELETE FROM completed_reports WHERE type_id = ?", (type_id,))
             conn.execute("DELETE FROM synthesis_history WHERE type_id = ?", (type_id,))
+            conn.execute("DELETE FROM generated_reports WHERE report_type_id = ?", (type_id,))
             conn.execute("DELETE FROM report_types WHERE id = ?", (type_id,))
 
     # ── report_type_templates ──
