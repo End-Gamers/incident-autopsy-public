@@ -132,6 +132,7 @@
               <span class="autosave-text">완료 시 자동 저장</span>
             </label>
           </div>
+          <p class="step-hint">파일과 AI를 선택하면 분석을 시작할 수 있습니다. 평균 소요 시간은 20–60초입니다.</p>
           <div id="analyzeError"></div>
           <button class="btn-run" id="analyzeBtn" disabled onclick="runAnalyze()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -296,7 +297,11 @@
     </div>
 
     <div id="ragList">
-      <div class="empty-state">조치 이력이 없습니다.</div>
+      <div class="empty-state">
+        <span class="empty-icon">🗂️</span>
+        조치 이력이 없습니다.<br>
+        <span style="font-size:12px;color:var(--text-subtle);">오류 이력에서 분석 결과를 승인하면 여기에 축적됩니다.</span>
+      </div>
     </div>
   </div>
 
@@ -338,7 +343,7 @@
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
           <div class="card-title title-with-dot">
-            <span class="key-provider-dot" style="background:#2563EB;"></span>Groq
+            <span class="key-provider-dot" style="background:#7C3AED;"></span>Groq
           </div>
           <span id="badgeGroq"></span>
         </div>
@@ -351,7 +356,7 @@
     <div class="card card--mt">
       <div class="key-card-header">
         <div class="card-title title-with-dot">
-          <span class="key-provider-dot" style="background:#FF9900;"></span>Bedrock (AWS Claude Sonnet)</div>
+          <span class="key-provider-dot" style="background:#A78BFA;"></span>Bedrock (AWS Claude Sonnet)</div>
         <span id="badgeBedrock"></span>
       </div>
       <div class="field-label">장기 / 단기 API 키</div>
@@ -505,8 +510,8 @@
 /** 제공사별 표시명·차트 색상 통합 설정 */
 const PROVIDERS = {
   claude:  { label: 'Claude',                  color: '#5B21B6' },
-  groq:    { label: 'Groq',                    color: '#2563EB' },
-  bedrock: { label: 'Bedrock (Claude Sonnet)', color: '#C2410C' },
+  groq:    { label: 'Groq',                    color: '#7C3AED' },
+  bedrock: { label: 'Bedrock (Claude Sonnet)', color: '#A78BFA' },
 };
 /** 제공사 표시명을 반환한다. 없으면 키 그대로 반환.
  * @param {string} key - 제공사 식별자
@@ -670,7 +675,7 @@ function filterRagList() {
   document.getElementById('ragCount').textContent = `${filtered.length}건`;
   document.getElementById('ragList').innerHTML = filtered.length
     ? filtered.map(renderRagCard).join('')
-    : '<div class="empty-state">검색 결과가 없습니다.</div>';
+    : '<div class="empty-state"><span class="empty-icon">🗂️</span>조치 이력이 없습니다.<br><span style="font-size:12px;color:var(--text-subtle);">오류 이력에서 분석 결과를 승인하면 여기에 축적됩니다.</span></div>';
 }
 
 /** 참고문서 배열 또는 JSON 문자열을 링크 HTML로 변환한다.
