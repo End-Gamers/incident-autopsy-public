@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - [docs/prototype-plan.md](docs/prototype-plan.md) — 1차 프로토타입 기획 (화면 레이아웃, API 명세, 에러 케이스, 데이터 흐름)
 - [docs/DESIGN.md](docs/DESIGN.md) — UI 디자인 가이드 (컬러, 컴포넌트 스타일, 타이포그래피)
+- [docs/ISSUES.md](docs/ISSUES.md) — GitHub 이슈 목록 (v2/v3 기능 구현 Todo)
+- [docs/infra/ARCHITECTURE.md](docs/infra/ARCHITECTURE.md) — v2 아키텍처 설계 (인프라 구성도, 화면별 기능 명세, Celery/WebSocket 플로우)
+- [docs/infra/ARCHITECTURE_V2.md](docs/infra/ARCHITECTURE_V2.md) — v3 아키텍처 설계 (Groq 전처리 + Bedrock 정밀 분석, RAG, Jira 연동, 예산)
+- [docs/infra/OPERATIONS.md](docs/infra/OPERATIONS.md) — 서버 운영 가이드 (EC2 시작/종료, SSH 접속, 앱 로그, MFA 갱신, 수동 배포)
+- [docs/infra/SECURITY_AUDIT.md](docs/infra/SECURITY_AUDIT.md) — 보안 취약점 감사 보고서 (nginx/Redis/cryptography CVE 및 조치 방법)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 커밋 컨벤션 및 협업 규칙
 
 ## 커밋 규칙
@@ -70,23 +75,22 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py            ← 제니퍼 AMP 로그 파싱
-    ├── services/report_parser.py         ← 보고서 양식 파일 파싱 (.md/.txt/.docx/.xlsx)
-    ├── services/report_type_analyzer.py  ← 보고서 형식 파일·완료 보고서·종합 분석 (AI 3종)
-    ├── services/ai_dispatcher.py         ← Strategy Pattern으로 AI 선택·호출
-    ├── services/report_generator.py      ← AI 결과 → 보고서 포맷 생성
-    ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위 처리)
+    ├── services/log_parser.py        ← 제니퍼 AMP 로그 파싱
+    ├── services/ai_dispatcher.py     ← Strategy Pattern으로 AI 선택·호출
+    ├── services/report_generator.py  ← AI 결과 → 보고서 포맷 생성
+    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위 처리)
     │
-    ├── ai/base.py                       ← AI 클라이언트 공통 인터페이스
-    ├── ai/claude_client.py              ← Anthropic API 구현체
-    ├── ai/grok_client.py                ← xAI API 구현체
-    ├── ai/groq_client.py                ← Groq API 구현체
-    ├── ai/gemini_client.py              ← Google API 구현체
-    ├── ai/openai_client.py              ← OpenAI API 구현체
+    ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
+    ├── ai/claude_client.py           ← Anthropic API 구현체
+    ├── ai/grok_client.py             ← xAI API 구현체
+    ├── ai/groq_client.py             ← Groq API 구현체
+    ├── ai/gemini_client.py           ← Google API 구현체
+    ├── ai/openai_client.py           ← OpenAI API 구현체
+    ├── ai/bedrock_client.py          ← AWS Bedrock (Claude Sonnet 4.6) 구현체
     │
-    ├── db/base.py                       ← DB 레포지토리 공통 인터페이스
-    ├── db/sqlite_repo.py                ← SQLite 구현체 (DB_TYPE=sqlite)
-    └── db/dynamo_repo.py                ← DynamoDB 구현체 (DB_TYPE=dynamodb)
+    ├── db/base.py                    ← DB 레포지토리 공통 인터페이스
+    ├── db/sqlite_repo.py             ← SQLite 구현체 (DB_TYPE=sqlite)
+    └── db/dynamo_repo.py             ← DynamoDB 구현체 (DB_TYPE=dynamodb)
 ```
 
 **설계 원칙:**
@@ -103,6 +107,9 @@ XAI_API_KEY=
 GROQ_API_KEY=
 GEMINI_API_KEY=
 OPENAI_API_KEY=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_REGION=us-east-1
 DB_TYPE=sqlite        # sqlite | dynamodb
 ```
 
@@ -126,4 +133,62 @@ DB에 키 없음                       →  .env 환경변수 폴백
 | `groq` | `GROQ_API_KEY` | `ai/groq_client.py` |
 | `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
 | `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
+| `bedrock` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `ai/bedrock_client.py` |
+
+## MCP 레퍼런스 서버
+
+로그 분석 시 등장하는 직원 ID / 거래코드 / 도메인 ID를 실시간으로 조회하는 MCP 서버.
+Claude Code / Claude Desktop에서 자동 연결되어 로그 분석 컨텍스트를 보강한다.
+
+### 디렉토리 구조
+
+```
+reference_mcp/
+├── server.py                  ← FastMCP 서버 진입점 (STDIO)
+├── data/
+│   ├── employees.json         ← 직원 마스터 데이터
+│   ├── transaction_codes.json ← 거래코드 마스터 데이터
+│   └── domains.json           ← 도메인 마스터 데이터
+└── repositories/
+    ├── base.py                ← 레포지토리 추상 인터페이스
+    └── json_repo.py           ← JSON 파일 기반 구현체
+```
+
+### 제공 Tool
+
+| Tool | 인자 | 설명 |
+|------|------|------|
+| `lookup_employee` | `employee_id` | 직원 ID → 이름/부서/역할/이메일 |
+| `lookup_transaction_code` | `code` | 거래코드 → 거래명/시스템/중요도 |
+| `lookup_domain` | `domain_id` | 도메인 ID → 도메인명/담당팀/연락처 |
+| `list_all_employees` | — | 전체 직원 목록 |
+| `list_all_transaction_codes` | — | 전체 거래코드 목록 |
+| `list_all_domains` | — | 전체 도메인 목록 |
+
+### 실행 및 테스트
+
+```bash
+# 직접 실행 (테스트용)
+python3.12 reference_mcp/server.py
+
+# 단위 테스트
+python3.12 -c "
+from reference_mcp.repositories.json_repo import JsonReferenceRepo
+r = JsonReferenceRepo()
+assert r.find_employee('EMP001') is not None
+assert r.find_employee('emp001') is not None
+assert r.find_employee('EMP999') is None
+print('OK')
+"
+```
+
+### Claude Code 연동
+
+`.claude/settings.json`에 MCP 서버가 등록되어 있어 Claude Code 시작 시 자동 연결된다.
+`/mcp` 명령으로 연결 상태를 확인할 수 있다.
+
+### 데이터 소스 교체
+
+`reference_mcp/repositories/base.py`의 `BaseReferenceRepo`를 구현하는 새 클래스를 작성한 뒤
+`reference_mcp/server.py`의 `_repo = JsonReferenceRepo()` 줄만 교체한다.
 

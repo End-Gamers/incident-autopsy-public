@@ -3,13 +3,15 @@ import logging
 import uuid
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Cookie, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 
 from db.sqlite_repo import SQLiteRepo
+from services.aws_credentials_service import AwsCredentialsService
 from services.log_parser import LogParser
 from services.settings_service import SettingsService
 from storage.s3_client import S3Client
 from tasks.analyze_task import analyze_log_task
+from tasks.notify_task import notify_analysis_started_task
 from tasks.celery_app import REDIS_URL
 
 logger = logging.getLogger(__name__)
@@ -19,22 +21,39 @@ router = APIRouter(prefix="/api/v2", tags=["incident-v2"])
 db = SQLiteRepo()
 log_parser = LogParser()
 settings_service = SettingsService(db)
+aws_cred_service = AwsCredentialsService()
+
+_AWS_CRED_COOKIE = "aws_cred"
 
 
 @router.post("/incidents")
 async def upload_incident(
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
     """로그 파일을 업로드하고 비동기 AI 분석 작업을 큐에 등록한다.
 
     Args:
         file: 업로드된 로그 파일 (.log, .txt)
         ai_provider: 사용할 AI 제공사 식별자
+        aws_cred: Bedrock 임시 자격증명 암호화 쿠키 (자동 주입)
     Returns:
         incident_id: 생성된 인시던트 ID (WebSocket 연결에 사용)
     """
-    api_key = settings_service.get_api_key(ai_provider)
+    # Bedrock: 쿠키 자격증명 우선, 없으면 DB/env 폴백
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
     if not api_key:
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
@@ -60,7 +79,8 @@ async def upload_incident(
         "report_content": None,
     })
 
-    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key)
+    notify_analysis_started_task.delay(incident_id, file.filename)
+    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, aws_credentials)
 
     return {"incident_id": incident_id, "status": "pending"}
 

@@ -1,0 +1,34 @@
+[
+  {
+    "domain_id": "lhs1",
+    "name": "뱅킹 도메인",
+    "alias": "corebanking",
+    "owner_team": "뱅킹서비스팀",
+    "description": "핵심 뱅킹 시스템(Core Banking) 도메인. 예금·적금·대출·외환 등 금융 상품의 개설·해지·이자 계산·만기 처리 등 금융 상품 전반의 생명주기를 담당한다.",
+    "main_functions": [
+      "금융 상품 개설 및 해지",
+      "이자 계산 및 원리금 처리",
+      "만기 처리 및 자동 연장",
+      "외환 환전 및 송금 처리",
+      "금융 상품 조건 변경"
+    ],
+    "tier": 1,
+    "on_call_contact": "banking-oncall@company.com"
+  },
+  {
+    "domain_id": "lhs2",
+    "name": "원장 도메인",
+    "alias": "ledger",
+    "owner_team": "원장시스템팀",
+    "description": "금융 기관이 보유한 자산·부채·거래 포지션의 현재 상태를 실시간으로 추적·기록·유지하는 도메인. 모든 금융 거래의 원장 분개를 생성하고 잔액의 정합성을 보장한다.",
+    "main_functions": [
+      "자산·부채·포지션 실시간 추적 및 기록",
+      "거래 원장 분개 생성 및 관리",
+      "계정 잔액 실시간 갱신 및 정합성 검증",
+      "일별·월별 원장 마감 처리",
+      "감사(Audit) 이력 보존"
+    ],
+    "tier": 1,
+    "on_call_contact": "ledger-oncall@company.com"
+  }
+]

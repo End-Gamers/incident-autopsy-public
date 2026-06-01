@@ -8,6 +8,7 @@ app = Celery(
     "incident_autopsy",
     broker=REDIS_URL,
     backend=REDIS_URL,
+    include=["tasks.analyze_task", "tasks.notify_task"],
 )
 
 app.conf.update(

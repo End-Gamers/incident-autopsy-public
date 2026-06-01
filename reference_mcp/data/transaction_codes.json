@@ -1,0 +1,50 @@
+[
+  {
+    "code": "TXN_TRANSFER",
+    "name": "계좌이체",
+    "system": "뱅킹코어",
+    "description": "내/외부 계좌 간 자금 이체 처리",
+    "criticality": "HIGH",
+    "avg_response_ms": 800
+  },
+  {
+    "code": "TXN_INQUIRY",
+    "name": "잔액조회",
+    "system": "뱅킹코어",
+    "description": "계좌 잔액 및 거래 내역 조회",
+    "criticality": "LOW",
+    "avg_response_ms": 200
+  },
+  {
+    "code": "TXN_PAYMENT",
+    "name": "결제처리",
+    "system": "결제게이트웨이",
+    "description": "카드/모바일 결제 승인 및 취소",
+    "criticality": "HIGH",
+    "avg_response_ms": 500
+  },
+  {
+    "code": "TXN_LOAN_APPLY",
+    "name": "대출신청",
+    "system": "여신시스템",
+    "description": "신규 대출 신청 및 심사 요청",
+    "criticality": "MEDIUM",
+    "avg_response_ms": 3000
+  },
+  {
+    "code": "TXN_AUTH",
+    "name": "본인인증",
+    "system": "인증서버",
+    "description": "공동인증서 / OTP 기반 사용자 인증",
+    "criticality": "HIGH",
+    "avg_response_ms": 1000
+  },
+  {
+    "code": "TXN_BATCH_SETTLE",
+    "name": "일괄정산",
+    "system": "정산시스템",
+    "description": "영업일 종료 후 일괄 거래 정산 배치",
+    "criticality": "HIGH",
+    "avg_response_ms": 0
+  }
+]

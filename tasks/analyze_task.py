@@ -13,7 +13,14 @@ _redis_pool = redis.ConnectionPool.from_url(REDIS_URL)
 
 
 @app.task(bind=True, max_retries=3, default_retry_delay=10)
-def analyze_log_task(self, incident_id: str, log_content: str, provider: str, api_key: str):
+def analyze_log_task(
+    self,
+    incident_id: str,
+    log_content: str,
+    provider: str,
+    api_key: str,
+    aws_credentials: dict | None = None,
+):
     """로그 분석을 비동기 백그라운드 작업으로 실행한다.
 
     Args:
@@ -21,9 +28,11 @@ def analyze_log_task(self, incident_id: str, log_content: str, provider: str, ap
         log_content: 분석할 로그 텍스트
         provider: AI 제공사 식별자 (bedrock/grok 등)
         api_key: 해당 제공사의 API 키
+        aws_credentials: Bedrock 전용 임시 자격증명 딕셔너리 (선택)
     Returns:
         분석 결과 딕셔너리 (cause, evidence, impact, recommendation)
     """
+    from db.sqlite_repo import SQLiteRepo
     from services.ai_dispatcher import AIDispatcher
     from storage.s3_client import S3Client
     from tasks.notify_task import notify_analysis_complete_task
@@ -32,9 +41,16 @@ def analyze_log_task(self, incident_id: str, log_content: str, provider: str, ap
         _publish_progress(incident_id, "analyzing", "AI 분석 중...")
 
         dispatcher = AIDispatcher()
-        result = dispatcher.dispatch(provider, log_content, api_key)
+        result = dispatcher.dispatch(provider, log_content, api_key, aws_credentials=aws_credentials)
 
         S3Client().save_analysis(incident_id, result)
+
+        # 분석 결과와 완료 상태를 DB에 반영한다 (RCA 승인 흐름에서 status 체크 필요)
+        db = SQLiteRepo()
+        db.update_incident(incident_id, {
+            "status": "completed",
+            "analysis_result": json.dumps(result, ensure_ascii=False),
+        })
 
         _publish_progress(incident_id, "complete", "분석 완료")
 
@@ -44,6 +60,9 @@ def analyze_log_task(self, incident_id: str, log_content: str, provider: str, ap
 
     except Exception as exc:
         _publish_progress(incident_id, "error", f"분석 실패: {str(exc)}")
+        if self.request.retries >= self.max_retries:
+            # 모든 재시도 소진 — DB 상태를 'error'로 갱신하여 RCA 화면에 표시
+            SQLiteRepo().update_incident(incident_id, {"status": "error"})
         raise self.retry(exc=exc)
 
 

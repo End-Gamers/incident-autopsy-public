@@ -1,12 +1,24 @@
 import json
+import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from urllib.parse import quote
+
+import httpx
+
+logging.basicConfig(
+    level=logging.DEBUG if os.getenv("DEBUG") else logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response as StarletteResponse
 
 from db.sqlite_repo import SQLiteRepo
 from services.ai_dispatcher import AIDispatcher
@@ -16,9 +28,39 @@ from services.report_generator import ReportGenerator
 from services.report_parser import ReportParser
 from services.report_type_analyzer import ReportTypeAnalyzer
 from services.settings_service import SettingsService
-from routers import incident, report, rca, improvement, dashboard
+from routers import incident, report, rca, improvement, dashboard, resolution
+from routers.v1_api import router as v1_router
 
 load_dotenv()
+
+# ── 보안 미들웨어 ──────────────────────────────────────────────────────────────
+# 공격자가 .env, 설정 파일, 관리 경로 등을 무작위 스캔하는 것을 차단한다.
+
+_BLOCK_PATTERNS = re.compile(
+    r"(\.(env|git|aws|ssh|docker|config|htaccess|htpasswd|npmrc|pyc|pem|key|crt|pfx|p12|bak|swp|DS_Store)"
+    r"|/etc/|/proc/|/sys/|wp-admin|wp-login|phpmyadmin|\.php$|xmlrpc|actuator|\.well-known/acme"
+    r"|/server-status|/server-info|/__debug__|/admin/)",
+    re.IGNORECASE,
+)
+
+
+class SecurityMiddleware(BaseHTTPMiddleware):
+    """알려진 공격 패턴 경로를 차단하고 정의되지 않은 /api/ 경로 접근을 기록하는 미들웨어"""
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        """요청 경로를 검사하여 악성 스캔을 차단한다."""
+        path = request.url.path
+        if _BLOCK_PATTERNS.search(path):
+            logging.getLogger("security").warning(
+                "차단된 요청: %s %s (from %s)",
+                request.method, path, request.client.host if request.client else "unknown",
+            )
+            return StarletteResponse(status_code=404)
+        return await call_next(request)
+
+
+# Bedrock 네이티브 API 키 검증 시 사용하는 모델 ID
+_BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 db = SQLiteRepo()
 log_parser = LogParser()
@@ -38,12 +80,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)
+app.add_middleware(SecurityMiddleware)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+app.include_router(v1_router)
 app.include_router(incident.router)
 app.include_router(report.router)
 app.include_router(rca.router)
 app.include_router(improvement.router)
+app.include_router(resolution.router)
 app.include_router(dashboard.router)
 
 
@@ -78,11 +123,9 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
         tmpl = db.get_template_by_type(rt["id"])
         if not tmpl:
             continue
-        # 얕은 복사로 원본 분석 딕셔너리 보호
         reqs = list(tmpl.get("analysis", {}).get("requirements", []))
         existing = {r["field"] for r in reqs}
 
-        # 종합 분석 key_requirements 보완 ({field,description} 형태와 구형 문자열 모두 처리)
         synthesis_list = db.get_synthesis_history(rt["id"])
         if synthesis_list:
             for kr in synthesis_list[0]["content"].get("key_requirements", []):
@@ -94,7 +137,6 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
                     reqs.append({"field": field, "description": desc})
                     existing.add(field)
 
-        # 완료 보고서 future_requirements 추가 (종합 분석이 부족한 초기 단계 보완)
         completed = db.get_completed_analyses(rt["id"])
         all_analyses_by_type[rt["id"]] = completed
         for a in completed:
@@ -114,7 +156,6 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
     if not raw_type_reqs:
         return None
 
-    # 완료 보고서 평균 항목 수 기반 상한 계산 (평균 * 1.5)
     all_filled_counts = [
         len(a.get("requirements_filled") or [])
         for analyses in all_analyses_by_type.values()
@@ -126,14 +167,12 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
     if max_total is None:
         return raw_type_reqs
 
-    # 우선순위 1: 여러 타입에 중복된 항목 빈도
     field_freq: dict[str, int] = {}
     for rt_item in raw_type_reqs:
         for r in rt_item["requirements"]:
             f = r["field"]
             field_freq[f] = field_freq.get(f, 0) + 1
 
-    # 우선순위 2: 로그 내용과 완료 보고서 오류 타입 유사성
     log_words = set(w for w in log_content.lower().split() if len(w) > 1)
     type_sim: dict[str, float] = {}
     for rt_item in raw_type_reqs:
@@ -146,7 +185,6 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
                 max_sim = max(max_sim, sim)
         type_sim[tid] = max_sim
 
-    # 평탄화 후 우선순위 정렬
     flat = []
     for rt_item in raw_type_reqs:
         tid = rt_item["type_id"]
@@ -165,7 +203,6 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
     if len(flat) > max_total:
         flat = flat[:max_total]
 
-    # 타입별 재그룹화 (우선순위 순서 유지)
     grouped: dict[str, dict] = {}
     grouped_order: list[str] = []
     for item in flat:
@@ -180,7 +217,6 @@ def _build_type_requirements_with_limit(db, all_report_types: list, log_content:
 
 def _find_similar_completed_report(db, report_parser, type_id: str, error_type: str) -> dict | None:
     """오류 타입이 유사한 완료 보고서를 찾아 분석 정보와 파일 텍스트를 반환한다.
-    불일치(is_mismatched) 보고서는 제외하며, 최신 등록 순으로 탐색한다.
 
     Args:
         db: DB 레포지토리
@@ -194,8 +230,7 @@ def _find_similar_completed_report(db, report_parser, type_id: str, error_type: 
         return None
 
     def _similarity(a: str, b: str) -> float:
-        """두 오류 타입 문자열의 단어 겹침 비율을 반환한다.
-        단어가 1개인 경우 완전 일치만 허용 (false positive 방지)."""
+        """두 오류 타입 문자열의 단어 겹침 비율을 반환한다."""
         words_a = set(w for w in a.lower().split() if len(w) > 1)
         words_b = set(w for w in b.lower().split() if len(w) > 1)
         if not words_a or not words_b:
@@ -204,13 +239,12 @@ def _find_similar_completed_report(db, report_parser, type_id: str, error_type: 
             return 1.0 if words_a == words_b else 0.0
         return len(words_a & words_b) / min(len(words_a), len(words_b))
 
-    completed = db.get_completed_reports(type_id)  # 최신순 정렬
+    completed = db.get_completed_reports(type_id)
     for report in completed:
         if report.get("is_mismatched"):
             continue
         candidate_error_type = (report.get("analysis") or {}).get("error_type", "")
         if _similarity(error_type, candidate_error_type) >= 0.4:
-            # 파일 텍스트 파싱 (가능한 경우)
             report_text = ""
             try:
                 bytes_row = db.get_completed_report_bytes(report["id"])
@@ -228,7 +262,6 @@ def _find_similar_completed_report(db, report_parser, type_id: str, error_type: 
 
 def _extract_report_title(filled_text: str) -> str:
     """완성된 보고서 텍스트에서 제목을 추출한다.
-    앞쪽 20줄 내에서 짧고 의미 있는 줄을 제목으로 판단한다.
 
     Args:
         filled_text: AI가 채운 보고서 전문
@@ -236,28 +269,21 @@ def _extract_report_title(filled_text: str) -> str:
         추출된 제목 문자열 (없으면 빈 문자열)
     """
     import re as _re
-    # 일반적인 제목 표현 블랙리스트
     _GENERIC = {"제목", "오류 경과 보고", "장애 보고서", "it 장애 보고서", "보고서", "장애보고서"}
     for line in filled_text.split("\n")[:20]:
         stripped = line.strip()
         if not stripped:
             continue
-        # 구분선 제외
         if _re.search(r"[─═=\-]{3,}", stripped):
             continue
-        # 콜론·표 구분자 포함 행 제외
         if ":" in stripped or "｜" in stripped or "|" in stripped:
             continue
-        # 날짜 패턴 포함 행 제외 (2024.01.15, 2024-01-15, 2024년 등)
         if _re.search(r"\d{4}[\.\-/년]", stripped):
             continue
-        # 길이 제한: 5~50자
         if len(stripped) < 5 or len(stripped) > 50:
             continue
-        # 블랙리스트 제외
         if stripped.lower() in _GENERIC:
             continue
-        # [] 괄호 제거
         stripped = _re.sub(r"^\[.*?\]\s*", "", stripped).strip()
         if not stripped or len(stripped) < 5:
             continue
@@ -291,7 +317,6 @@ async def analyze(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # 등록된 모든 보고서 타입의 요구사항 수집 (중복 빈도·오류 유사성 우선순위, 평균*1.5 상한)
     all_type_requirements = _build_type_requirements_with_limit(
         db, db.get_report_types(), log_content
     )
@@ -349,8 +374,8 @@ async def save_report(
     """분석 완료된 결과와 원본 로그 파일을 이력으로 저장하고 생성된 ID를 반환한다.
 
     Args:
-        data: 분석 결과 JSON 문자열 (log_filename, ai_provider, analysis_result)
-        file: 원본 로그 파일 (선택 — 없으면 파일 없이 저장)
+        data: 분석 결과 JSON 문자열
+        file: 원본 로그 파일 (선택)
     """
     body = json.loads(data)
     log_file_bytes = None
@@ -381,7 +406,6 @@ def download_log(report_id: str):
     row = db.get_incident_log_bytes(report_id)
     if not row or not row.get("log_file_bytes"):
         raise HTTPException(status_code=404, detail="저장된 로그 파일이 없습니다.")
-    from urllib.parse import quote
     filename = row["log_filename"] or "log.txt"
     encoded = quote(filename, safe="")
     return Response(
@@ -419,16 +443,13 @@ async def generate_report(report_id: str, body: dict):
 
     analysis_result = json.loads(incident["analysis_result"]) if incident.get("analysis_result") else {}
 
-    # 종합 분석 지침 조회
     synthesis_list = db.get_synthesis_history(report_type["id"])
     ai_guidance = synthesis_list[0]["content"].get("ai_guidance", "") if synthesis_list else ""
 
-    # 유사 완료 보고서 검색 (오류 타입 기반, 불일치 제외, 최신순)
     similar_report = _find_similar_completed_report(
         db, report_parser, report_type["id"], analysis_result.get("error_type", "")
     )
 
-    # 보고서 타입의 양식 파일 텍스트 조회
     template_meta = db.get_template_by_type(report_type["id"])
     template_bytes_row = db.get_template_bytes(report_type["id"])
     if template_bytes_row:
@@ -443,7 +464,6 @@ async def generate_report(report_id: str, body: dict):
         file_mime = "text/plain; charset=utf-8"
         file_ext = ".txt"
 
-    # AI가 양식을 채워 보고서 텍스트 생성
     try:
         if template_text:
             filled_text = ai_dispatcher.dispatch_fill_report(
@@ -456,11 +476,9 @@ async def generate_report(report_id: str, body: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"보고서 생성 중 오류가 발생했습니다. ({e})")
 
-    # 텍스트를 실제 파일 형식으로 변환 (원본 템플릿 바이트 전달로 서식 보존)
     tmpl_bytes_for_gen = template_bytes_row["file_bytes"] if template_bytes_row else None
     file_bytes, actual_mime = report_file_generator.generate(filled_text, file_mime, tmpl_bytes_for_gen)
 
-    # 목록 표시용 파일명 계산 (보고서 본문에서 제목 추출)
     import re as _re
     _title = _extract_report_title(filled_text)
     if not _title:
@@ -485,7 +503,7 @@ async def generate_report(report_id: str, body: dict):
 
 @app.get("/api/reports/{report_id}/generated/{gen_id}/download")
 def download_generated_report(report_id: str, gen_id: str):
-    """생성된 보고서 파일을 다운로드한다. 파일 바이트가 없으면 텍스트로 폴백한다.
+    """생성된 보고서 파일을 다운로드한다.
 
     Args:
         report_id: 장애 이력 UUID
@@ -496,16 +514,13 @@ def download_generated_report(report_id: str, gen_id: str):
         raise HTTPException(status_code=404, detail="보고서를 찾을 수 없습니다.")
 
     import re as _re
-    # 보고서 본문에서 제목 추출 → 없으면 오류 케이스명으로 대체
     report_title = _extract_report_title(row.get("content") or "")
     if not report_title:
         analysis = json.loads(row["analysis_result"]) if row.get("analysis_result") else {}
         report_title = (analysis.get("error_type") or "").strip()
 
-    # 파일명으로 쓸 수 없는 문자 제거, 40자 제한
     slug = _re.sub(r'[\\/:*?"<>|]', "", report_title)
     slug = _re.sub(r"\s+", " ", slug).strip()[:40]
-
     base_name = slug if slug else (row.get("report_type_name") or "보고서")
 
     if row.get("file_bytes"):
@@ -514,7 +529,6 @@ def download_generated_report(report_id: str, gen_id: str):
         mime = row.get("file_mime") or "text/plain; charset=utf-8"
         content = row["file_bytes"]
     else:
-        # 파일 바이트 없는 구 데이터: 텍스트 콘텐츠로 폴백
         report = db.get_generated_report(report_id, gen_id)
         if not report:
             raise HTTPException(status_code=404, detail="보고서를 찾을 수 없습니다.")
@@ -586,7 +600,7 @@ def validate_api_key(body: dict):
     """특정 AI 제공사의 API 키 유효성을 검사한다.
 
     Args:
-        body: provider (AI 제공사 식별자), api_key (검사할 키)
+        body: provider, api_key
     """
     provider = body.get("provider")
     api_key = body.get("api_key", "").strip()
@@ -649,7 +663,7 @@ async def create_report_type(
     """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
 
     Args:
-        name: 보고서 타입명 (사용자 입력)
+        name: 보고서 타입명
         file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
         ai_provider: 분석에 사용할 AI 제공사 식별자
     """
@@ -761,8 +775,6 @@ def download_template(type_id: str):
     Args:
         type_id: 타입 UUID
     """
-    from fastapi.responses import Response
-    from urllib.parse import quote
     data = db.get_template_bytes(type_id)
     if not data:
         raise HTTPException(status_code=404, detail="형식 파일을 찾을 수 없습니다.")
@@ -806,8 +818,6 @@ async def create_completed_report(
 
     template = db.get_template_by_type(type_id)
     template_analysis = template["analysis"] if template else {}
-
-    # 형식 파일이 없으면 added/removed_fields 분석이 불가능함을 분석기에 알림
     has_template = bool(template_analysis.get("requirements"))
 
     try:
@@ -822,7 +832,6 @@ async def create_completed_report(
     record = db.create_completed_report(
         type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched
     )
-
     return record
 
 
@@ -833,17 +842,14 @@ def download_completed_report(report_id: str):
     Args:
         report_id: 완료 보고서 UUID
     """
-    from fastapi.responses import Response
-    from urllib.parse import quote
     data = db.get_completed_report_bytes(report_id)
     if not data:
         raise HTTPException(status_code=404, detail="완료 보고서를 찾을 수 없습니다.")
     encoded = quote(data["filename"], safe="")
-    disposition = f"attachment; filename*=UTF-8''{encoded}"
     return Response(
         content=data["file_bytes"],
         media_type=data["file_mime"],
-        headers={"Content-Disposition": disposition},
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
     )
 
 
@@ -862,7 +868,6 @@ def delete_completed_report(report_id: str):
 @app.post("/api/completed-reports/{report_id}/synthesize")
 def synthesize_completed_report(report_id: str, body: dict):
     """완료 보고서 1건을 종합 분석에 순차적으로 반영한다.
-    이전 완료 보고서가 모두 반영된 경우에만 실행된다.
 
     Args:
         report_id: 완료 보고서 UUID
@@ -888,7 +893,6 @@ def synthesize_completed_report(report_id: str, body: dict):
     if not report_type:
         raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
 
-    # 순차 반영 검증: 이전 비불일치 보고서가 모두 반영되어야 함
     ordered = db.get_non_mismatched_completed_reports_asc(type_id)
     for prev in ordered:
         if prev["id"] == report_id:
@@ -903,7 +907,6 @@ def synthesize_completed_report(report_id: str, body: dict):
     template_analysis = template["analysis"] if template else {}
     synthesis_list = db.get_synthesis_history(type_id)
     previous_synthesis = synthesis_list[0]["content"] if synthesis_list else None
-    # 현재 보고서 포함 반영 완료 건수
     already_synthesized = sum(1 for r in ordered if r["is_synthesized"])
     total_count = already_synthesized + 1
 
@@ -918,7 +921,6 @@ def synthesize_completed_report(report_id: str, body: dict):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"종합 분석 중 오류가 발생했습니다: {e}")
 
-    # AI 응답 파싱 실패 시 폴백 딕셔너리가 반환되므로 명시적으로 검증
     if synthesis.get("summary") == "종합 분석 실패":
         raise HTTPException(
             status_code=500,

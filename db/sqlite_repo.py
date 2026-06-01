@@ -8,12 +8,20 @@ from db.base import BaseDBRepo
 
 DB_PATH = "incident_autopsy.db"
 
+# update 허용 컬럼 화이트리스트 — 동적 SQL 컬럼명 삽입을 안전하게 제한한다
+_INCIDENT_UPDATE_COLS = frozenset({
+    "status", "analysis_result", "report_content",
+    "resolution", "rag_context",
+    "resolver_role", "resolved_at", "guide_url",
+})
+_IMPROVEMENT_UPDATE_COLS = frozenset({"title", "description", "assignee", "due_date", "status"})
+
 
 class SQLiteRepo(BaseDBRepo):
     """SQLite를 사용하는 DB 레포지토리 구현체"""
 
     def init_db(self):
-        """데이터베이스 및 4개 테이블을 초기화한다."""
+        """데이터베이스 및 테이블을 초기화하고 RAG 컬럼 마이그레이션을 수행한다."""
         with self._connect() as conn:
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS incident_reports (
@@ -110,6 +118,11 @@ class SQLiteRepo(BaseDBRepo):
                 ("severity", "TEXT DEFAULT ''"),
                 ("log_file_bytes", "BLOB"),
                 ("log_file_mime", "TEXT DEFAULT ''"),
+                ("resolution", "TEXT DEFAULT NULL"),
+                ("rag_context", "TEXT DEFAULT NULL"),
+                ("resolver_role", "TEXT DEFAULT NULL"),
+                ("resolved_at", "TEXT DEFAULT NULL"),
+                ("guide_url", "TEXT DEFAULT NULL"),
             ]:
                 try:
                     conn.execute(f"ALTER TABLE incident_reports ADD COLUMN {col[0]} {col[1]}")
@@ -139,7 +152,8 @@ class SQLiteRepo(BaseDBRepo):
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _now(self) -> str:
+    @staticmethod
+    def _now() -> str:
         """현재 시각을 ISO 형식 문자열로 반환한다."""
         return datetime.now().isoformat()
 
@@ -240,10 +254,13 @@ class SQLiteRepo(BaseDBRepo):
 
         Args:
             incident_id: 이력 UUID
-            data: 수정할 필드 딕셔너리
+            data: 수정할 필드 딕셔너리 (허용 컬럼: status, analysis_result, report_content)
         """
-        fields = ", ".join(f"{k} = ?" for k in data)
-        values = list(data.values()) + [incident_id]
+        filtered = {k: v for k, v in data.items() if k in _INCIDENT_UPDATE_COLS}
+        if not filtered:
+            return
+        fields = ", ".join(f"{k} = ?" for k in filtered)
+        values = list(filtered.values()) + [incident_id]
         with self._connect() as conn:
             conn.execute(
                 f"UPDATE incident_reports SET {fields} WHERE id = ?", values
@@ -968,15 +985,32 @@ class SQLiteRepo(BaseDBRepo):
 
         Args:
             item_id: 개선방안 ID
-            data: 수정할 필드 딕셔너리
+            data: 수정할 필드 딕셔너리 (허용 컬럼: title, description, assignee, due_date, status)
         Returns:
             수정된 개선방안 딕셔너리 또는 None
         """
-        fields = ", ".join(f"{k} = ?" for k in data)
-        values = list(data.values()) + [item_id]
+        filtered = {k: v for k, v in data.items() if k in _IMPROVEMENT_UPDATE_COLS}
+        if not filtered:
+            return None
+        fields = ", ".join(f"{k} = ?" for k in filtered)
+        values = list(filtered.values()) + [item_id]
         with self._connect() as conn:
             conn.execute(f"UPDATE improvements SET {fields} WHERE id = ?", values)
             row = conn.execute("SELECT * FROM improvements WHERE id = ?", (item_id,)).fetchone()
+        return dict(row) if row else None
+
+    def get_improvement(self, item_id: str) -> dict | None:
+        """특정 개선방안 항목을 반환한다.
+
+        Args:
+            item_id: 개선방안 ID
+        Returns:
+            개선방안 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM improvements WHERE id = ?", (item_id,)
+            ).fetchone()
         return dict(row) if row else None
 
     def delete_improvement(self, item_id: str) -> bool:

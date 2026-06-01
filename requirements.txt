@@ -10,7 +10,13 @@ python-docx==1.2.0
 openpyxl==3.1.5
 # v2 추가
 boto3==1.43.9
+cryptography>=46.0.7
 celery[redis]==5.6.3
 redis==6.4.0
 httpx==0.28.1
 chromadb
+json-repair
+# MCP 서버
+mcp>=1.27.1
+# RAG: 한국어 포함 다국어 임베딩 모델
+sentence-transformers>=2.7.0

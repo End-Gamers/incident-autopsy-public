@@ -17,6 +17,13 @@ db = SQLiteRepo()
 RCA_FINAL_VERSION = 999
 
 
+class RCAApproveBody(BaseModel):
+    """RCA 최종 승인 요청 바디"""
+    approver: str
+    channels: list[str] = []
+    notes: str = ""
+
+
 @router.get("/incidents/{incident_id}/rca")
 def get_rca(incident_id: str):
     """RCA 검수 화면에 필요한 인시던트 데이터를 반환한다.
@@ -45,7 +52,7 @@ def get_rca(incident_id: str):
 
 
 @router.post("/incidents/{incident_id}/rca/approve")
-def approve_rca(incident_id: str, body: "RCAApproveBody"):
+def approve_rca(incident_id: str, body: RCAApproveBody):
     """RCA 담당자의 최종 승인을 처리하고 Slack 전파 알림을 발송한다.
 
     Args:
@@ -76,10 +83,3 @@ def approve_rca(incident_id: str, body: "RCAApproveBody"):
         logger.warning("RCA 최종 보고서 S3 저장 실패 — 승인 처리는 완료됨", exc_info=True)
 
     return {"ok": True, "incident_id": incident_id, "approver": body.approver}
-
-
-class RCAApproveBody(BaseModel):
-    """RCA 최종 승인 요청 바디"""
-    approver: str
-    channels: list[str] = []
-    notes: str = ""
