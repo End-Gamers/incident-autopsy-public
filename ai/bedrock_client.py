@@ -119,28 +119,29 @@ class BedrockClient(BaseAIClient):
             secret = secret or os.getenv("AWS_SECRET_ACCESS_KEY", "")
             token = token or os.getenv("AWS_SESSION_TOKEN", "")
 
-            logger.debug(
-                "[Bedrock] IAM 자격증명 모드\n"
-                "  ACCESS_KEY_ID   : %s (길이 %d)\n"
-                "  SECRET_ACCESS_KEY: %s (길이 %d)\n"
-                "  SESSION_TOKEN   : %s (길이 %d)\n"
-                "  REGION          : %s  MODEL_ID: %s",
-                _mask(api_key), len(api_key),
-                _mask(secret), len(secret),
-                _mask(token), len(token),
-                self._region, _MODEL_ID,
-            )
-
-            if not secret:
-                raise ValueError("AWS_SECRET_ACCESS_KEY가 설정되지 않았습니다.")
-
-            self.client = boto3.client(
-                "bedrock-runtime",
-                aws_access_key_id=api_key,
-                aws_secret_access_key=secret,
-                aws_session_token=token or None,
-                region_name=self._region,
-            )
+            if secret:
+                # 명시적 자격증명 (env 또는 MFA 세션)
+                logger.debug(
+                    "[Bedrock] IAM 자격증명 모드 (명시적)\n"
+                    "  ACCESS_KEY_ID   : %s  REGION: %s",
+                    _mask(api_key), self._region,
+                )
+                self.client = boto3.client(
+                    "bedrock-runtime",
+                    aws_access_key_id=api_key,
+                    aws_secret_access_key=secret,
+                    aws_session_token=token or None,
+                    region_name=self._region,
+                )
+            else:
+                # EC2 IAM Role — boto3가 인스턴스 메타데이터에서 자동으로 자격증명을 가져온다
+                logger.debug(
+                    "[Bedrock] EC2 IAM Role 모드 (자동 자격증명)  REGION: %s", self._region,
+                )
+                self.client = boto3.client(
+                    "bedrock-runtime",
+                    region_name=self._region,
+                )
 
     def _call_converse(self, converse_kwargs: dict, messages: list) -> dict:
         """인증 방식에 따라 Converse API를 호출하고 응답 딕셔너리를 반환한다.
