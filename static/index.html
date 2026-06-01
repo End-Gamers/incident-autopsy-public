@@ -1066,6 +1066,18 @@ const HISTORY_PAGE_SIZE = 10;
 let _historyPage = 1;
 
 async function loadHistory() {
+  // 스켈레톤 표시
+  const skeletonRows = Array.from({length: 3}, () => `
+    <tr class="skeleton-row">
+      <td><div class="skeleton-cell w-sm"></div></td>
+      <td><div class="skeleton-cell w-lg"></div></td>
+      <td><div class="skeleton-cell w-md"></div></td>
+      <td><div class="skeleton-cell w-xs"></div></td>
+      <td><div class="skeleton-cell w-xs"></div></td>
+      <td><div class="skeleton-cell w-xs"></div></td>
+    </tr>`).join('');
+  document.getElementById('historyBody').innerHTML = skeletonRows;
+
   const res = await fetch('/api/reports');
   _historyAll = await res.json();
   renderCharts(_historyAll);
@@ -1134,7 +1146,8 @@ function renderHistoryTable() {
       const dateStr = `${formatDate(dt)}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
       const statusBadge = renderStatusBadge(r.status);
       const reportBadge = r.generated_report_count > 0
-        ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
+        ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>`
+        : `<span style="color:var(--text-subtle)">—</span>`;
       return `<tr>
         <td class="td-meta">${dateStr}</td>
         <td>${r.log_filename}</td>
@@ -1679,23 +1692,24 @@ function updateGlobalKpi(list) {
   const topProvider = Object.entries(providerCount).sort((a, b) => b[1] - a[1])[0];
   animateCount('statTotal', total);
   animateCount('statCritical', critical);
-  document.getElementById('statSuccessRate').textContent = total > 0 ? successRate + '%' : '—';
+  if (total > 0) animateCount('statSuccessRate', successRate, '%'); else document.getElementById('statSuccessRate').textContent = '—';
   document.getElementById('statProvider').textContent = topProvider ? providerLabel(topProvider[0]) : '—';
 }
 
 /** 숫자를 0에서 target까지 ease-out 카운팅 애니메이션으로 표시한다.
  * @param {string} id - 표시할 요소 ID
  * @param {number} target - 목표 숫자값
+ * @param {string} suffix - 숫자 뒤에 붙일 문자열 (예: '%')
  */
-function animateCount(id, target) {
+function animateCount(id, target, suffix = '') {
   const el = document.getElementById(id);
   if (!el) return;
-  if (target === 0) { el.textContent = '0'; return; }
+  if (target === 0) { el.textContent = '0' + suffix; return; }
   const start = Date.now();
   const duration = 900;
   function update() {
     const p = Math.min((Date.now() - start) / duration, 1);
-    el.textContent = Math.round((1 - Math.pow(1 - p, 3)) * target);
+    el.textContent = Math.round((1 - Math.pow(1 - p, 3)) * target) + suffix;
     if (p < 1) requestAnimationFrame(update);
   }
   requestAnimationFrame(update);
@@ -1712,6 +1726,25 @@ function renderCharts(list) {
   list.forEach(r => { if (r.ai_provider) pCount[r.ai_provider] = (pCount[r.ai_provider] || 0) + 1; });
   const pKeys = Object.keys(pCount);
 
+  const centerTextPlugin = {
+    id: 'centerText',
+    beforeDraw(chart) {
+      const { ctx, chartArea: { top, bottom, left, right } } = chart;
+      const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+      const cx = (left + right) / 2, cy = (top + bottom) / 2;
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#080814';
+      ctx.font = '800 22px Pretendard, sans-serif';
+      ctx.fillText(total, cx, cy - 9);
+      ctx.font = '500 11px Pretendard, sans-serif';
+      ctx.fillStyle = 'rgba(8,8,20,0.38)';
+      ctx.letterSpacing = '0.06em';
+      ctx.fillText('총 건수', cx, cy + 10);
+      ctx.restore();
+    }
+  };
+
   if (providerChartInst) providerChartInst.destroy();
   const pCtx = document.getElementById('providerChart');
   if (pCtx) {
@@ -1723,8 +1756,9 @@ function renderCharts(list) {
       },
       options: {
         cutout: '68%',
-        plugins: { legend: { labels: { color: 'rgba(8,8,20,0.50)', font: { family: 'Inter', size: 12 }, padding: 16 } } }
-      }
+        plugins: { legend: { labels: { color: 'rgba(8,8,20,0.50)', font: { family: 'Pretendard', size: 12 }, padding: 16 } } }
+      },
+      plugins: [centerTextPlugin]
     });
   }
 
