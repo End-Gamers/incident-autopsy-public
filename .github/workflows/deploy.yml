@@ -24,7 +24,7 @@ jobs:
 
             echo "=== 패키지 설치 ==="
             source venv/bin/activate
-            pip install -q -r requirements.txt
+            pip install -q --no-cache-dir -r requirements.txt
 
             echo "=== 서비스 재시작 ==="
             sudo systemctl restart incident-autopsy
