@@ -324,7 +324,7 @@
           </div>
           <div class="step" id="step3">
             <span class="step-icon" id="icon3">◌</span>
-            <span class="step-text">보고서 구조 생성 중...</span>
+            <span class="step-text">분석 결과 처리 중...</span>
           </div>
         </div>
       </div>
@@ -346,20 +346,7 @@
 
       <div class="result-body">
         <div class="result-block">
-          <div class="result-block-title">AI 분석 결과</div>
           <div id="resultAnalysis"></div>
-        </div>
-        <div class="result-block">
-          <div class="result-block-header">
-            <div class="result-block-title">생성된 보고서</div>
-            <button class="btn-copy" id="copyReportBtn" onclick="copyReport()">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-              </svg>
-              복사
-            </button>
-          </div>
-          <div class="output-area" id="resultReport"></div>
         </div>
       </div>
     </div>
@@ -1467,7 +1454,7 @@ function renderHistoryTable() {
       <td>${errorType}</td>
       <td style="white-space:nowrap;">${severityBadge}</td>
       <td>${filenameCell}</td>
-      <td style="white-space:nowrap;">${PROVIDER_LABEL[r.ai_provider] || r.ai_provider}</td>
+      <td style="white-space:nowrap;">${providerLabel(r.ai_provider)}</td>
       <td style="white-space:nowrap;">${statusBadge}</td>
       <td style="white-space:nowrap;">${reportBadge}</td>
       <td style="white-space:nowrap;"><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
@@ -1543,7 +1530,7 @@ async function openDetail(incidentId, status) {
     : '<div class="empty-text">생성된 보고서가 없습니다.</div>';
 
   const _detailProviderOptions = _detailProviders.map(p =>
-    `<option value="${p}">${PROVIDER_LABEL[p] || p}</option>`
+    `<option value="${p}">${providerLabel(p)}</option>`
   ).join('');
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
@@ -1632,7 +1619,7 @@ async function openDetail(incidentId, status) {
       </div>
       <div class="modal-meta-item">
         <div class="modal-meta-label">분석 AI</div>
-        <div class="modal-meta-value">${PROVIDER_LABEL[incident.ai_provider] || incident.ai_provider}</div>
+        <div class="modal-meta-value">${providerLabel(incident.ai_provider)}</div>
       </div>
     </div>
     <hr class="modal-divider">
@@ -1731,12 +1718,12 @@ async function openReportGenModal(incidentId) {
   const providersRes = await fetch('/api/available-providers');
   const providers = await providersRes.json();
   const providerOptions = providers.map(p =>
-    `<option value="${p}">${PROVIDER_LABEL[p] || p}</option>`
+    `<option value="${p}">${providerLabel(p)}</option>`
   ).join('');
 
   document.getElementById('reportGenContent').innerHTML = `
     <div class="modal-meta" style="margin-bottom:4px;">파일명: ${escHtml(incident.log_filename)}</div>
-    <div class="modal-meta" style="margin-bottom:12px;">분석 AI: ${PROVIDER_LABEL[incident.ai_provider] || incident.ai_provider}</div>
+    <div class="modal-meta" style="margin-bottom:12px;">분석 AI: ${providerLabel(incident.ai_provider)}</div>
     <hr class="modal-divider">
     <div class="modal-section-title">생성된 보고서</div>
     ${genListHTML}
@@ -2219,7 +2206,7 @@ function renderCompletedReports(reports, typeId, providers) {
           const disabledAttr = enabled ? '' : 'disabled';
           const titleAttr = enabled ? '' : `title="이전 완료 보고서의 종합 분석이 먼저 반영되어야 합니다"`;
           const provOpts = (providers || []).map(p =>
-            `<option value="${p}">${PROVIDER_LABEL[p] || p}</option>`
+            `<option value="${p}">${providerLabel(p)}</option>`
           ).join('');
           return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #2E3138;display:flex;align-items:center;gap:8px;">
             <select id="synthAi_${r.id}" ${disabledAttr}
@@ -2378,10 +2365,11 @@ async function openRegisterTypeModal() {
     providers.forEach(p => {
       const opt = document.createElement('option');
       opt.value = p;
-      opt.textContent = PROVIDER_LABEL[p] || p;
+      opt.textContent = providerLabel(p);
       sel.appendChild(opt);
     });
     if (providers.length === 1) sel.value = providers[0];
+    checkRegisterTypeReady();
   } catch (_) {}
 
   document.getElementById('registerTypeOverlay').classList.add('open');
@@ -2486,7 +2474,7 @@ async function openCompletedReportModal() {
     providers.forEach(p => {
       const opt = document.createElement('option');
       opt.value = p;
-      opt.textContent = PROVIDER_LABEL[p] || p;
+      opt.textContent = providerLabel(p);
       sel.appendChild(opt);
     });
     if (providers.length === 1) sel.value = providers[0];
