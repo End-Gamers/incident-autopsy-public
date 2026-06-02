@@ -66,12 +66,57 @@ class SQLiteRepo(BaseDBRepo):
                     status TEXT DEFAULT 'open',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS report_type_files (
+                    id TEXT PRIMARY KEY,
+                    type_id TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    template_content TEXT NOT NULL,
+                    requirements TEXT NOT NULL DEFAULT '[]',
+                    uploaded_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS report_type_templates (
+                    id TEXT PRIMARY KEY,
+                    type_id TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    file_bytes BLOB NOT NULL,
+                    file_mime TEXT NOT NULL,
+                    analysis TEXT NOT NULL DEFAULT '{}',
+                    uploaded_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS completed_reports (
+                    id TEXT PRIMARY KEY,
+                    type_id TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    file_bytes BLOB NOT NULL,
+                    file_mime TEXT NOT NULL,
+                    analysis TEXT NOT NULL DEFAULT '{}',
+                    is_mismatched INTEGER NOT NULL DEFAULT 0,
+                    uploaded_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS synthesis_history (
+                    id TEXT PRIMARY KEY,
+                    type_id TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
             """)
             # 기존 DB 마이그레이션 — 컬럼이 이미 존재하면 무시
             for col in ("resolution", "rag_context", "resolver_role", "resolved_at", "guide_url"):
                 try:
                     conn.execute(
                         f"ALTER TABLE incident_reports ADD COLUMN {col} TEXT DEFAULT NULL"
+                    )
+                except Exception:
+                    pass
+            # 기존 DB 호환: report_types에 신규 컬럼 없으면 추가
+            for col, default in [("requirements", "[]"), ("req_hash", ""), ("template_id", "")]:
+                try:
+                    conn.execute(
+                        f"ALTER TABLE report_types ADD COLUMN {col} TEXT NOT NULL DEFAULT '{default}'"
                     )
                 except Exception:
                     pass
@@ -231,16 +276,41 @@ class SQLiteRepo(BaseDBRepo):
         return type_id
 
     def get_report_types(self) -> list:
-        """등록된 보고서 타입 목록을 최신순으로 반환한다.
+        """등록된 보고서 타입 목록을 최신순으로 반환한다 (형식 파일명 포함).
 
         Returns:
             타입 딕셔너리 리스트
         """
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, name, created_at FROM report_types ORDER BY created_at DESC"
+                """SELECT t.id, t.name, t.created_at,
+                          tmpl.filename AS template_filename,
+                          tmpl.id AS template_id
+                   FROM report_types t
+                   LEFT JOIN report_type_templates tmpl ON tmpl.type_id = t.id
+                   ORDER BY t.created_at DESC"""
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def get_type_name_exists(self, name: str, exclude_id: str = "") -> bool:
+        """동일한 보고서 타입명이 존재하는지 확인한다.
+
+        Args:
+            name: 확인할 타입명
+            exclude_id: 제외할 타입 UUID (수정 시 자기 자신 제외)
+        Returns:
+            중복 존재 여부
+        """
+        with self._connect() as conn:
+            if exclude_id:
+                row = conn.execute(
+                    "SELECT id FROM report_types WHERE name = ? AND id != ?", (name, exclude_id)
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT id FROM report_types WHERE name = ?", (name,)
+                ).fetchone()
+        return row is not None
 
     def get_report_type(self, type_id: str) -> dict | None:
         """특정 보고서 타입을 반환한다 (template_content 포함).
@@ -257,13 +327,382 @@ class SQLiteRepo(BaseDBRepo):
         return dict(row) if row else None
 
     def delete_report_type(self, type_id: str):
-        """보고서 타입을 삭제한다.
+        """보고서 타입과 연결된 모든 레코드를 삭제한다.
 
         Args:
             type_id: 타입 UUID
         """
         with self._connect() as conn:
+            conn.execute("DELETE FROM report_type_files WHERE type_id = ?", (type_id,))
+            conn.execute("DELETE FROM report_type_templates WHERE type_id = ?", (type_id,))
+            conn.execute("DELETE FROM completed_reports WHERE type_id = ?", (type_id,))
+            conn.execute("DELETE FROM synthesis_history WHERE type_id = ?", (type_id,))
             conn.execute("DELETE FROM report_types WHERE id = ?", (type_id,))
+
+    # ── report_type_templates ──
+
+    def create_report_type_with_template(
+        self, name: str, file_bytes: bytes, file_mime: str,
+        filename: str, analysis: dict
+    ) -> tuple[str, str]:
+        """신규 보고서 타입과 형식 파일을 생성하고 (type_id, template_id)를 반환한다.
+
+        Args:
+            name: 보고서 타입명
+            file_bytes: 원본 파일 바이트
+            file_mime: MIME 타입
+            filename: 파일명
+            analysis: AI 분석 결과 딕셔너리
+        Returns:
+            (type_id, template_id) 튜플
+        """
+        import json as _json
+        type_id = str(uuid.uuid4())
+        template_id = str(uuid.uuid4())
+        now = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO report_types (id, name, template_content, created_at, template_id) VALUES (?, ?, ?, ?, ?)",
+                (type_id, name, "", now, template_id),
+            )
+            conn.execute(
+                """INSERT INTO report_type_templates (id, type_id, filename, file_bytes, file_mime, analysis, uploaded_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (template_id, type_id, filename, file_bytes,
+                 file_mime, _json.dumps(analysis, ensure_ascii=False), now),
+            )
+        return type_id, template_id
+
+    def get_template_by_type(self, type_id: str) -> dict | None:
+        """보고서 타입의 형식 파일 정보를 반환한다 (file_bytes 제외, JSON 직렬화 안전).
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            형식 파일 딕셔너리 또는 None
+        """
+        import json as _json
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, type_id, filename, file_mime, analysis, uploaded_at FROM report_type_templates WHERE type_id = ?",
+                (type_id,)
+            ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        try:
+            d["analysis"] = _json.loads(d["analysis"])
+        except Exception:
+            d["analysis"] = {}
+        return d
+
+    # ── completed_reports ──
+
+    def create_completed_report(
+        self, type_id: str, filename: str, file_bytes: bytes,
+        file_mime: str, analysis: dict, is_mismatched: bool
+    ) -> dict:
+        """완료 보고서를 저장하고 레코드를 반환한다 (file_bytes 제외).
+
+        Args:
+            type_id: 보고서 타입 UUID
+            filename: 파일명
+            file_bytes: 원본 파일 바이트
+            file_mime: MIME 타입
+            analysis: AI 분석 결과 딕셔너리
+            is_mismatched: 타입 불일치 여부
+        Returns:
+            생성된 레코드 딕셔너리
+        """
+        import json as _json
+        report_id = str(uuid.uuid4())
+        uploaded_at = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO completed_reports
+                   (id, type_id, filename, file_bytes, file_mime, analysis, is_mismatched, uploaded_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (report_id, type_id, filename, file_bytes, file_mime,
+                 _json.dumps(analysis, ensure_ascii=False),
+                 1 if is_mismatched else 0, uploaded_at),
+            )
+        return {
+            "id": report_id,
+            "type_id": type_id,
+            "filename": filename,
+            "file_mime": file_mime,
+            "analysis": analysis,
+            "is_mismatched": is_mismatched,
+            "uploaded_at": uploaded_at,
+        }
+
+    def get_completed_reports(self, type_id: str) -> list:
+        """보고서 타입의 완료 보고서 목록을 최신순으로 반환한다 (file_bytes 제외).
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            완료 보고서 딕셔너리 리스트
+        """
+        import json as _json
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT id, type_id, filename, file_mime, analysis, is_mismatched, uploaded_at
+                   FROM completed_reports WHERE type_id = ?
+                   ORDER BY uploaded_at DESC""",
+                (type_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            d = dict(row)
+            try:
+                d["analysis"] = _json.loads(d["analysis"])
+            except Exception:
+                d["analysis"] = {}
+            d["is_mismatched"] = bool(d["is_mismatched"])
+            result.append(d)
+        return result
+
+    def get_completed_report_bytes(self, report_id: str) -> dict | None:
+        """완료 보고서의 파일 바이트와 메타 정보를 반환한다 (다운로드용).
+
+        Args:
+            report_id: 완료 보고서 UUID
+        Returns:
+            {"file_bytes": bytes, "filename": str, "file_mime": str} 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, filename, file_bytes, file_mime FROM completed_reports WHERE id = ?",
+                (report_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_template_bytes(self, type_id: str) -> dict | None:
+        """형식 파일의 바이트와 메타 정보를 반환한다 (다운로드용).
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            {"file_bytes": bytes, "filename": str, "file_mime": str} 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT filename, file_bytes, file_mime FROM report_type_templates WHERE type_id = ?",
+                (type_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def delete_completed_report(self, report_id: str) -> bool:
+        """완료 보고서를 삭제한다.
+
+        Args:
+            report_id: 완료 보고서 UUID
+        Returns:
+            삭제 성공 여부
+        """
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM completed_reports WHERE id = ?", (report_id,))
+        return cursor.rowcount > 0
+
+    def get_completed_analyses(self, type_id: str) -> list:
+        """보고서 타입의 완료 보고서 분석 결과 목록을 반환한다 (종합 분석용).
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            분석 딕셔너리 리스트
+        """
+        import json as _json
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT analysis FROM completed_reports WHERE type_id = ? ORDER BY uploaded_at ASC",
+                (type_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            try:
+                result.append(_json.loads(row["analysis"]))
+            except Exception:
+                pass
+        return result
+
+    # ── synthesis_history ──
+
+    def create_synthesis(self, type_id: str, content: dict) -> dict:
+        """종합 분석 결과를 히스토리에 저장하고 반환한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+            content: 종합 분석 딕셔너리
+        Returns:
+            생성된 히스토리 레코드 딕셔너리
+        """
+        import json as _json
+        hist_id = str(uuid.uuid4())
+        created_at = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO synthesis_history (id, type_id, content, created_at) VALUES (?, ?, ?, ?)",
+                (hist_id, type_id, _json.dumps(content, ensure_ascii=False), created_at),
+            )
+        return {"id": hist_id, "type_id": type_id, "content": content, "created_at": created_at}
+
+    def get_synthesis_history(self, type_id: str) -> list:
+        """보고서 타입의 종합 분석 히스토리를 최신순으로 반환한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            히스토리 딕셔너리 리스트
+        """
+        import json as _json
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, type_id, content, created_at FROM synthesis_history WHERE type_id = ? ORDER BY created_at DESC",
+                (type_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            d = dict(row)
+            try:
+                d["content"] = _json.loads(d["content"])
+            except Exception:
+                d["content"] = {}
+            result.append(d)
+        return result
+
+    def find_type_by_hash(self, req_hash: str) -> dict | None:
+        """req_hash가 일치하는 보고서 타입을 반환한다.
+
+        Args:
+            req_hash: 요구사항 필드명 해시 (8자리)
+        Returns:
+            타입 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM report_types WHERE req_hash = ?", (req_hash,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def create_report_type_with_hash(
+        self, name: str, content: str, requirements: list, req_hash: str
+    ) -> str:
+        """신규 보고서 타입을 생성하고 ID를 반환한다.
+
+        Args:
+            name: 타입명 (첫 파일명)
+            content: 첫 파일 내용
+            requirements: 필드명만 포함한 요구사항 리스트 (그룹화용)
+            req_hash: 요구사항 해시
+        Returns:
+            생성된 타입 ID
+        """
+        import json as _json
+        type_id = str(uuid.uuid4())
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO report_types (id, name, template_content, requirements, req_hash, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (type_id, name, content, _json.dumps(requirements, ensure_ascii=False),
+                 req_hash, self._now()),
+            )
+        return type_id
+
+    def add_type_file(
+        self, type_id: str, filename: str, content: str, requirements: list
+    ) -> dict:
+        """보고서 타입에 파일을 추가하고 파일 레코드를 반환한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+            filename: 파일명
+            content: 파일 내용
+            requirements: 파일별 요구사항(값 포함) 리스트
+        Returns:
+            생성된 파일 레코드 딕셔너리
+        """
+        import json as _json
+        file_id = str(uuid.uuid4())
+        uploaded_at = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO report_type_files (id, type_id, filename, template_content, requirements, uploaded_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (file_id, type_id, filename, content,
+                 _json.dumps(requirements, ensure_ascii=False), uploaded_at),
+            )
+        return {
+            "id": file_id,
+            "type_id": type_id,
+            "filename": filename,
+            "requirements": requirements,
+            "uploaded_at": uploaded_at,
+        }
+
+    def get_type_files(self, type_id: str) -> list:
+        """보고서 타입에 속한 파일 목록을 최신순으로 반환한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            파일 레코드 딕셔너리 리스트 (requirements 포함)
+        """
+        import json as _json
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT id, type_id, filename, requirements, uploaded_at
+                   FROM report_type_files WHERE type_id = ?
+                   ORDER BY uploaded_at ASC""",
+                (type_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            d = dict(row)
+            try:
+                d["requirements"] = _json.loads(d["requirements"])
+            except Exception:
+                d["requirements"] = []
+            result.append(d)
+        return result
+
+    def get_type_file(self, file_id: str) -> dict | None:
+        """특정 파일 레코드를 반환한다 (template_content 포함).
+
+        Args:
+            file_id: 파일 UUID
+        Returns:
+            파일 레코드 딕셔너리 또는 None
+        """
+        import json as _json
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM report_type_files WHERE id = ?", (file_id,)
+            ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        try:
+            d["requirements"] = _json.loads(d["requirements"])
+        except Exception:
+            d["requirements"] = []
+        return d
+
+    def update_report_type_name(self, type_id: str, name: str) -> bool:
+        """보고서 타입명을 수정한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+            name: 새 타입명
+        Returns:
+            수정 성공 여부
+        """
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE report_types SET name = ? WHERE id = ?", (name, type_id)
+            )
+        return cursor.rowcount > 0
 
     # ── generated_reports ──
 

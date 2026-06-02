@@ -75,10 +75,12 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py        ← 제니퍼 AMP 로그 파싱
-    ├── services/ai_dispatcher.py     ← Strategy Pattern으로 AI 선택·호출
-    ├── services/report_generator.py  ← AI 결과 → 보고서 포맷 생성
-    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위 처리)
+    ├── services/log_parser.py            ← 제니퍼 AMP 로그 파싱
+    ├── services/report_parser.py         ← 보고서 양식 파일 파싱 (.md/.txt/.docx/.xlsx)
+    ├── services/report_type_analyzer.py  ← 보고서 형식 파일·완료 보고서·종합 분석 (AI 3종)
+    ├── services/ai_dispatcher.py         ← Strategy Pattern으로 AI 선택·호출
+    ├── services/report_generator.py      ← AI 결과 → 보고서 포맷 생성
+    ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위 처리)
     │
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
     ├── ai/claude_client.py           ← Anthropic API 구현체
@@ -88,9 +90,9 @@ app.py (FastAPI)
     ├── ai/openai_client.py           ← OpenAI API 구현체
     ├── ai/bedrock_client.py          ← AWS Bedrock (Claude Sonnet 4.6) 구현체
     │
-    ├── db/base.py                    ← DB 레포지토리 공통 인터페이스
-    ├── db/sqlite_repo.py             ← SQLite 구현체 (DB_TYPE=sqlite)
-    └── db/dynamo_repo.py             ← DynamoDB 구현체 (DB_TYPE=dynamodb)
+    ├── db/base.py                       ← DB 레포지토리 공통 인터페이스
+    ├── db/sqlite_repo.py                ← SQLite 구현체 (DB_TYPE=sqlite)
+    └── db/dynamo_repo.py                ← DynamoDB 구현체 (DB_TYPE=dynamodb)
 ```
 
 **설계 원칙:**

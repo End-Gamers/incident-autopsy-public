@@ -21,6 +21,8 @@ from services.ai_dispatcher import AIDispatcher
 from services.aws_credentials_service import AwsCredentialsService
 from services.log_parser import LogParser
 from services.report_generator import ReportGenerator
+from services.report_parser import ReportParser
+from services.report_type_analyzer import ReportTypeAnalyzer
 from services.settings_service import SettingsService
 
 router = APIRouter(tags=["v1"])
@@ -29,6 +31,8 @@ db = SQLiteRepo()
 log_parser = LogParser()
 ai_dispatcher = AIDispatcher()
 report_generator = ReportGenerator()
+report_parser = ReportParser()
+report_type_analyzer = ReportTypeAnalyzer()
 settings_service = SettingsService(db)
 aws_cred_service = AwsCredentialsService()
 
@@ -328,45 +332,68 @@ def get_report_types():
     return db.get_report_types()
 
 
+_MIME_MAP = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".md": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+}
+
+
 @router.post("/api/report-types")
-async def create_report_type(file: UploadFile = File(...)):
-    """보고서 양식 파일을 업로드하여 보고서 타입을 등록한다.
+async def create_report_type(
+    name: str = Form(...),
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+):
+    """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
 
     Args:
-        file: 업로드된 보고서 양식 파일 (.md, .txt, .docx, .xlsx)
+        name: 보고서 타입명 (사용자 입력)
+        file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
+        ai_provider: 분석에 사용할 AI 제공사 식별자
     """
-    allowed = {".md", ".txt", ".docx", ".xlsx"}
+    name = name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="보고서 타입명을 입력해주세요.")
+    if db.get_type_name_exists(name):
+        raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
+    if not ai_provider:
+        raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
+
+    api_key = settings_service.get_api_key(ai_provider)
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    file_bytes = await file.read()
     ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in allowed:
-        raise HTTPException(status_code=400, detail=".md, .txt, .docx, .xlsx 파일만 업로드 가능합니다.")
+    file_mime = _MIME_MAP.get(ext, "application/octet-stream")
 
-    content = await file.read()
+    try:
+        text = report_parser.parse(file_bytes, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
-    if ext == ".docx":
-        doc = docx.Document(io.BytesIO(content))
-        text = "\n".join(p.text for p in doc.paragraphs)
-    elif ext == ".xlsx":
-        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True)
-        lines = []
-        for sheet in wb.worksheets:
-            for row in sheet.iter_rows(values_only=True):
-                line = "\t".join(str(c) if c is not None else "" for c in row)
-                if line.strip():
-                    lines.append(line)
-        text = "\n".join(lines)
-    else:
-        try:
-            text = content.decode("utf-8")
-        except UnicodeDecodeError:
-            text = content.decode("cp949", errors="replace")
+    try:
+        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"보고서 분석 중 오류가 발생했습니다. ({e})")
 
-    type_id = db.create_report_type(file.filename, text)
-    return {"id": type_id, "name": file.filename}
+    if not analysis.get("is_blank_form", True):
+        raise HTTPException(
+            status_code=400,
+            detail="내용이 입력된 파일은 등록할 수 없습니다. 빈 양식 파일을 업로드해주세요.",
+        )
+
+    type_id, _ = db.create_report_type_with_template(
+        name, file_bytes, file_mime, file.filename, analysis
+    )
+    return {"id": type_id, "name": name}
 
 
 @router.get("/api/report-types/{type_id}")
 def get_report_type(type_id: str):
-    """특정 보고서 타입의 상세 내용을 반환한다 (template_content 포함).
+    """보고서 타입 상세를 반환한다 (형식 파일 분석 + 완료 보고서 + 종합 분석 포함).
 
     Args:
         type_id: 타입 UUID
@@ -374,7 +401,20 @@ def get_report_type(type_id: str):
     report_type = db.get_report_type(type_id)
     if not report_type:
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    return report_type
+
+    template = db.get_template_by_type(type_id)
+    completed = db.get_completed_reports(type_id)
+    synthesis_list = db.get_synthesis_history(type_id)
+
+    return {
+        "id": report_type["id"],
+        "name": report_type["name"],
+        "template": template,
+        "completed_reports": completed,
+        "synthesis_latest": synthesis_list[0]["content"] if synthesis_list else None,
+        "synthesis_count": len(synthesis_list),
+        "synthesis_history": synthesis_list,
+    }
 
 
 @router.delete("/api/report-types/{type_id}")
