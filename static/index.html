@@ -9,166 +9,6 @@
   <link rel="stylesheet" href="/static/css/components.css">
   <link rel="stylesheet" href="/static/css/app.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-  <!-- 아래 인라인 스타일은 보고서 타입 관리 전용 보완 스타일 -->
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #0F1117; color: #F0F2F5; font-family: 'Inter', sans-serif; font-size: 14px; min-height: 100vh; }
-
-    /* ── 헤더 ── */
-    header { background: #1C1F26; border-bottom: 1px solid #2E3138; padding: 0 32px; position: sticky; top: 0; z-index: 100; }
-    .header-inner { max-width: 960px; margin: 0 auto; display: flex; align-items: center; gap: 32px; }
-    .logo { font-size: 16px; font-weight: 600; padding: 20px 0; white-space: nowrap; }
-    nav { display: flex; }
-    .tab { padding: 20px; font-size: 14px; color: #8B8FA8; cursor: pointer; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; white-space: nowrap; }
-    .tab:hover { color: #F0F2F5; }
-    .tab.active { color: #F0F2F5; font-weight: 600; border-bottom-color: #4F8EF7; }
-
-    /* ── 레이아웃 ── */
-    main { max-width: 960px; margin: 0 auto; padding: 32px; }
-    .page { display: none; }
-    .page.active { display: block; }
-    .page-title { font-size: 20px; font-weight: 600; margin-bottom: 24px; }
-    .section-divider { font-size: 12px; font-weight: 600; color: #8B8FA8; text-transform: uppercase; letter-spacing: .05em; padding-bottom: 12px; border-bottom: 1px solid #2E3138; margin-bottom: 16px; margin-top: 32px; }
-    .section-divider:first-of-type { margin-top: 0; }
-
-    /* ── 카드 ── */
-    .card { background: #1C1F26; border: 1px solid #2E3138; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-    .card-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
-    .section-label { font-size: 12px; color: #8B8FA8; margin-bottom: 8px; }
-
-    /* ── 업로드 ── */
-    .upload-area { border: 2px dashed #2E3138; border-radius: 12px; background: #141720; padding: 48px 40px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
-    .upload-area:hover, .upload-area.drag-over { border-color: #4F8EF7; background: #1A2035; }
-    .upload-area input[type="file"] { display: none; }
-    .upload-area.has-file { border-color: #22C55E; }
-    .upload-icon { font-size: 32px; margin-bottom: 12px; color: #8B8FA8; }
-    .upload-text { color: #8B8FA8; margin-bottom: 12px; }
-    .upload-hint { font-size: 12px; color: #8B8FA8; }
-    .file-selected { color: #22C55E; font-weight: 600; margin-bottom: 4px; }
-    .upload-area-sm { border: 2px dashed #2E3138; border-radius: 12px; background: #141720; padding: 32px 24px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; margin-bottom: 8px; }
-    .upload-area-sm:hover, .upload-area-sm.drag-over { border-color: #4F8EF7; background: #1A2035; }
-    .upload-area-sm.has-file { border-color: #22C55E; }
-    .upload-area-sm input[type="file"] { display: none; }
-
-    /* ── 버튼 ── */
-    .btn-primary { background: #4F8EF7; color: #fff; border: none; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-weight: 600; font-family: 'Inter', sans-serif; cursor: pointer; transition: opacity .15s; }
-    .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
-    .btn-secondary { background: transparent; color: #8B8FA8; border: 1px solid #2E3138; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; }
-    .btn-secondary:hover { color: #F0F2F5; border-color: #8B8FA8; }
-    .btn-danger { background: transparent; color: #EF4444; border: 1px solid #EF4444; border-radius: 8px; padding: 10px 24px; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; }
-    .btn-link { background: none; border: none; color: #4F8EF7; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; padding: 0; }
-    .btn-link:hover { text-decoration: underline; }
-    .btn-link-danger { background: none; border: none; color: #EF4444; font-size: 13px; font-family: 'Inter', sans-serif; cursor: pointer; padding: 0; }
-    .btn-link-danger:hover { text-decoration: underline; }
-    .collapsible-section { border: 1px solid #2E3138; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
-    .collapsible-toggle { width: 100%; background: #1C1F2E; border: none; color: #C4C7D9; font-size: 14px; font-weight: 600; font-family: 'Inter', sans-serif; padding: 12px 16px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px; }
-    .collapsible-toggle:hover { background: #22263A; }
-    .collapsible-toggle.open { background: #22263A; }
-    .collapsible-body { padding: 14px 16px; background: #141720; }
-    .analysis-label { font-size: 11px; color: #8B8FA8; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; margin-top: 12px; }
-    .analysis-label:first-child { margin-top: 0; }
-    .analysis-value { font-size: 13px; color: #C4C7D9; line-height: 1.6; white-space: pre-wrap; }
-    .completed-card { border: 1px solid #2E3138; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
-    .completed-card-header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #1C1F2E; cursor: pointer; }
-    .completed-card-header:hover { background: #22263A; }
-    .completed-card-body { padding: 14px 16px; background: #141720; display: none; }
-    .mismatch-filename { color: #F56565 !important; }
-    .mismatch-badge { background: #2D1B1B; border: 1px solid #F56565; color: #F56565; font-size: 11px; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
-    .synthesis-history-item { border-top: 1px solid #2E3138; margin-top: 12px; padding-top: 12px; }
-    .tag-chip { display: inline-block; background: #22263A; border: 1px solid #2E3138; color: #8B8FA8; font-size: 11px; padding: 2px 8px; border-radius: 12px; margin: 2px; }
-    .btn-toggle { background: transparent; border: 1px solid #2E3138; border-radius: 8px; color: #8B8FA8; font-size: 12px; font-family: 'Inter', sans-serif; padding: 10px 12px; cursor: pointer; white-space: nowrap; }
-    .btn-toggle:hover { color: #F0F2F5; border-color: #8B8FA8; }
-
-    /* ── 인풋 ── */
-    select { background: #141720; border: 1px solid #2E3138; border-radius: 8px; padding: 10px 36px 10px 14px; color: #F0F2F5; font-size: 14px; font-family: 'Inter', sans-serif; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238B8FA8' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; min-width: 200px; flex: 1; }
-    select:focus { outline: none; border-color: #4F8EF7; }
-    input[type="text"], input[type="password"] { background: #141720; border: 1px solid #2E3138; border-radius: 8px; padding: 10px 14px; color: #F0F2F5; font-size: 14px; font-family: 'Inter', sans-serif; width: 100%; }
-    input:focus { outline: none; border-color: #4F8EF7; }
-    input::placeholder { color: #8B8FA8; }
-    .input-row { display: flex; gap: 8px; align-items: center; }
-    .input-row input { flex: 1; }
-
-    /* ── 배지 ── */
-    .badge { display: inline-block; border-radius: 6px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
-    .badge-analyzing { background: #1D3461; color: #3B82F6; }
-    .badge-completed  { background: #14301F; color: #22C55E; }
-    .badge-failed     { background: #2D1B1B; color: #EF4444; }
-    .badge-report     { background: #1C2340; color: #818CF8; }
-    .badge-valid      { background: #14301F; color: #22C55E; }
-    .badge-invalid    { background: #2D1B1B; color: #EF4444; }
-    .badge-critical   { background: #2D1B1B; color: #EF4444; }
-    .badge-high       { background: #2D1F0F; color: #F97316; }
-    .badge-medium     { background: #27230D; color: #EAB308; }
-    .badge-low        { background: #14301F; color: #22C55E; }
-
-    /* ── 분석 결과 그리드 ── */
-    .analysis-grid { display: flex; flex-direction: column; gap: 0; }
-    .analysis-section-header { font-size: 10px; font-weight: 700; color: #4F8EF7; text-transform: uppercase; letter-spacing: .08em; padding: 14px 0 6px 0; border-bottom: 1px solid #22375A; margin-bottom: 2px; }
-    .analysis-row { display: flex; gap: 0; padding: 9px 0; border-bottom: 1px solid #1E2233; align-items: flex-start; }
-    .analysis-row:last-child { border-bottom: none; }
-    .analysis-row-label { font-size: 12px; color: #6B7090; font-weight: 600; min-width: 110px; padding-top: 1px; flex-shrink: 0; }
-    .analysis-row-value { font-size: 13px; color: #C4C7D9; line-height: 1.65; white-space: pre-wrap; flex: 1; }
-    .analysis-section-divider { border: none; border-top: 1px solid #2E3138; margin: 8px 0; }
-    .action-list { list-style: none; padding: 0; margin: 0; }
-    .action-list li { display: flex; gap: 8px; margin-bottom: 4px; font-size: 13px; color: #C4C7D9; line-height: 1.5; }
-    .action-list li::before { content: attr(data-num); background: #22263A; border-radius: 4px; padding: 1px 6px; font-size: 11px; color: #8B8FA8; font-weight: 600; flex-shrink: 0; margin-top: 2px; }
-    .report-fields-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-    .report-fields-table th { background: #141720; color: #8B8FA8; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 8px 12px; text-align: left; }
-    .report-fields-table td { padding: 8px 12px; border-top: 1px solid #2E3138; font-size: 13px; color: #C4C7D9; vertical-align: top; }
-    .report-fields-table td.empty-val { color: #4A4D5E; font-style: italic; }
-
-    .key-card-header  { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-    .key-card-header .card-title { margin-bottom: 0; }
-
-    /* ── 출력 ── */
-    .output-area { background: #141720; border-radius: 8px; padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #C9D1E0; white-space: pre-wrap; max-height: 320px; overflow-y: auto; line-height: 1.6; }
-
-    /* ── 에러 ── */
-    .error-box { background: #2D1B1B; border-left: 4px solid #EF4444; border-radius: 8px; padding: 14px 16px; color: #EF4444; margin-top: 12px; }
-
-    /* ── 테이블 ── */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    thead th { background: #141720; color: #8B8FA8; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 12px 16px; text-align: left; }
-    tbody td { padding: 14px 16px; border-bottom: 1px solid #2E3138; }
-    tbody tr:hover td { background: #21242D; }
-    tbody tr:last-child td { border-bottom: none; }
-    .empty-state { text-align: center; padding: 48px; color: #8B8FA8; }
-
-    /* ── 보고서 목록 ── */
-    .report-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-    .report-item { display: flex; align-items: center; justify-content: space-between; background: #141720; border-radius: 8px; padding: 10px 14px; }
-    .report-item-name { color: #4F8EF7; cursor: pointer; font-size: 13px; }
-    .report-item-name:hover { text-decoration: underline; }
-    .report-item-right { display: flex; align-items: center; gap: 16px; }
-    .report-item-date { font-size: 12px; color: #8B8FA8; }
-    .generate-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-
-    /* ── 로딩 ── */
-    .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #4F8EF7; border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; margin-right: 8px; vertical-align: middle; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .loading-box { background: #141720; border-radius: 8px; padding: 32px; text-align: center; color: #8B8FA8; }
-
-    /* ── 분석 결과 ── */
-    .result-section { display: none; }
-
-    /* ── 피드백 ── */
-    .save-feedback { color: #22C55E; font-size: 13px; margin-top: 12px; display: none; }
-
-    /* ── 모달 ── */
-    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200; align-items: center; justify-content: center; }
-    .modal-overlay.open { display: flex; }
-    .modal { background: #1C1F26; border: 1px solid #2E3138; border-radius: 16px; padding: 24px; max-width: 680px; width: 90%; max-height: 85vh; overflow-y: auto; }
-    .modal-sm { background: #1C1F26; border: 1px solid #2E3138; border-radius: 16px; padding: 24px; max-width: 440px; width: 90%; }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .modal-title { font-size: 16px; font-weight: 600; }
-    .modal-meta { font-size: 13px; color: #8B8FA8; margin-bottom: 4px; }
-    .modal-divider { border: none; border-top: 1px solid #2E3138; margin: 16px 0; }
-    .modal-section-title { font-size: 12px; color: #8B8FA8; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
-    .modal-body-text { font-size: 14px; color: #F0F2F5; margin-bottom: 8px; }
-    .modal-body-sub { font-size: 13px; color: #8B8FA8; margin-bottom: 20px; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
-  </style>
 </head>
 <body>
 
@@ -324,7 +164,7 @@
           </div>
           <div class="step" id="step3">
             <span class="step-icon" id="icon3">◌</span>
-            <span class="step-text">분석 결과 처리 중...</span>
+            <span class="step-text">보고서 구조 생성 중...</span>
           </div>
         </div>
       </div>
@@ -346,7 +186,20 @@
 
       <div class="result-body">
         <div class="result-block">
+          <div class="result-block-title">AI 분석 결과</div>
           <div id="resultAnalysis"></div>
+        </div>
+        <div class="result-block">
+          <div class="result-block-header">
+            <div class="result-block-title">생성된 보고서</div>
+            <button class="btn-copy" id="copyReportBtn" onclick="copyReport()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              복사
+            </button>
+          </div>
+          <div class="output-area" id="resultReport"></div>
         </div>
       </div>
     </div>
@@ -408,18 +261,15 @@
           <thead>
             <tr>
               <th>발생 시각</th>
-              <th>오류 유형</th>
-              <th>심각도</th>
               <th>로그 파일명</th>
               <th>분석 AI</th>
               <th>상태</th>
               <th>보고서</th>
               <th>상세</th>
-              <th></th>
             </tr>
           </thead>
           <tbody id="historyBody">
-            <tr><td colspan="9" class="empty-state"><span class="empty-icon">📋</span><br>분석 이력이 없습니다</td></tr>
+            <tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span><br>분석 이력이 없습니다</td></tr>
           </tbody>
         </table>
       </div>
@@ -467,7 +317,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>보고서 양식명</th><th>등록일</th><th></th></tr></thead>
+          <thead><tr><th>타입명</th><th>등록일</th><th></th></tr></thead>
           <tbody id="reportTypeBody">
             <tr><td colspan="3" class="empty-state"><span class="empty-icon">📄</span><br>등록된 보고서 타입이 없습니다</td></tr>
           </tbody>
@@ -548,31 +398,6 @@
 <!-- ══ 토스트 알림 ══ -->
 <div id="toastContainer" class="toast-container"></div>
 
-<!-- ══ 모달: 생성된 보고서 뷰어 ══ -->
-<div class="modal-overlay" id="reportViewOverlay" style="z-index:400;" onclick="closeOverlay(event,'reportViewOverlay')">
-  <div class="modal">
-    <div class="modal-header">
-      <div class="modal-title" id="reportViewTitle"></div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-secondary" id="reportViewDownloadBtn">다운로드</button>
-        <button class="btn-secondary" onclick="closeModal('reportViewOverlay')">닫기</button>
-      </div>
-    </div>
-    <div class="output-area" id="reportViewContent" style="max-height:60vh;overflow-y:auto;white-space:pre-wrap;font-size:13px;line-height:1.7;"></div>
-  </div>
-</div>
-
-<!-- ══ 모달: 보고서 생성 ══ -->
-<div class="modal-overlay" id="reportGenOverlay" onclick="closeOverlay(event,'reportGenOverlay')">
-  <div class="modal" style="max-width:540px;">
-    <div class="modal-header">
-      <div class="modal-title">보고서 생성</div>
-      <button class="btn-secondary" onclick="closeModal('reportGenOverlay')">닫기</button>
-    </div>
-    <div id="reportGenContent"></div>
-  </div>
-</div>
-
 <!-- ══ 모달: 오류 이력 상세 ══ -->
 <div class="modal-overlay" id="detailOverlay" onclick="closeOverlay(event,'detailOverlay')">
   <div class="modal">
@@ -587,6 +412,25 @@
       </button>
     </div>
     <div class="modal-body" id="detailContent"></div>
+  </div>
+</div>
+
+<!-- ══ 모달: 보고서 내용 보기 ══ -->
+<div class="modal-overlay" id="reportViewOverlay" onclick="closeOverlay(event,'reportViewOverlay')">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <span class="modal-title" id="reportViewTitle"></span>
+      </div>
+      <button class="modal-close" onclick="closeModal('reportViewOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="output-area" id="reportViewContent"></div>
+    </div>
   </div>
 </div>
 
@@ -647,99 +491,17 @@
         </svg>
       </button>
     </div>
-    <div style="margin-bottom:14px;">
-      <label style="font-size:13px;color:#8B8FA8;display:block;margin-bottom:6px;">보고서 타입명</label>
-      <input type="text" id="typeNameInput" placeholder="예: 장애 분석 보고서"
-        style="width:100%;padding:8px 12px;background:#1C1F2E;border:1px solid #2E3138;border-radius:6px;color:#E2E4EF;font-size:14px;box-sizing:border-box;"
-        oninput="checkRegisterTypeReady()">
-      <div id="typeNameError" style="font-size:12px;color:#F56565;margin-top:4px;"></div>
-    </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
       <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
-      <div id="typeUploadText" style="color:#8B8FA8;">빈 양식 파일을 드래그하거나 클릭하여 선택하세요</div>
+      <div id="typeUploadText" class="section-label">
+        파일을 드래그하거나 클릭하여 선택하세요
+      </div>
     </div>
-    <div style="font-size:12px;color:#8B8FA8;margin-bottom:14px;">지원 형식: .md, .txt, .docx, .xlsx</div>
-    <div style="margin-bottom:16px;">
-      <label style="font-size:13px;color:#8B8FA8;display:block;margin-bottom:6px;">요구사항 분석 AI</label>
-      <select id="typeAiSelect" style="width:100%;padding:8px 12px;background:#1C1F2E;border:1px solid #2E3138;border-radius:6px;color:#E2E4EF;font-size:14px;">
-        <option value="">AI 선택</option>
-      </select>
-    </div>
+    <div class="format-hint">지원 형식: .md, .txt, .docx, .xlsx</div>
     <div id="registerTypeError"></div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('registerTypeOverlay')">취소</button>
       <button class="btn-primary" id="registerTypeBtn" disabled onclick="submitReportType()">등록</button>
-    </div>
-  </div>
-</div>
-
-<!-- ══ 모달: 완료보고서 등록 ══ -->
-<div class="modal-overlay" id="completedReportOverlay" style="z-index:300;" onclick="closeOverlay(event,'completedReportOverlay')">
-  <div class="modal-sm">
-    <div class="modal-header">
-      <div class="modal-title">완료보고서 등록</div>
-      <button class="btn-secondary" style="padding:6px 12px;" onclick="closeModal('completedReportOverlay')">✕</button>
-    </div>
-    <div class="upload-area-sm" id="crUploadArea" onclick="document.getElementById('crFileInput').click()">
-      <input type="file" id="crFileInput" accept=".md,.txt,.docx,.xlsx">
-      <div id="crUploadText" style="color:#8B8FA8;">작성된 보고서 파일을 드래그하거나 클릭하여 선택하세요</div>
-    </div>
-    <div style="font-size:12px;color:#8B8FA8;margin-bottom:14px;">지원 형식: .md, .txt, .docx, .xlsx</div>
-    <div style="margin-bottom:16px;">
-      <label style="font-size:13px;color:#8B8FA8;display:block;margin-bottom:6px;">분석 AI</label>
-      <select id="crAiSelect" style="width:100%;padding:8px 12px;background:#1C1F2E;border:1px solid #2E3138;border-radius:6px;color:#E2E4EF;font-size:14px;">
-        <option value="">AI 선택</option>
-      </select>
-    </div>
-    <div id="completedReportError"></div>
-    <div class="modal-actions">
-      <button class="btn-secondary" onclick="closeModal('completedReportOverlay')">취소</button>
-      <button class="btn-primary" id="crSubmitBtn" disabled onclick="submitCompletedReport()">등록 및 분석</button>
-    </div>
-  </div>
-</div>
-
-<!-- ══ 모달: 보고서 타입 상세 ══ -->
-<div class="modal-overlay" id="typeDetailOverlay" onclick="closeOverlay(event,'typeDetailOverlay')">
-  <div class="modal" style="max-width:760px;width:95%;max-height:90vh;display:flex;flex-direction:column;">
-    <!-- 헤더 행 1: 제목 + 닫기 -->
-    <div class="modal-header" style="flex-shrink:0;padding-bottom:10px;">
-      <input id="typeDetailNameInput"
-        style="background:transparent;border:none;border-bottom:1px solid transparent;color:#E2E4EF;font-size:16px;font-weight:600;padding:2px 4px;flex:1;min-width:0;cursor:pointer;"
-        title="클릭하여 이름 편집">
-      <button class="btn-secondary" style="margin-left:8px;" onclick="closeModal('typeDetailOverlay')">닫기</button>
-    </div>
-    <!-- 헤더 행 2: 양식 파일 + 완료보고서 등록 -->
-    <div style="flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 0 14px 0;border-bottom:1px solid #2E3138;margin-bottom:14px;">
-      <span id="typeDetailTemplateLink" style="font-size:13px;color:#8B8FA8;"></span>
-      <button class="btn-primary" style="white-space:nowrap;" onclick="openCompletedReportModal()">완료보고서 등록</button>
-    </div>
-    <!-- 스크롤 본문 -->
-    <div style="overflow-y:auto;flex:1;padding:0 4px 8px;">
-
-      <!-- 형식 파일 분석 (접기/펼치기) -->
-      <div class="collapsible-section" id="templateAnalysisSection">
-        <button class="collapsible-toggle" onclick="toggleSection('templateAnalysisSection')">
-          <span>▶</span> 보고서 형식 분석
-        </button>
-        <div class="collapsible-body" id="templateAnalysisBody" style="display:none;"></div>
-      </div>
-
-      <!-- 종합 분석 (접기/펼치기) -->
-      <div class="collapsible-section" id="synthesisSection">
-        <button class="collapsible-toggle" onclick="toggleSection('synthesisSection')">
-          <span>▶</span> 종합 분석 <span id="synthesisUpdatedAt" style="font-size:12px;color:#8B8FA8;margin-left:8px;font-weight:normal;"></span>
-        </button>
-        <div class="collapsible-body" id="synthesisBody" style="display:none;"></div>
-      </div>
-
-      <!-- 완료 보고서 목록 -->
-      <div style="margin-top:20px;">
-        <div style="font-size:12px;color:#8B8FA8;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;">
-          완료 보고서 <span id="completedReportCount" style="font-weight:normal;"></span>
-        </div>
-        <div id="completedReportList"></div>
-      </div>
     </div>
   </div>
 </div>
@@ -1212,7 +974,15 @@ async function runAnalyze() {
     document.getElementById('resultMeta').textContent =
       `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
 
-    document.getElementById('resultAnalysis').innerHTML = renderAnalysisGrid(data.analysis_result);
+    const ar = data.analysis_result;
+    document.getElementById('resultAnalysis').innerHTML =
+      renderAnalysisResult(ar) + renderPastIncidents(data.past_incidents);
+    document.getElementById('resultReport').textContent = data.report_content;
+
+    /* 자동 저장 */
+    if (document.getElementById('autoSaveCheck').checked) {
+      await saveIncident(true);
+    }
   } catch (e) {
     finishLoadingSteps();
     document.getElementById('analyzingBox').style.display = 'none';
@@ -1221,83 +991,26 @@ async function runAnalyze() {
   }
 }
 
-/** AI 분석 결과를 섹션별로 구조화된 HTML 그리드로 렌더링한다.
- * @param {Object|string} ar - 분석 결과 딕셔너리 또는 JSON 문자열
- * @returns {string} 렌더링된 HTML 문자열
+/** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다.
+ * @param {boolean} [silent=false] - true면 자동 저장 (버튼 상태 변경 최소화)
  */
-function renderAnalysisGrid(ar) {
-  if (!ar) return '<div style="color:#8B8FA8;font-size:13px;">분석 결과가 없습니다.</div>';
-  if (typeof ar === 'string') {
-    try { ar = JSON.parse(ar); } catch { return '<div style="color:#8B8FA8;font-size:13px;">분석 결과를 파싱할 수 없습니다.</div>'; }
-  }
-
-  const severityLabel = { critical: '위험', high: '높음', medium: '보통', low: '낮음' };
-  const sev = (ar.severity || '').toLowerCase();
-  const severityBadge = sev
-    ? `<span class="badge badge-${sev}" style="margin-left:8px;">${ar.severity} (${severityLabel[sev] || ar.severity})</span>`
-    : '';
-
-  const actionItemsHtml = Array.isArray(ar.action_items) && ar.action_items.length
-    ? `<ul class="action-list">${ar.action_items.map((item, i) =>
-        `<li data-num="${i+1}">${escHtml(item)}</li>`).join('')}</ul>`
-    : `<span style="color:#4A4D5E;">-</span>`;
-
-  const componentsHtml = Array.isArray(ar.affected_components) && ar.affected_components.length
-    ? ar.affected_components.map(c => `<span class="tag-chip">${escHtml(c)}</span>`).join('')
-    : `<span style="color:#4A4D5E;">-</span>`;
-
-  const row = (label, value) => `
-    <div class="analysis-row">
-      <div class="analysis-row-label">${label}</div>
-      <div class="analysis-row-value">${value}</div>
-    </div>`;
-
-  const val = v => escHtml(v || '') || '<span style="color:#4A4D5E;">-</span>';
-
-  return `<div class="analysis-grid" style="background:#141720;border-radius:8px;padding:4px 16px 12px;">
-    <div class="analysis-section-header">기본 정보</div>
-    ${row('오류 케이스', val(ar.error_type) + severityBadge)}
-    ${row('발생 위치', val(ar.error_location))}
-    ${row('추정 발생 시각', val(ar.incident_time))}
-    <div class="analysis-section-header">원인 분석</div>
-    ${row('장애 원인', val(ar.cause))}
-    ${row('원인 근거', val(ar.evidence))}
-    <div class="analysis-section-header">조치 및 방지</div>
-    ${row('즉시 조치 사항', actionItemsHtml)}
-    ${row('영향 범위', val(ar.impact))}
-    ${row('영향 컴포넌트', componentsHtml)}
-    ${row('재발 방지 권고', val(ar.recommendation))}
-  </div>`;
-}
-
-/** HTML 특수문자를 이스케이프한다.
- * @param {string} str - 이스케이프할 문자열
- * @returns {string} 이스케이프된 문자열
- */
-function escHtml(str) {
-  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-/** 분석 결과와 원본 로그 파일을 이력 저장 API에 전송하여 DB에 저장한다. */
-async function saveIncident() {
+async function saveIncident(silent = false) {
   if (!currentAnalysisData) return;
   const btn = document.getElementById('saveBtn');
   btn.disabled = true;
-  btn.textContent = '저장 중...';
+  if (!silent) btn.textContent = '저장 중...';
 
-  const formData = new FormData();
-  formData.append('data', JSON.stringify(currentAnalysisData));
-  if (fileInput.files[0]) {
-    formData.append('file', fileInput.files[0]);
-  }
-
-  const res = await fetch('/api/reports', { method: 'POST', body: formData });
+  const res = await fetch('/api/reports', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(currentAnalysisData),
+  });
 
   if (res.ok) {
     btn.textContent = '✓ 저장됨';
     document.getElementById('saveError').innerHTML = '';
-    showToast('이력에 저장되었습니다.');
-    setTimeout(() => resetAnalyze(), 1000);
+    loadStats();
+    if (!silent) showToast('이력에 저장되었습니다.');
   } else {
     const data = await res.json();
     document.getElementById('saveError').innerHTML =
@@ -1426,55 +1139,39 @@ function renderHistoryTable() {
 
   const tbody = document.getElementById('historyBody');
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-state"><span class="empty-icon">📋</span><br>조건에 맞는 이력이 없습니다</td></tr>';
-    return;
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><span class="empty-icon">📋</span><br>조건에 맞는 이력이 없습니다</td></tr>';
+  } else {
+    tbody.innerHTML = page.map(r => {
+      const dt = new Date(r.created_at);
+      const dateStr = `${formatDate(dt)}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      const statusBadge = renderStatusBadge(r.status);
+      const reportBadge = r.generated_report_count > 0
+        ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>`
+        : `<span style="color:var(--text-subtle)">—</span>`;
+      return `<tr>
+        <td class="td-meta">${dateStr}</td>
+        <td>${r.log_filename}</td>
+        <td>${providerLabel(r.ai_provider)}</td>
+        <td>${statusBadge}</td>
+        <td>${reportBadge}</td>
+        <td><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
+      </tr>`;
+    }).join('');
   }
-
-  tbody.innerHTML = page.map(r => {
-    const dt = new Date(r.created_at);
-    const dateStr = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}<br>${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-    const statusBadge = {
-      completed: '<span class="badge badge-completed">완료</span>',
-      failed:    '<span class="badge badge-failed">실패</span>',
-      analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-    }[r.status] || r.status;
-    const reportBadge = r.generated_report_count > 0
-      ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
-    const severityBadge = r.severity
-      ? `<span class="badge badge-${r.severity.toLowerCase()}">${r.severity}</span>`
-      : '<span style="color:#4A4D5E;font-size:12px;">-</span>';
-    const errorType = r.error_type
-      ? `<span style="font-size:13px;">${escHtml(r.error_type)}</span>`
-      : '<span style="color:#4A4D5E;font-size:12px;">-</span>';
-    const filenameCell = r.has_log_file
-      ? `<a href="/api/reports/${r.id}/log/download" class="btn-link" style="font-size:13px;" download="${escHtml(r.log_filename)}">${escHtml(r.log_filename)}</a>`
-      : `<span style="font-size:13px;color:#8B8FA8;">${escHtml(r.log_filename)}</span>`;
-    return `<tr>
-      <td style="color:#8B8FA8;font-size:13px;white-space:nowrap;">${dateStr}</td>
-      <td>${errorType}</td>
-      <td style="white-space:nowrap;">${severityBadge}</td>
-      <td>${filenameCell}</td>
-      <td style="white-space:nowrap;">${providerLabel(r.ai_provider)}</td>
-      <td style="white-space:nowrap;">${statusBadge}</td>
-      <td style="white-space:nowrap;">${reportBadge}</td>
-      <td style="white-space:nowrap;"><button class="btn-link" onclick="openDetail('${r.id}','${r.status}')">보기</button></td>
-      <td style="white-space:nowrap;"><button class="btn-link-danger" onclick="deleteIncident('${r.id}')">삭제</button></td>
-    </tr>`;
-  }).join('');
 
   // 페이지네이션
   const pg = document.getElementById('pagination');
   if (totalPages <= 1) { pg.innerHTML = ''; return; }
-  let pgHtml = `<button class="pg-btn" onclick="goPage(${_historyPage-1})" ${_historyPage===1?'disabled':''}>‹</button>`;
+  let html = `<button class="pg-btn" onclick="goPage(${_historyPage-1})" ${_historyPage===1?'disabled':''}>‹</button>`;
   for (let i = 1; i <= totalPages; i++) {
     if (totalPages > 7 && Math.abs(i - _historyPage) > 2 && i !== 1 && i !== totalPages) {
-      if (i === 2 || i === totalPages-1) pgHtml += `<span class="pg-ellipsis">…</span>`;
+      if (i === 2 || i === totalPages-1) html += `<span class="pg-ellipsis">…</span>`;
       continue;
     }
-    pgHtml += `<button class="pg-btn${i===_historyPage?' active':''}" onclick="goPage(${i})">${i}</button>`;
+    html += `<button class="pg-btn${i===_historyPage?' active':''}" onclick="goPage(${i})">${i}</button>`;
   }
-  pgHtml += `<button class="pg-btn" onclick="goPage(${_historyPage+1})" ${_historyPage===totalPages?'disabled':''}>›</button>`;
-  pg.innerHTML = pgHtml;
+  html += `<button class="pg-btn" onclick="goPage(${_historyPage+1})" ${_historyPage===totalPages?'disabled':''}>›</button>`;
+  pg.innerHTML = html;
 }
 
 /** 특정 페이지로 이동한다.
@@ -1482,33 +1179,16 @@ function renderHistoryTable() {
  */
 function goPage(p) { _historyPage = p; renderHistoryTable(); }
 
-/** 장애 분석 이력을 삭제하고 목록을 갱신한다.
- * @param {string} incidentId - 장애 이력 UUID
- */
-async function deleteIncident(incidentId) {
-  if (!confirm('이 이력을 삭제하면 연관된 생성 보고서도 함께 삭제됩니다.\n계속하시겠습니까?')) return;
-  const res = await fetch(`/api/reports/${incidentId}`, { method: 'DELETE' });
-  if (res.ok) {
-    loadHistory();
-  } else {
-    const data = await res.json().catch(() => ({}));
-    alert(data.detail || '삭제에 실패했습니다.');
-  }
-}
-
 /** 특정 이력의 상세 정보와 생성된 보고서 목록을 모달로 표시한다.
  * @param {string} incidentId - 장애 이력 UUID
  * @param {string} status - 이력 상태
  */
 async function openDetail(incidentId, status) {
-  const [res, provRes] = await Promise.all([
-    fetch(`/api/reports/${incidentId}`),
-    fetch('/api/available-providers'),
-  ]);
+  const res = await fetch(`/api/reports/${incidentId}`);
   const incident = await res.json();
-  const _detailProviders = await provRes.json();
 
   const ar = incident.analysis_result || {};
+  const analysisHTML = renderAnalysisResult(ar);
 
   const dt = new Date(incident.created_at);
   const dateStr = formatDateTime(dt);
@@ -1520,7 +1200,7 @@ async function openDetail(incidentId, status) {
         const gdt = new Date(g.created_at);
         const gdStr = `${formatDate(gdt)} ${String(gdt.getHours()).padStart(2,'0')}:${String(gdt.getMinutes()).padStart(2,'0')}`;
         return `<div class="report-item">
-          <span class="report-item-name" onclick="openReportView('${incidentId}','${g.id}','${g.report_type_name}')">${escHtml(g.display_name || g.report_type_name)}</span>
+          <span class="report-item-name" onclick="openReportView('${incidentId}','${g.id}','${g.report_type_name}')">${g.report_type_name}</span>
           <div class="report-item-right">
             <span class="report-item-date">${gdStr}</span>
             <button class="btn-link-danger" onclick="confirmDeleteGenReport('${incidentId}','${g.id}','${g.report_type_name}')">삭제</button>
@@ -1529,16 +1209,12 @@ async function openDetail(incidentId, status) {
       }).join('')}</div>`
     : '<div class="empty-text">생성된 보고서가 없습니다.</div>';
 
-  const _detailProviderOptions = _detailProviders.map(p =>
-    `<option value="${p}">${providerLabel(p)}</option>`
-  ).join('');
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
     <div class="modal-section-title">생성된 보고서</div>
     ${genListHTML}
     <div class="generate-row" id="generateRow-${incidentId}">
       <select id="reportTypeSelect-${incidentId}"><option value="">보고서 타입 선택</option></select>
-      <select id="generateAiSelect-${incidentId}"><option value="">AI 선택</option>${_detailProviderOptions}</select>
       <button class="btn-primary" onclick="generateReport('${incidentId}')">생성</button>
     </div>
     <div id="generateError-${incidentId}"></div>` : '';
@@ -1553,6 +1229,7 @@ async function openDetail(incidentId, status) {
   const existingResolution   = incident.resolution    || '';
   const existingResolverRole = incident.resolver_role || '';
   const existingResolvedAt   = incident.resolved_at   || '';
+  // guide_url 컬럼에서 참고문서 배열 파싱 (기존 단순 문자열도 호환)
   let _existingLinks = [];
   try {
     const _raw = incident.guide_url;
@@ -1599,10 +1276,6 @@ async function openDetail(incidentId, status) {
       </div>
     </div>` : '';
 
-  const logDownloadBtn = incident.has_log_file
-    ? `<a href="/api/reports/${incidentId}/log/download" class="btn-secondary" style="font-size:12px;padding:6px 14px;text-decoration:none;" download="${escHtml(incident.log_filename)}">로그 파일 다운로드</a>`
-    : '';
-
   document.getElementById('detailContent').innerHTML = `
     <div class="modal-meta-grid">
       <div class="modal-meta-item">
@@ -1615,7 +1288,7 @@ async function openDetail(incidentId, status) {
       </div>
       <div class="modal-meta-item">
         <div class="modal-meta-label">파일명</div>
-        <div class="modal-meta-value">${escHtml(incident.log_filename)} ${logDownloadBtn}</div>
+        <div class="modal-meta-value">${incident.log_filename}</div>
       </div>
       <div class="modal-meta-item">
         <div class="modal-meta-label">분석 AI</div>
@@ -1624,7 +1297,7 @@ async function openDetail(incidentId, status) {
     </div>
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
-    <div style="margin-bottom:16px;">${renderAnalysisGrid(ar)}</div>
+    ${analysisHTML}
     ${renderPastIncidents(pastIncidents)}
     ${generateSection}
     ${resolutionSection}`;
@@ -1651,213 +1324,20 @@ async function openDetail(incidentId, status) {
  */
 async function generateReport(incidentId) {
   const sel = document.getElementById(`reportTypeSelect-${incidentId}`);
-  const aiSel = document.getElementById(`generateAiSelect-${incidentId}`);
+  if (!sel.value) return;
   const errEl = document.getElementById(`generateError-${incidentId}`);
   errEl.innerHTML = '';
-  if (!sel.value) { errEl.innerHTML = '<div class="error-box" style="margin-top:8px;">보고서 타입을 선택해주세요.</div>'; return; }
-  if (!aiSel.value) { errEl.innerHTML = '<div class="error-box" style="margin-top:8px;">AI를 선택해주세요.</div>'; return; }
-
-  const btn = document.querySelector(`#generateRow-${incidentId} .btn-primary`);
-  btn.disabled = true;
-  btn.textContent = '생성 중...';
 
   const res = await fetch(`/api/reports/${incidentId}/generated`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ report_type_id: sel.value, ai_provider: aiSel.value }),
+    body: JSON.stringify({ report_type_id: sel.value }),
   });
 
   if (res.ok) {
     closeModal('detailOverlay');
     await loadHistory();
     openDetail(incidentId, 'completed');
-  } else {
-    const data = await res.json();
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${data.detail}</div>`;
-    btn.disabled = false;
-    btn.textContent = '생성';
-  }
-}
-
-// 보고서 생성 모달 상태 저장
-let _reportGenIncidentId = '';
-let _reportGenAnalysis = {};
-
-/** 이력 목록에서 "보고서 생성" 버튼 클릭 시 보고서 생성 전용 모달을 연다.
- * @param {string} incidentId - 장애 이력 UUID
- */
-async function openReportGenModal(incidentId) {
-  const [incidentRes, typesRes] = await Promise.all([
-    fetch(`/api/reports/${incidentId}`),
-    fetch('/api/report-types'),
-  ]);
-  const incident = await incidentRes.json();
-  const types = await typesRes.json();
-
-  _reportGenIncidentId = incidentId;
-  _reportGenAnalysis = incident.analysis_result || {};
-
-  const genReports = incident.generated_reports || [];
-  const genListHTML = genReports.length
-    ? `<div class="report-list">${genReports.map(g => {
-        const gdt = new Date(g.created_at);
-        const gdStr = `${String(gdt.getMonth()+1).padStart(2,'0')}-${String(gdt.getDate()).padStart(2,'0')} ${String(gdt.getHours()).padStart(2,'0')}:${String(gdt.getMinutes()).padStart(2,'0')}`;
-        return `<div class="report-item">
-          <span class="report-item-name" onclick="openReportView('${incidentId}','${g.id}','${g.report_type_name}')">${escHtml(g.display_name || g.report_type_name)}</span>
-          <div class="report-item-right">
-            <span class="report-item-date">${gdStr}</span>
-            <a href="/api/reports/${incidentId}/generated/${g.id}/download" class="btn-link" style="font-size:12px;" download>다운로드</a>
-          </div>
-        </div>`;
-      }).join('')}</div>`
-    : '<div style="color:#8B8FA8;font-size:13px;margin-bottom:8px;">생성된 보고서가 없습니다.</div>';
-
-  const typeOptions = types.map(t => `<option value="${t.id}">${escHtml(t.name)}</option>`).join('');
-
-  // 사용 가능한 AI 제공사 목록 조회
-  const providersRes = await fetch('/api/available-providers');
-  const providers = await providersRes.json();
-  const providerOptions = providers.map(p =>
-    `<option value="${p}">${providerLabel(p)}</option>`
-  ).join('');
-
-  document.getElementById('reportGenContent').innerHTML = `
-    <div class="modal-meta" style="margin-bottom:4px;">파일명: ${escHtml(incident.log_filename)}</div>
-    <div class="modal-meta" style="margin-bottom:12px;">분석 AI: ${providerLabel(incident.ai_provider)}</div>
-    <hr class="modal-divider">
-    <div class="modal-section-title">생성된 보고서</div>
-    ${genListHTML}
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
-      <select id="reportGenTypeSelect" onchange="onReportTypeChange()"><option value="">보고서 타입 선택</option>${typeOptions}</select>
-      <select id="reportGenAiSelect"><option value="">보고서 작성 AI 선택</option>${providerOptions}</select>
-      <div style="text-align:right;">
-        <button class="btn-primary" onclick="submitReportGen('${incidentId}')">생성</button>
-      </div>
-    </div>
-    <div id="reportGenPreview"></div>
-    <div id="reportGenError"></div>`;
-
-  document.getElementById('reportGenOverlay').classList.add('open');
-}
-
-/** 보고서 타입 선택 시 해당 타입의 요구 항목을 분석 결과와 매핑하여 미리보기를 표시한다. */
-async function onReportTypeChange() {
-  const typeId = document.getElementById('reportGenTypeSelect').value;
-  const previewEl = document.getElementById('reportGenPreview');
-  if (!typeId) { previewEl.innerHTML = ''; return; }
-
-  previewEl.innerHTML = '<div style="color:#8B8FA8;font-size:13px;padding:8px 0;">항목을 불러오는 중...</div>';
-
-  const res = await fetch(`/api/report-types/${typeId}`);
-  const data = await res.json();
-  const requirements = (data.template && data.template.analysis && data.template.analysis.requirements) || [];
-
-  previewEl.innerHTML = renderRequirementsPreview(requirements, _reportGenAnalysis);
-}
-
-/** 보고서 타입의 요구 항목 목록과 분석 결과를 매핑하여 미리보기 테이블 HTML을 반환한다.
- * @param {Array} requirements - 보고서 요구 항목 배열 [{field, description}]
- * @param {Object} ar - 분석 결과 딕셔너리
- * @returns {string} 미리보기 HTML 문자열
- */
-function renderRequirementsPreview(requirements, ar) {
-  if (!requirements.length) return '<div style="color:#8B8FA8;font-size:13px;padding:8px 0;">등록된 요구 항목이 없습니다.</div>';
-
-  const rows = requirements.map(req => {
-    const value = mapRequirementToAnalysis(req.field, req.description || '', ar);
-    const valueHtml = value
-      ? `<span style="color:#C4C7D9;white-space:pre-wrap;">${escHtml(value)}</span>`
-      : `<span style="color:#4A4D5E;font-style:italic;">미도출</span>`;
-    return `<tr>
-      <td style="width:35%;padding:8px 12px;border-top:1px solid #2E3138;font-size:13px;color:#8B8FA8;vertical-align:top;">${escHtml(req.field)}</td>
-      <td style="padding:8px 12px;border-top:1px solid #2E3138;font-size:13px;vertical-align:top;">${valueHtml}</td>
-    </tr>`;
-  }).join('');
-
-  return `
-    <div class="modal-section-title" style="margin-top:14px;">보고서 항목 미리보기</div>
-    <div style="font-size:12px;color:#6B7090;margin-bottom:8px;">분석 결과를 바탕으로 채울 수 있는 항목을 표시합니다.</div>
-    <table style="width:100%;border-collapse:collapse;background:#141720;border-radius:6px;overflow:hidden;">
-      <thead>
-        <tr>
-          <th style="padding:8px 12px;background:#1A1F30;font-size:11px;font-weight:600;color:#6B7090;text-align:left;letter-spacing:.05em;">항목</th>
-          <th style="padding:8px 12px;background:#1A1F30;font-size:11px;font-weight:600;color:#6B7090;text-align:left;letter-spacing:.05em;">분석 결과</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>`;
-}
-
-/** 보고서 요구 항목명과 분석 결과를 키워드 매핑으로 연결하여 해당 값을 반환한다.
- * @param {string} fieldName - 요구 항목명
- * @param {string} description - 항목 설명
- * @param {Object} ar - 분석 결과 딕셔너리
- * @returns {string} 매핑된 분석 값 또는 빈 문자열
- */
-function mapRequirementToAnalysis(fieldName, description, ar) {
-  const text = (fieldName + ' ' + description).toLowerCase();
-  if (/원인|cause|발생\s*이유/.test(text)) return ar.cause || '';
-  if (/조치|action|대응|처리|해결/.test(text)) {
-    const items = ar.action_items;
-    return Array.isArray(items) ? items.map((v, i) => `${i+1}. ${v}`).join('\n') : (items || '');
-  }
-  if (/권고|재발|방지|recommendation|개선/.test(text)) return ar.recommendation || '';
-  if (/영향\s*범위|impact|영향도/.test(text)) return ar.impact || '';
-  if (/컴포넌트|component|서비스명|시스템/.test(text)) {
-    const comps = ar.affected_components;
-    return Array.isArray(comps) ? comps.join(', ') : (comps || '');
-  }
-  if (/근거|evidence|증거|로그|스택|트레이스/.test(text)) return ar.evidence || '';
-  if (/위치|location|클래스|메서드|서버|포트/.test(text)) return ar.error_location || '';
-  if (/발생\s*시각?|발생\s*시간|time|일시/.test(text)) return ar.incident_time || '';
-  if (/오류\s*[케유]이스?|error.type|유형|타입|분류/.test(text)) return ar.error_type || '';
-  if (/심각|severity|중요도|등급/.test(text)) return ar.severity || '';
-  return '';
-}
-
-/** 보고서 생성 모달에서 선택된 타입·AI로 보고서를 생성하고 모달 내 목록을 갱신한다.
- * @param {string} incidentId - 장애 이력 UUID
- */
-async function submitReportGen(incidentId) {
-  const typeSel = document.getElementById('reportGenTypeSelect');
-  const aiSel = document.getElementById('reportGenAiSelect');
-  const errEl = document.getElementById('reportGenError');
-  errEl.innerHTML = '';
-
-  if (!typeSel.value) {
-    errEl.innerHTML = '<div class="error-box" style="margin-top:8px;">보고서 타입을 선택해주세요.</div>';
-    return;
-  }
-  if (!aiSel.value) {
-    errEl.innerHTML = '<div class="error-box" style="margin-top:8px;">보고서 작성 AI를 선택해주세요.</div>';
-    return;
-  }
-
-  const btn = document.querySelector('#reportGenContent .btn-primary');
-  const origText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'AI 보고서 작성 중...';
-
-  const res = await fetch(`/api/reports/${incidentId}/generated`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ report_type_id: typeSel.value, ai_provider: aiSel.value }),
-  });
-
-  btn.disabled = false;
-  btn.textContent = origText;
-
-  if (res.ok) {
-    const created = await res.json();
-    await loadHistory();
-    await openReportGenModal(incidentId);
-    // 생성 직후 다운로드 안내
-    errEl.innerHTML = `<div style="margin-top:8px;padding:8px 12px;background:#14301F;border-radius:6px;font-size:13px;color:#22C55E;">
-      보고서가 생성되었습니다.
-      <a href="/api/reports/${incidentId}/generated/${created.id}/download"
-         style="color:#4F8EF7;margin-left:8px;text-decoration:none;font-weight:600;"
-         download>다운로드 ↓</a>
-    </div>`;
   } else {
     const data = await res.json();
     errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${data.detail}</div>`;
@@ -1871,32 +1351,15 @@ async function submitReportGen(incidentId) {
  */
 async function openReportView(incidentId, genId, typeName) {
   const res = await fetch(`/api/reports/${incidentId}/generated/${genId}`);
-  if (!res.ok) return;
   const data = await res.json();
   document.getElementById('reportViewTitle').textContent = typeName;
   const contentEl = document.getElementById('reportViewContent');
   contentEl.textContent = data.content;
-  const dlBtn = document.getElementById('reportViewDownloadBtn');
-  dlBtn.onclick = () => { window.location.href = `/api/reports/${incidentId}/generated/${genId}/download`; };
   document.getElementById('reportViewOverlay').classList.add('open');
   requestAnimationFrame(() => { contentEl.scrollTop = 0; });
 }
 
-/** 텍스트 내용을 파일로 다운로드한다.
- * @param {string} content - 다운로드할 텍스트 내용
- * @param {string} filename - 저장할 파일명
- */
-function downloadText(content, filename) {
-  const blob = new Blob([content], { type: 'text/plain; charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/** 생성된 보고서 삭제 확인 다이얼로그를 표시하고 확인 시 삭제 API를 호출한다.
+/** 생성된 보고서 삭제 확인 다이얼로그를 표시한다.
  * @param {string} incidentId - 장애 이력 UUID
  * @param {string} genId - 생성된 보고서 UUID
  * @param {string} typeName - 보고서 타입명
@@ -1915,7 +1378,6 @@ function confirmDeleteGenReport(incidentId, genId, typeName) {
 
 // ══ 관리: 보고서 타입 ══
 let selectedTypeFile = null;
-let currentTypeId = null;
 
 /** 등록된 보고서 타입 목록을 API에서 조회하여 테이블에 렌더링한다. */
 async function loadReportTypes() {
@@ -1930,371 +1392,27 @@ async function loadReportTypes() {
     const dt = new Date(t.created_at);
     const ds = formatDate(dt);
     return `<tr>
-      <td><span class="btn-link" onclick="openTypeDetail('${t.id}')">${t.name}</span></td>
-      <td style="color:#8B8FA8;font-size:13px;">${ds}</td>
-      <td style="text-align:right;">
+      <td><span class="btn-link" onclick="openReportTypeView('${t.id}','${t.name}')">${t.name}</span></td>
+      <td class="td-meta">${ds}</td>
+      <td class="text-right">
         <button class="btn-link-danger" onclick="confirmDeleteType('${t.id}','${t.name}')">삭제</button>
       </td>
     </tr>`;
   }).join('');
 }
 
-/** 보고서 타입 상세 모달을 열고 데이터를 렌더링한다.
+/** 보고서 타입의 양식 파일 전문을 뷰어 모달로 표시한다.
  * @param {string} typeId - 보고서 타입 UUID
+ * @param {string} name - 보고서 타입명
  */
-async function openTypeDetail(typeId) {
-  currentTypeId = typeId;
-  const [res, providersRes] = await Promise.all([
-    fetch(`/api/report-types/${typeId}`),
-    fetch('/api/available-providers'),
-  ]);
+async function openReportTypeView(typeId, name) {
+  const res = await fetch(`/api/report-types/${typeId}`);
   const data = await res.json();
-  const providers = await providersRes.json();
-
-  // 타입명 인라인 편집
-  const nameInput = document.getElementById('typeDetailNameInput');
-  nameInput.value = data.name;
-  nameInput.onfocus = () => { nameInput.style.borderBottomColor = '#5B7EF5'; };
-  nameInput.onblur = () => {
-    nameInput.style.borderBottomColor = 'transparent';
-    saveReportTypeName(typeId, nameInput.value);
-  };
-  nameInput.onkeydown = e => { if (e.key === 'Enter') nameInput.blur(); };
-
-  // 형식 파일 다운로드 링크
-  const tmplSpan = document.getElementById('typeDetailTemplateLink');
-  if (data.template) {
-    tmplSpan.innerHTML = `<a href="/api/report-types/${typeId}/template/download"
-      download="${data.template.filename}"
-      style="color:#8B8FA8;font-size:13px;text-decoration:none;" title="형식 파일 다운로드">
-      📄 ${data.template.filename}
-    </a>`;
-  } else {
-    tmplSpan.innerHTML = '';
-  }
-
-  // 형식 파일 분석 섹션
-  renderTemplateAnalysis(data.template);
-
-  // 종합 분석 섹션
-  renderSynthesis(data.synthesis_latest, data.synthesis_history || []);
-
-  // 완료 보고서 목록
-  renderCompletedReports(data.completed_reports || [], typeId, providers);
-
-  document.getElementById('typeDetailOverlay').classList.add('open');
-}
-
-/** 보고서 형식 파일 분석 내용을 접기/펼치기 섹션에 렌더링한다.
- * @param {Object|null} template - 형식 파일 분석 데이터
- */
-function renderTemplateAnalysis(template) {
-  const body = document.getElementById('templateAnalysisBody');
-  if (!template || !template.analysis) {
-    body.innerHTML = '<p style="color:#8B8FA8;font-size:13px;">형식 파일 분석 정보가 없습니다.</p>';
-    return;
-  }
-  const a = template.analysis;
-  const reqs = (a.requirements || []).map(r =>
-    `<tr><td style="font-weight:500;">${r.field}</td><td style="color:#C4C7D9;">${r.description || ''}</td></tr>`
-  ).join('');
-  body.innerHTML = `
-    <div class="analysis-label">목적</div>
-    <div class="analysis-value">${a.purpose || '-'}</div>
-    <div class="analysis-label" style="margin-top:12px;">요구사항 항목</div>
-    <div class="table-wrap" style="margin-top:6px;">
-      <table>
-        <thead><tr><th>항목</th><th>설명</th></tr></thead>
-        <tbody>${reqs || '<tr><td colspan="2" class="empty-state">항목 없음</td></tr>'}</tbody>
-      </table>
-    </div>
-    ${a.notes ? `<div class="analysis-label" style="margin-top:12px;">추가 분석</div><div class="analysis-value">${a.notes}</div>` : ''}
-  `;
-}
-
-/** 종합 분석 내용과 히스토리를 렌더링한다.
- * @param {Object|null} latest - 최신 종합 분석
- * @param {Array} history - 종합 분석 히스토리 전체
- * @param {Array} providers - 사용 가능한 AI 제공사 목록
- */
-/** 종합 분석 문자열·객체 필드를 읽기 좋은 HTML로 변환한다.
- * AI가 string 대신 object를 반환하는 경우도 처리한다.
- * @param {string|Object|Array} val - AI가 반환한 필드 값
- */
-function renderSynthesisField(val) {
-  if (!val) return '';
-  if (typeof val === 'string') return escHtml(val).replace(/\n/g, '<br>');
-  if (Array.isArray(val)) {
-    // 문자열 배열
-    if (val.length && typeof val[0] === 'string') return val.map(s => escHtml(s)).join('<br>');
-    // 객체 배열 — 키-값 나열
-    return val.map(item => {
-      if (typeof item === 'string') return escHtml(item);
-      return Object.entries(item).map(([k, v]) => `<strong>${escHtml(k)}:</strong> ${escHtml(String(v))}`).join(' / ');
-    }).join('<br>');
-  }
-  // 객체: 각 값을 줄별로 렌더링
-  return Object.entries(val).map(([k, v]) => {
-    if (Array.isArray(v)) {
-      const items = v.map(i => typeof i === 'string' ? escHtml(i) : escHtml(JSON.stringify(i))).join(', ');
-      return `<strong>${escHtml(k)}:</strong> ${items}`;
-    }
-    return `<strong>${escHtml(k)}:</strong> ${escHtml(String(v))}`;
-  }).join('<br>');
-}
-
-function renderSynthesis(latest, history) {
-  const updatedEl = document.getElementById('synthesisUpdatedAt');
-  const body = document.getElementById('synthesisBody');
-
-  if (!latest) {
-    updatedEl.textContent = '';
-    body.innerHTML = `<p style="color:#8B8FA8;font-size:13px;">완료 보고서의 종합 분석 반영 후 내용이 표시됩니다.</p>`;
-    return;
-  }
-
-  if (history.length > 0) {
-    const dt = new Date(history[0].created_at);
-    updatedEl.textContent = `최종 갱신: ${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-  }
-
-  const chips = (latest.key_requirements || []).map(k => {
-    const label = (typeof k === 'object' && k !== null) ? (k.field || '') : String(k);
-    const desc = (typeof k === 'object' && k !== null) ? (k.description || '') : '';
-    return `<span class="tag-chip" title="${desc}">${label}</span>`;
-  }).join('');
-
-  let histHtml = '';
-  if (history.length > 1) {
-    histHtml = '<div style="margin-top:16px;border-top:1px solid #2E3138;padding-top:12px;"><div style="font-size:12px;color:#8B8FA8;margin-bottom:8px;">히스토리</div>';
-    history.slice(1).forEach(h => {
-      const dt = new Date(h.created_at);
-      const ds = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-      histHtml += `<div class="synthesis-history-item collapsible-section" style="margin-bottom:8px;">
-        <button class="collapsible-toggle" style="font-size:13px;" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-          <span>▶</span> ${ds}
-        </button>
-        <div class="collapsible-body" style="display:none;">
-          <div class="analysis-label">요약</div><div class="analysis-value">${h.content.summary||''}</div>
-          <div class="analysis-label" style="margin-top:8px;">AI 지침</div><div class="analysis-value">${renderSynthesisField(h.content.ai_guidance)}</div>
-        </div>
-      </div>`;
-    });
-    histHtml += '</div>';
-  }
-
-  body.innerHTML = `
-    <div class="analysis-label">요약</div>
-    <div class="analysis-value">${latest.summary || ''}</div>
-    <div class="analysis-label" style="margin-top:12px;">공통 장애 패턴</div>
-    <div class="analysis-value">${renderSynthesisField(latest.common_patterns) || '-'}</div>
-    <div class="analysis-label" style="margin-top:12px;">핵심 요구사항</div>
-    <div style="margin-top:4px;">${chips || '<span style="color:#8B8FA8;font-size:13px;">없음</span>'}</div>
-    <div class="analysis-label" style="margin-top:12px;">AI 보고서 생성 지침</div>
-    <div class="analysis-value">${renderSynthesisField(latest.ai_guidance)}</div>
-    ${histHtml}
-  `;
-}
-
-
-/** 완료 보고서 목록을 카드 형식으로 렌더링한다.
- * @param {Array} reports - 완료 보고서 리스트
- * @param {string} typeId - 보고서 타입 UUID
- * @param {Array} providers - 사용 가능한 AI 제공사 목록
- */
-function renderCompletedReports(reports, typeId, providers) {
-  const container = document.getElementById('completedReportList');
-  const countEl = document.getElementById('completedReportCount');
-  countEl.textContent = `(${reports.length}개)`;
-
-  if (!reports.length) {
-    container.innerHTML = '<p style="color:#8B8FA8;font-size:13px;">등록된 완료 보고서가 없습니다.</p>';
-    return;
-  }
-
-  // 등록 순(오래된 순)으로 정렬하여 비불일치 보고서의 순차 반영 여부 판별
-  const sorted = [...reports].sort((a, b) => new Date(a.uploaded_at) - new Date(b.uploaded_at));
-  const validOrdered = sorted.filter(r => !r.is_mismatched);
-  // 각 report_id → 이전 비불일치가 모두 반영됐는지 여부
-  const canSynthesize = {};
-  let prevAllSynthesized = true;
-  for (const r of validOrdered) {
-    canSynthesize[r.id] = prevAllSynthesized;
-    if (!r.is_synthesized) prevAllSynthesized = false;
-  }
-
-  container.innerHTML = reports.map(r => {
-    const dt = new Date(r.uploaded_at);
-    const ds = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-    const a = r.analysis || {};
-    const nameStyle = r.is_mismatched ? 'class="mismatch-filename"' : '';
-    const mismatchBadge = r.is_mismatched ? `<span class="mismatch-badge">타입 불일치</span>` : '';
-
-    const reqsFilled = (a.requirements_filled || []).map(f =>
-      `<tr><td style="font-weight:500;">${escHtml(f.field)}</td><td style="color:#C4C7D9;">${escHtml(f.value||'미입력')}</td></tr>`
-    ).join('');
-
-    const addedFields = (a.added_fields || []).map(f =>
-      `<tr><td style="font-weight:500;color:#4F8EF7;">${escHtml(f.field)}</td><td style="color:#C4C7D9;">${escHtml(f.reason||'')}</td></tr>`
-    ).join('');
-
-    const removedFields = (a.removed_fields || []).map(f =>
-      `<tr><td style="font-weight:500;color:#F97316;">${escHtml(f.field)}</td><td style="color:#C4C7D9;">${escHtml(f.reason||'')}</td></tr>`
-    ).join('');
-
-    const futureReqs = (a.future_requirements || []).map(f =>
-      `<tr><td style="font-weight:500;">${escHtml(f.field)}</td><td style="color:#C4C7D9;">${escHtml(f.description||'')}</td></tr>`
-    ).join('');
-
-    const mismatchNote = r.is_mismatched
-      ? `<div style="background:#2D1B1B;border:1px solid #F56565;border-radius:6px;padding:10px 12px;margin-bottom:10px;">
-          <span style="color:#F56565;font-size:13px;">⚠ 해당 보고서 타입이 아닌 것으로 추론됩니다.</span>
-          ${a.mismatch_reason ? `<div style="color:#F56565;font-size:12px;margin-top:4px;">${escHtml(a.mismatch_reason)}</div>` : ''}
-        </div>` : '';
-
-    const fieldDiffSection = (addedFields || removedFields) ? `
-      <div class="analysis-label" style="margin-top:12px;">항목 변경 내역</div>
-      <div class="table-wrap" style="margin-top:6px;margin-bottom:12px;">
-        <table><thead><tr><th>항목</th><th>추론 이유</th></tr></thead>
-        <tbody>
-          ${addedFields ? `<tr><td colspan="2" style="color:#4F8EF7;font-size:11px;padding:4px 8px;background:#1A1D2E;">▲ 추가된 항목</td></tr>${addedFields}` : ''}
-          ${removedFields ? `<tr><td colspan="2" style="color:#F97316;font-size:11px;padding:4px 8px;background:#1A1D2E;">▼ 삭제된 항목</td></tr>${removedFields}` : ''}
-        </tbody></table>
-      </div>` : '';
-
-    const futureReqSection = futureReqs ? `
-      <div class="analysis-label" style="margin-top:12px;">추후 보고서 작성 요구사항</div>
-      <div class="table-wrap" style="margin-top:6px;margin-bottom:12px;">
-        <table><thead><tr><th>항목</th><th>작성 기준</th></tr></thead>
-        <tbody>${futureReqs}</tbody></table>
-      </div>` : '';
-
-    return `<div class="completed-card">
-      <div class="completed-card-header" onclick="toggleCard(this)">
-        <span>▶</span>
-        <a href="/api/completed-reports/${r.id}/download" download="${r.filename}"
-           ${nameStyle} style="font-size:14px;text-decoration:none;color:#22C55E;" onclick="event.stopPropagation()">
-          📄 ${escHtml(r.filename)}
-        </a>
-        ${r.is_synthesized ? `<span style="font-size:11px;font-weight:600;color:#22C55E;background:#14301F;border-radius:4px;padding:2px 7px;margin-left:6px;">종합 분석 완료</span>` : ''}
-        ${mismatchBadge}
-        <span style="flex:1;"></span>
-        <span style="font-size:12px;color:#8B8FA8;">${ds}</span>
-      </div>
-      <div class="completed-card-body">
-        ${mismatchNote}
-        ${reqsFilled ? `<div class="analysis-label">요구사항 채움</div>
-        <div class="table-wrap" style="margin-top:6px;margin-bottom:12px;">
-          <table><thead><tr><th>항목</th><th>내용</th></tr></thead>
-          <tbody>${reqsFilled}</tbody></table>
-        </div>` : ''}
-        ${fieldDiffSection}
-        ${futureReqSection}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px;">
-          <div><div class="analysis-label">오류 유형</div><div class="analysis-value">${escHtml(a.error_type||'-')}</div></div>
-          <div><div class="analysis-label">해결 방안</div><div class="analysis-value">${escHtml(a.solution||'-')}</div></div>
-        </div>
-        <div class="analysis-label">AI 참고 내용</div>
-        <div class="analysis-value">${escHtml(a.ai_reference||'-')}</div>
-        ${!r.is_mismatched ? (() => {
-          if (r.is_synthesized) {
-            return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #2E3138;">
-              <span style="font-size:12px;color:#22C55E;">✓ 종합 분석 반영됨</span>
-            </div>`;
-          }
-          const enabled = canSynthesize[r.id];
-          const disabledAttr = enabled ? '' : 'disabled';
-          const titleAttr = enabled ? '' : `title="이전 완료 보고서의 종합 분석이 먼저 반영되어야 합니다"`;
-          const provOpts = (providers || []).map(p =>
-            `<option value="${p}">${providerLabel(p)}</option>`
-          ).join('');
-          return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #2E3138;display:flex;align-items:center;gap:8px;">
-            <select id="synthAi_${r.id}" ${disabledAttr}
-              style="flex:1;padding:6px 10px;background:#1A1D23;border:1px solid #2E3138;border-radius:6px;color:#E2E4EF;font-size:13px;${enabled ? '' : 'opacity:0.45;cursor:not-allowed;'}">
-              <option value="">AI 선택</option>${provOpts}
-            </select>
-            <button class="btn-primary" ${disabledAttr} ${titleAttr}
-              style="white-space:nowrap;font-size:13px;padding:6px 14px;${enabled ? '' : 'opacity:0.45;cursor:not-allowed;'}"
-              onclick="synthesizeCompletedReport('${r.id}', this)">종합 분석 반영</button>
-          </div>`;
-        })() : ''}
-      </div>
-    </div>`;
-  }).join('');
-}
-
-/** 완료 보고서 1건을 종합 분석에 반영하고 결과를 갱신한다.
- * @param {string} reportId - 완료 보고서 UUID
- */
-async function synthesizeCompletedReport(reportId, btn) {
-  const aiSel = document.getElementById(`synthAi_${reportId}`);
-  const aiProvider = aiSel ? aiSel.value : '';
-  if (!aiProvider) {
-    alert('AI를 선택해주세요.');
-    return;
-  }
-  const origText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = '분석 중...';
-  try {
-    const res = await fetch(`/api/completed-reports/${reportId}/synthesize`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ai_provider: aiProvider }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(`종합 분석 반영 실패\n\n${data.detail || '알 수 없는 오류가 발생했습니다.'}`);
-      btn.disabled = false;
-      btn.textContent = origText;
-      return;
-    }
-    openTypeDetail(currentTypeId);
-  } catch (e) {
-    alert('종합 분석 반영 중 네트워크 오류가 발생했습니다.');
-    btn.disabled = false;
-    btn.textContent = origText;
-  }
-}
-
-/** 완료 보고서 카드 접기/펼치기를 토글한다.
- * @param {HTMLElement} header - 카드 헤더 요소
- */
-function toggleCard(header) {
-  const body = header.nextElementSibling;
-  const arrow = header.querySelector('span');
-  const isOpen = body.style.display !== 'none';
-  body.style.display = isOpen ? 'none' : 'block';
-  arrow.textContent = isOpen ? '▶' : '▼';
-}
-
-/** 접기/펼치기 섹션을 토글한다.
- * @param {string} sectionId - 섹션 컨테이너 ID
- */
-function toggleSection(sectionId) {
-  const section = document.getElementById(sectionId);
-  const btn = section.querySelector('.collapsible-toggle');
-  const body = section.querySelector('.collapsible-body');
-  const arrow = btn.querySelector('span');
-  const isOpen = body.style.display !== 'none';
-  body.style.display = isOpen ? 'none' : 'block';
-  arrow.textContent = isOpen ? '▶' : '▼';
-  btn.classList.toggle('open', !isOpen);
-}
-
-/** 보고서 타입명 변경을 서버에 저장한다.
- * @param {string} typeId - 보고서 타입 UUID
- * @param {string} name - 새 타입명
- */
-async function saveReportTypeName(typeId, name) {
-  const trimmed = name.trim();
-  if (!trimmed) return;
-  const res = await fetch(`/api/report-types/${typeId}/name`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: trimmed }),
-  });
-  if (res.ok) loadReportTypes();
+  document.getElementById('reportViewTitle').textContent = name;
+  const contentEl = document.getElementById('reportViewContent');
+  contentEl.textContent = data.template_content;
+  document.getElementById('reportViewOverlay').classList.add('open');
+  requestAnimationFrame(() => { contentEl.scrollTop = 0; });
 }
 
 /** 보고서 타입 삭제 확인 다이얼로그를 표시한다.
@@ -2311,7 +1429,6 @@ function confirmDeleteType(typeId, name) {
   document.getElementById('deleteConfirmOverlay').classList.add('open');
 }
 
-// ── 보고서 타입 등록 모달 ──
 const typeUploadArea = document.getElementById('typeUploadArea');
 const typeFileInput  = document.getElementById('typeFileInput');
 
@@ -2322,7 +1439,6 @@ typeUploadArea.addEventListener('drop', e => {
   if (e.dataTransfer.files[0]) handleTypeFile(e.dataTransfer.files[0]);
 });
 typeFileInput.addEventListener('change', () => { if (typeFileInput.files[0]) handleTypeFile(typeFileInput.files[0]); });
-document.getElementById('typeAiSelect').addEventListener('change', checkRegisterTypeReady);
 
 /** 등록 모달에서 선택된 파일을 변수에 저장하고 업로드 영역 UI를 갱신한다.
  * @param {File} file - 선택된 보고서 양식 파일 객체
@@ -2331,195 +1447,46 @@ function handleTypeFile(file) {
   selectedTypeFile = file;
   typeUploadArea.classList.add('has-file');
   document.getElementById('typeUploadText').innerHTML = `<div class="file-selected">✓ ${file.name}</div>`;
-  const nameInput = document.getElementById('typeNameInput');
-  if (!nameInput.value.trim()) {
-    nameInput.value = file.name.replace(/\.[^/.]+$/, '');
-  }
-  checkRegisterTypeReady();
+  document.getElementById('registerTypeBtn').disabled = false;
 }
 
-/** 파일·타입명·AI가 모두 입력됐을 때 등록 버튼을 활성화한다. */
-function checkRegisterTypeReady() {
-  const hasFile = !!(selectedTypeFile || typeFileInput.files[0]);
-  const hasAi = !!document.getElementById('typeAiSelect').value;
-  const hasName = !!document.getElementById('typeNameInput').value.trim();
-  document.getElementById('registerTypeBtn').disabled = !(hasFile && hasAi && hasName);
-}
-
-/** 보고서 타입 등록 모달을 초기 상태로 리셋하고 AI 목록을 채운 뒤 표시한다. */
-async function openRegisterTypeModal() {
+/** 보고서 타입 등록 모달을 초기 상태로 리셋하고 표시한다. */
+function openRegisterTypeModal() {
   selectedTypeFile = null;
   typeUploadArea.classList.remove('has-file');
-  document.getElementById('typeUploadText').innerHTML = '빈 양식 파일을 드래그하거나 클릭하여 선택하세요';
+  document.getElementById('typeUploadText').innerHTML = '파일을 드래그하거나 클릭하여 선택하세요';
   document.getElementById('registerTypeBtn').disabled = true;
   document.getElementById('registerTypeError').innerHTML = '';
-  document.getElementById('typeNameInput').value = '';
-  document.getElementById('typeNameError').textContent = '';
   typeFileInput.value = '';
-
-  const sel = document.getElementById('typeAiSelect');
-  sel.innerHTML = '<option value="">AI 선택</option>';
-  try {
-    const res = await fetch('/api/available-providers');
-    const providers = await res.json();
-    providers.forEach(p => {
-      const opt = document.createElement('option');
-      opt.value = p;
-      opt.textContent = providerLabel(p);
-      sel.appendChild(opt);
-    });
-    if (providers.length === 1) sel.value = providers[0];
-    checkRegisterTypeReady();
-  } catch (_) {}
-
   document.getElementById('registerTypeOverlay').classList.add('open');
 }
 
-/** 선택된 보고서 양식 파일을 AI 분석 후 서버에 업로드하여 보고서 타입으로 등록한다. */
+/** 선택된 보고서 양식 파일을 서버에 업로드하여 보고서 타입으로 등록한다. */
 async function submitReportType() {
   const file = selectedTypeFile || typeFileInput.files[0];
-  const name = document.getElementById('typeNameInput').value.trim();
-  const aiProvider = document.getElementById('typeAiSelect').value;
-  const errEl = document.getElementById('registerTypeError');
-
-  if (!name) { document.getElementById('typeNameError').textContent = '타입명을 입력해주세요.'; return; }
-  if (!aiProvider) { errEl.innerHTML = `<div class="error-box" style="margin-bottom:12px;">AI를 선택해주세요.</div>`; return; }
   if (!file) return;
-
   const btn = document.getElementById('registerTypeBtn');
   btn.disabled = true;
-  btn.textContent = '분석 중...';
-  errEl.innerHTML = '';
-
+  btn.textContent = '등록 중...';
   const formData = new FormData();
-  formData.append('name', name);
   formData.append('file', file);
-  formData.append('ai_provider', aiProvider);
-
   try {
     const res = await fetch('/api/report-types', { method: 'POST', body: formData });
     if (res.ok) {
-      const data = await res.json();
       closeModal('registerTypeOverlay');
       loadReportTypes();
-      if (data.warning) {
-        errEl.innerHTML = `<div style="margin-top:8px;padding:8px 12px;background:#27230D;border:1px solid #5C4A00;border-radius:6px;color:#EAB308;font-size:13px;">⚠ ${data.warning}</div>`;
-        document.getElementById('registerTypeOverlay').classList.add('open');
-      }
     } else {
       const data = await res.json();
-      if (data.detail && data.detail.includes('타입명')) {
-        document.getElementById('typeNameInput').style.borderColor = '#F56565';
-        document.getElementById('typeNameError').textContent = data.detail;
-      } else {
-        errEl.innerHTML = `<div class="error-box" style="margin-bottom:12px;">${data.detail}</div>`;
-      }
+      document.getElementById('registerTypeError').innerHTML =
+        `<div class="error-box" style="margin-bottom:12px;">${data.detail}</div>`;
       btn.disabled = false;
       btn.textContent = '등록';
     }
   } catch (e) {
-    errEl.innerHTML = `<div class="error-box" style="margin-bottom:12px;">네트워크 오류가 발생했습니다.</div>`;
-    btn.disabled = false;
-    btn.textContent = '등록';
-  }
-}
-
-// ── 완료보고서 등록 모달 ──
-let selectedCrFile = null;
-const crUploadArea = document.getElementById('crUploadArea');
-const crFileInput  = document.getElementById('crFileInput');
-
-crUploadArea.addEventListener('dragover', e => { e.preventDefault(); crUploadArea.classList.add('drag-over'); });
-crUploadArea.addEventListener('dragleave', () => crUploadArea.classList.remove('drag-over'));
-crUploadArea.addEventListener('drop', e => {
-  e.preventDefault(); crUploadArea.classList.remove('drag-over');
-  if (e.dataTransfer.files[0]) handleCrFile(e.dataTransfer.files[0]);
-});
-crFileInput.addEventListener('change', () => { if (crFileInput.files[0]) handleCrFile(crFileInput.files[0]); });
-document.getElementById('crAiSelect').addEventListener('change', checkCrReady);
-
-/** 완료보고서 모달에서 파일을 선택하고 UI를 갱신한다.
- * @param {File} file - 선택된 완료 보고서 파일
- */
-function handleCrFile(file) {
-  selectedCrFile = file;
-  crUploadArea.classList.add('has-file');
-  document.getElementById('crUploadText').innerHTML = `<div class="file-selected">✓ ${file.name}</div>`;
-  checkCrReady();
-}
-
-/** 파일과 AI가 모두 선택됐을 때 완료보고서 등록 버튼을 활성화한다. */
-function checkCrReady() {
-  const hasFile = !!(selectedCrFile || crFileInput.files[0]);
-  const hasAi = !!document.getElementById('crAiSelect').value;
-  document.getElementById('crSubmitBtn').disabled = !(hasFile && hasAi);
-}
-
-/** 완료보고서 등록 모달을 초기화하고 열어준다. */
-async function openCompletedReportModal() {
-  selectedCrFile = null;
-  crUploadArea.classList.remove('has-file');
-  document.getElementById('crUploadText').innerHTML = '작성된 보고서 파일을 드래그하거나 클릭하여 선택하세요';
-  const crBtn = document.getElementById('crSubmitBtn');
-  crBtn.disabled = true;
-  crBtn.textContent = '등록 및 분석';
-  document.getElementById('completedReportError').innerHTML = '';
-  crFileInput.value = '';
-
-  const sel = document.getElementById('crAiSelect');
-  sel.innerHTML = '<option value="">AI 선택</option>';
-  try {
-    const res = await fetch('/api/available-providers');
-    const providers = await res.json();
-    providers.forEach(p => {
-      const opt = document.createElement('option');
-      opt.value = p;
-      opt.textContent = providerLabel(p);
-      sel.appendChild(opt);
-    });
-    if (providers.length === 1) sel.value = providers[0];
-  } catch (_) {}
-
-  document.getElementById('completedReportOverlay').classList.add('open');
-}
-
-/** 완료 보고서를 서버에 업로드하고 AI 분석 결과를 상세 화면에 반영한다. */
-async function submitCompletedReport() {
-  const file = selectedCrFile || crFileInput.files[0];
-  const aiProvider = document.getElementById('crAiSelect').value;
-  if (!file || !aiProvider) return;
-
-  const btn = document.getElementById('crSubmitBtn');
-  btn.disabled = true;
-  btn.textContent = '분석 중...';
-
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('ai_provider', aiProvider);
-
-  try {
-    const res = await fetch(`/api/report-types/${currentTypeId}/completed-reports`, {
-      method: 'POST', body: formData,
-    });
-    if (res.ok) {
-      const data = await res.json();
-      btn.disabled = false;
-      btn.textContent = '등록 및 분석';
-      closeModal('completedReportOverlay');
-      openTypeDetail(currentTypeId);
-      loadReportTypes();
-    } else {
-      const data = await res.json();
-      document.getElementById('completedReportError').innerHTML =
-        `<div class="error-box" style="margin-bottom:12px;">${data.detail}</div>`;
-      btn.disabled = false;
-      btn.textContent = '등록 및 분석';
-    }
-  } catch (e) {
-    document.getElementById('completedReportError').innerHTML =
+    document.getElementById('registerTypeError').innerHTML =
       `<div class="error-box" style="margin-bottom:12px;">네트워크 오류가 발생했습니다.</div>`;
     btn.disabled = false;
-    btn.textContent = '등록 및 분석';
+    btn.textContent = '등록';
   }
 }
 

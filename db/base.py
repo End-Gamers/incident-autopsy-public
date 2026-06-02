@@ -48,24 +48,6 @@ class BaseDBRepo(ABC):
             data: 수정할 필드 딕셔너리
         """
 
-    @abstractmethod
-    def delete_incident(self, incident_id: str):
-        """장애 분석 이력과 연관된 생성 보고서를 삭제한다.
-
-        Args:
-            incident_id: 이력 UUID
-        """
-
-    @abstractmethod
-    def get_incident_log_bytes(self, incident_id: str) -> dict | None:
-        """특정 이력의 원본 로그 파일 바이트를 반환한다 (다운로드용).
-
-        Args:
-            incident_id: 이력 UUID
-        Returns:
-            {log_filename, log_file_bytes, log_file_mime} 딕셔너리 또는 None
-        """
-
     # ── api_settings ──
 
     @abstractmethod
@@ -133,134 +115,11 @@ class BaseDBRepo(ABC):
             type_id: 타입 UUID
         """
 
-    @abstractmethod
-    def find_type_by_hash(self, req_hash: str) -> dict | None:
-        """req_hash가 일치하는 보고서 타입을 반환한다.
-
-        Args:
-            req_hash: 요구사항 필드명 해시 (8자리)
-        Returns:
-            타입 딕셔너리 또는 None
-        """
-
-    @abstractmethod
-    def create_report_type_with_hash(
-        self, name: str, content: str, requirements: list, req_hash: str
-    ) -> str:
-        """신규 보고서 타입을 생성하고 ID를 반환한다.
-
-        Args:
-            name: 타입명 (첫 파일명)
-            content: 첫 파일 내용
-            requirements: 필드명만 포함한 요구사항 리스트 (그룹화용)
-            req_hash: 요구사항 해시
-        Returns:
-            생성된 타입 ID
-        """
-
-    @abstractmethod
-    def add_type_file(
-        self, type_id: str, filename: str, content: str, requirements: list
-    ) -> dict:
-        """보고서 타입에 파일을 추가하고 파일 레코드를 반환한다.
-
-        Args:
-            type_id: 보고서 타입 UUID
-            filename: 파일명
-            content: 파일 내용
-            requirements: 파일별 요구사항(값 포함) 리스트
-        Returns:
-            생성된 파일 레코드 딕셔너리
-        """
-
-    @abstractmethod
-    def get_type_files(self, type_id: str) -> list:
-        """보고서 타입에 속한 파일 목록을 반환한다.
-
-        Args:
-            type_id: 보고서 타입 UUID
-        Returns:
-            파일 레코드 딕셔너리 리스트 (requirements 포함)
-        """
-
-    @abstractmethod
-    def get_type_file(self, file_id: str) -> dict | None:
-        """특정 파일 레코드를 반환한다.
-
-        Args:
-            file_id: 파일 UUID
-        Returns:
-            파일 레코드 딕셔너리 또는 None
-        """
-
-    @abstractmethod
-    def update_report_type_name(self, type_id: str, name: str) -> bool:
-        """보고서 타입명을 수정한다.
-
-        Args:
-            type_id: 보고서 타입 UUID
-            name: 새 타입명
-        Returns:
-            수정 성공 여부
-        """
-
-    @abstractmethod
-    def get_type_name_exists(self, name: str, exclude_id: str = "") -> bool:
-        """동일한 보고서 타입명이 존재하는지 확인한다."""
-
-    @abstractmethod
-    def create_report_type_with_template(
-        self, name: str, file_bytes: bytes, file_mime: str,
-        filename: str, analysis: dict
-    ) -> tuple:
-        """신규 보고서 타입과 형식 파일을 생성하고 (type_id, template_id)를 반환한다."""
-
-    @abstractmethod
-    def get_template_by_type(self, type_id: str) -> dict | None:
-        """보고서 타입의 형식 파일 정보를 반환한다."""
-
-    @abstractmethod
-    def get_template_bytes(self, type_id: str) -> dict | None:
-        """형식 파일 다운로드용 바이트와 메타 정보를 반환한다."""
-
-    @abstractmethod
-    def create_completed_report(
-        self, type_id: str, filename: str, file_bytes: bytes,
-        file_mime: str, analysis: dict, is_mismatched: bool
-    ) -> dict:
-        """완료 보고서를 저장하고 레코드를 반환한다."""
-
-    @abstractmethod
-    def get_completed_reports(self, type_id: str) -> list:
-        """보고서 타입의 완료 보고서 목록을 최신순으로 반환한다."""
-
-    @abstractmethod
-    def get_completed_report_bytes(self, report_id: str) -> dict | None:
-        """완료 보고서 다운로드용 바이트와 메타 정보를 반환한다."""
-
-    @abstractmethod
-    def delete_completed_report(self, report_id: str) -> bool:
-        """완료 보고서를 삭제한다."""
-
-    @abstractmethod
-    def get_completed_analyses(self, type_id: str) -> list:
-        """종합 분석용 완료 보고서 분석 결과 목록을 반환한다."""
-
-    @abstractmethod
-    def create_synthesis(self, type_id: str, content: dict, replace: bool = False) -> dict:
-        """종합 분석 결과를 저장하고 반환한다. replace=True이면 기존 히스토리를 모두 대체한다."""
-
-    @abstractmethod
-    def get_synthesis_history(self, type_id: str) -> list:
-        """종합 분석 히스토리를 최신순으로 반환한다."""
-
     # ── generated_reports ──
 
     @abstractmethod
     def create_generated_report(
-        self, incident_id: str, type_id: str, type_name: str, content: str,
-        file_bytes: bytes | None = None, file_mime: str = "",
-        file_ext: str = ".txt", ai_provider: str = "",
+        self, incident_id: str, type_id: str, type_name: str, content: str
     ) -> dict:
         """생성된 보고서를 저장하고 반환한다.
 
@@ -268,23 +127,9 @@ class BaseDBRepo(ABC):
             incident_id: 장애 이력 UUID
             type_id: 보고서 타입 UUID
             type_name: 보고서 타입명 스냅샷
-            content: 보고서 전문 텍스트
-            file_bytes: 생성된 파일 바이너리 (다운로드용)
-            file_mime: 파일 MIME 타입
-            file_ext: 파일 확장자
-            ai_provider: 생성에 사용한 AI 제공사
+            content: 보고서 전문
         Returns:
             저장된 보고서 딕셔너리
-        """
-
-    @abstractmethod
-    def get_generated_report_bytes(self, gen_id: str) -> dict | None:
-        """생성된 보고서의 파일 바이트와 메타 정보를 반환한다 (다운로드용).
-
-        Args:
-            gen_id: 생성된 보고서 UUID
-        Returns:
-            {file_bytes, file_mime, file_ext, report_type_name} 딕셔너리 또는 None
         """
 
     @abstractmethod
