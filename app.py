@@ -304,101 +304,16 @@ def _extract_report_title(filled_text: str) -> str:
         if not stripped or len(stripped) < 5:
             continue
         return stripped
-    return ""MIME_MAP = {
+    return ""
+
+
+MIME_MAP = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".md": "text/plain; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
 }
 
-
-@app.get("/api/report-types")
-def get_report_types():
-    """등록된 보고서 타입 목록을 반환한다 (형식 파일명 포함)."""
-    return db.get_report_types()
-
-
-@app.post("/api/report-types")
-async def create_report_type(
-    name: str = Form(...),
-    file: UploadFile = File(...),
-    ai_provider: str = Form(...),
-):
-    """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
-
-    Args:
-        name: 보고서 타입명 (사용자 입력)
-        file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
-        ai_provider: 분석에 사용할 AI 제공사 식별자
-    """
-    name = name.strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="보고서 타입명을 입력해주세요.")
-    if db.get_type_name_exists(name):
-        raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
-    if not ai_provider:
-        raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
-
-    api_key = settings_service.get_api_key(ai_provider)
-    if not api_key:
-        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
-
-    file_bytes = await file.read()
-    ext = os.path.splitext(file.filename)[1].lower()
-    file_mime = MIME_MAP.get(ext, "application/octet-stream")
-
-    try:
-        text = report_parser.parse(file_bytes, file.filename)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-    try:
-        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"보고서 분석 중 오류가 발생했습니다. ({e})")
-
-    if analysis.get("notes") == "분석 실패":
-        raise HTTPException(status_code=500, detail="AI가 양식을 분석하지 못했습니다. 다시 시도해주세요.")
-
-    if not analysis.get("is_blank_form", True):
-        raise HTTPException(
-            status_code=400,
-            detail="내용이 입력된 파일은 등록할 수 없습니다. 빈 양식 파일을 업로드해주세요.",
-        )
-
-    type_id, _ = db.create_report_type_with_template(
-        name, file_bytes, file_mime, file.filename, analysis
-    )
-    result: dict = {"id": type_id, "name": name}
-    if not analysis.get("requirements"):
-        result["warning"] = "AI가 요구사항 항목을 추출하지 못했습니다. 완료 보고서 등록 후 종합 분석을 실행하세요."
-    return result
-
-
-@app.get("/api/report-types/{type_id}")
-def get_report_type(type_id: str):
-    """보고서 타입 상세를 반환한다 (형식 파일 분석 + 완료 보고서 + 종합 분석 포함).
-
-    Args:
-        type_id: 타입 UUID
-    """
-    report_type = db.get_report_type(type_id)
-    if not report_type:
-        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-
-    template = db.get_template_by_type(type_id)
-    completed = db.get_completed_reports(type_id)
-    synthesis_list = db.get_synthesis_history(type_id)
-
-    return {
-        "id": report_type["id"],
-        "name": report_type["name"],
-        "template": template,
-        "completed_reports": completed,
-        "synthesis_latest": synthesis_list[0]["content"] if synthesis_list else None,
-        "synthesis_count": len(synthesis_list),
-        "synthesis_history": synthesis_list,
-    }
 
 
 @app.patch("/api/report-types/{type_id}/name")
@@ -418,18 +333,6 @@ def update_report_type_name(type_id: str, body: dict):
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
     return {"ok": True, "name": name}
 
-
-@app.delete("/api/report-types/{type_id}")
-def delete_report_type(type_id: str):
-    """보고서 타입과 연결된 모든 데이터를 삭제한다.
-
-    Args:
-        type_id: 타입 UUID
-    """
-    if not db.get_report_type(type_id):
-        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    db.delete_report_type(type_id)
-    return {"ok": True}
 
 
 @app.get("/api/report-types/{type_id}/template/download")
@@ -656,13 +559,6 @@ def retry_synthesis(type_id: str, body: dict):
 
     return db.create_synthesis(type_id, synthesis, replace=True)
 
-
-# ── 사용 가능한 AI 제공사 ──
-
-@app.get("/api/available-providers")
-def get_available_providers():
-    """API 키가 등록된 AI 제공사 목록을 반환한다."""
-    return settings_service.get_available_providers()
 
 
 if __name__ == "__main__":

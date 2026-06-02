@@ -258,6 +258,80 @@ def delete_generated_report(report_id: str, gen_id: str):
     return {"ok": True}
 
 
+@router.get("/api/reports/{report_id}/log/download")
+def download_log(report_id: str):
+    """특정 이력의 원본 로그 파일을 다운로드한다.
+
+    Args:
+        report_id: 이력 UUID
+    """
+    from urllib.parse import quote
+    row = db.get_incident_log_bytes(report_id)
+    if not row or not row.get("log_file_bytes"):
+        raise HTTPException(status_code=404, detail="저장된 로그 파일이 없습니다.")
+    filename = row["log_filename"] or "log.txt"
+    encoded = quote(filename, safe="")
+    return Response(
+        content=row["log_file_bytes"],
+        media_type=row.get("log_file_mime") or "text/plain",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@router.get("/api/reports/{report_id}/generated/{gen_id}/download")
+def download_generated_report(report_id: str, gen_id: str):
+    """생성된 보고서 파일을 다운로드한다. 파일 바이트가 없으면 텍스트로 폴백한다.
+
+    Args:
+        report_id: 장애 이력 UUID
+        gen_id: 생성된 보고서 UUID
+    """
+    import re as _re
+    from urllib.parse import quote
+    row = db.get_generated_report_bytes(gen_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="보고서를 찾을 수 없습니다.")
+
+    report_title = ""
+    slug = _re.sub(r'[\\/:*?"<>|]', "", report_title)
+    slug = _re.sub(r"\s+", " ", slug).strip()[:40]
+    base_name = slug if slug else (row.get("report_type_name") or "보고서")
+
+    if row.get("file_bytes"):
+        ext = row.get("file_ext") or ".txt"
+        filename = f"{base_name}{ext}"
+        mime = row.get("file_mime") or "text/plain; charset=utf-8"
+        content_bytes = row["file_bytes"]
+    else:
+        report = db.get_generated_report(report_id, gen_id)
+        if not report:
+            raise HTTPException(status_code=404, detail="보고서를 찾을 수 없습니다.")
+        filename = f"{base_name}.txt"
+        mime = "text/plain; charset=utf-8"
+        content_bytes = (report.get("content") or "").encode("utf-8")
+
+    encoded = quote(filename, safe="")
+    return Response(
+        content=content_bytes,
+        media_type=mime,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@router.delete("/api/reports/{report_id}")
+def delete_incident(report_id: str):
+    """장애 분석 이력과 연관된 생성 보고서를 삭제한다.
+
+    Args:
+        report_id: 장애 이력 UUID
+    """
+    incident = db.get_incident(report_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    db.delete_incident(report_id)
+    return {"ok": True}
+
+
 # ── 설정 ──────────────────────────────────────────────────────────────────
 
 @router.get("/api/settings")
@@ -379,6 +453,9 @@ async def create_report_type(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"보고서 분석 중 오류가 발생했습니다. ({e})")
 
+    if analysis.get("notes") == "분석 실패":
+        raise HTTPException(status_code=500, detail="AI가 양식을 분석하지 못했습니다. 다시 시도해주세요.")
+
     if not analysis.get("is_blank_form", True):
         raise HTTPException(
             status_code=400,
@@ -388,7 +465,10 @@ async def create_report_type(
     type_id, _ = db.create_report_type_with_template(
         name, file_bytes, file_mime, file.filename, analysis
     )
-    return {"id": type_id, "name": name}
+    result: dict = {"id": type_id, "name": name}
+    if not analysis.get("requirements"):
+        result["warning"] = "AI가 요구사항 항목을 추출하지 못했습니다. 완료 보고서 등록 후 종합 분석을 실행하세요."
+    return result
 
 
 @router.get("/api/report-types/{type_id}")
