@@ -204,6 +204,148 @@ background: #7F1D1D;
 background: #1e1b4b;
 ```
 
+### 접기/펼치기 섹션 (Collapsible)
+```css
+/* 컨테이너 */
+border: 1px solid #2E3138;
+border-radius: 8px;
+overflow: hidden;
+margin-bottom: 12px;
+
+/* 토글 버튼 */
+width: 100%;
+background: #1C1F2E;
+color: #C4C7D9;
+font-size: 14px;
+font-weight: 600;
+padding: 12px 16px;
+text-align: left;
+cursor: pointer;
+/* 호버·열림 시 */
+background: #22263A;
+
+/* 본문 */
+padding: 14px 16px;
+background: #141720;
+```
+
+### 완료 보고서 카드
+```css
+/* 카드 컨테이너 */
+border: 1px solid #2E3138;
+border-radius: 8px;
+margin-bottom: 10px;
+
+/* 카드 헤더 (클릭 가능) */
+display: flex;
+align-items: center;
+padding: 10px 14px;
+background: #1C1F2E;
+cursor: pointer;
+/* 호버 시 */
+background: #22263A;
+
+/* 카드 본문 */
+padding: 14px 16px;
+background: #141720;
+```
+
+### 다운로드 링크 (완료 보고서 파일명)
+```css
+color: #22C55E;      /* 성공/완료 계열 초록색 */
+text-decoration: none;
+/* 타입 불일치 시 */
+color: #F56565 !important;
+```
+
+### 타입 불일치 배지
+```css
+background: #2D1B1B;
+border: 1px solid #F56565;
+color: #F56565;
+font-size: 11px;
+padding: 2px 8px;
+border-radius: 4px;
+```
+
+### 분석 레이블 / 값
+```css
+/* 레이블 */
+font-size: 11px;
+color: #8B8FA8;
+font-weight: 600;
+text-transform: uppercase;
+letter-spacing: 0.05em;
+margin-bottom: 4px;
+
+/* 값 */
+font-size: 13px;
+color: #C4C7D9;
+line-height: 1.6;
+white-space: pre-wrap;
+```
+
+### 태그 칩 (핵심 요구사항 목록)
+```css
+display: inline-block;
+background: #22263A;
+border: 1px solid #2E3138;
+color: #8B8FA8;
+font-size: 11px;
+padding: 2px 8px;
+border-radius: 12px;
+margin: 2px;
+```
+
+### 심각도 배지 (Severity)
+```css
+/* Critical */
+background: #2D1B1B; color: #EF4444;
+/* High */
+background: #2D1F0F; color: #F97316;
+/* Medium */
+background: #27230D; color: #EAB308;
+/* Low */
+background: #14301F; color: #22C55E;
+```
+CSS 클래스명: `badge-critical`, `badge-high`, `badge-medium`, `badge-low`
+
+### 분석 결과 그리드 (로그 분석 결과 화면)
+```css
+/* 그리드 컨테이너 */
+background: #141720;
+border-radius: 8px;
+padding: 16px;
+
+/* 행 */
+display: flex; gap: 0;
+padding: 10px 0;
+border-bottom: 1px solid #2E3138;
+
+/* 레이블 열 */
+font-size: 12px; color: #8B8FA8; font-weight: 600;
+text-transform: uppercase; letter-spacing: .05em;
+min-width: 120px;
+
+/* 값 열 */
+font-size: 13px; color: #C4C7D9;
+line-height: 1.6; white-space: pre-wrap;
+```
+
+### 즉시 조치 목록 (action-list)
+```css
+list-style: none;
+li::before { content: attr(data-num); background: #22263A; border-radius: 4px; padding: 1px 6px; color: #8B8FA8; }
+```
+
+### 보고서 항목 채우기 테이블 (report-fields-table)
+```css
+/* 헤더 */
+background: #141720; color: #8B8FA8; font-size: 11px;
+/* 빈 항목 */
+color: #4A4D5E; font-style: italic;
+```
+
 ---
 
 ## 4. 타이포그래피
