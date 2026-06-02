@@ -297,6 +297,55 @@ border-radius: 12px;
 margin: 2px;
 ```
 
+### 심각도 배지 (Severity)
+```css
+/* Critical */
+background: #2D1B1B; color: #EF4444;
+/* High */
+background: #2D1F0F; color: #F97316;
+/* Medium */
+background: #27230D; color: #EAB308;
+/* Low */
+background: #14301F; color: #22C55E;
+```
+CSS 클래스명: `badge-critical`, `badge-high`, `badge-medium`, `badge-low`
+
+### 분석 결과 그리드 (로그 분석 결과 화면)
+```css
+/* 그리드 컨테이너 */
+background: #141720;
+border-radius: 8px;
+padding: 16px;
+
+/* 행 */
+display: flex; gap: 0;
+padding: 10px 0;
+border-bottom: 1px solid #2E3138;
+
+/* 레이블 열 */
+font-size: 12px; color: #8B8FA8; font-weight: 600;
+text-transform: uppercase; letter-spacing: .05em;
+min-width: 120px;
+
+/* 값 열 */
+font-size: 13px; color: #C4C7D9;
+line-height: 1.6; white-space: pre-wrap;
+```
+
+### 즉시 조치 목록 (action-list)
+```css
+list-style: none;
+li::before { content: attr(data-num); background: #22263A; border-radius: 4px; padding: 1px 6px; color: #8B8FA8; }
+```
+
+### 보고서 항목 채우기 테이블 (report-fields-table)
+```css
+/* 헤더 */
+background: #141720; color: #8B8FA8; font-size: 11px;
+/* 빈 항목 */
+color: #4A4D5E; font-style: italic;
+```
+
 ---
 
 ## 4. 타이포그래피

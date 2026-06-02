@@ -120,6 +120,34 @@ class SQLiteRepo(BaseDBRepo):
                     )
                 except Exception:
                     pass
+            # 기존 DB 호환: incident_reports에 신규 컬럼 없으면 추가
+            for col in [
+                ("error_type", "TEXT DEFAULT ''"),
+                ("severity", "TEXT DEFAULT ''"),
+                ("log_file_bytes", "BLOB"),
+                ("log_file_mime", "TEXT DEFAULT ''"),
+            ]:
+                try:
+                    conn.execute(f"ALTER TABLE incident_reports ADD COLUMN {col[0]} {col[1]}")
+                except Exception:
+                    pass
+            # 기존 DB 호환: generated_reports에 신규 컬럼 없으면 추가
+            for col in [
+                ("file_bytes", "BLOB"),
+                ("file_mime", "TEXT DEFAULT ''"),
+                ("file_ext", "TEXT DEFAULT '.txt'"),
+                ("ai_provider", "TEXT DEFAULT ''"),
+                ("display_name", "TEXT DEFAULT ''"),
+            ]:
+                try:
+                    conn.execute(f"ALTER TABLE generated_reports ADD COLUMN {col[0]} {col[1]}")
+                except Exception:
+                    pass
+            # 기존 DB 호환: completed_reports에 is_synthesized 컬럼 없으면 추가
+            try:
+                conn.execute("ALTER TABLE completed_reports ADD COLUMN is_synthesized INTEGER NOT NULL DEFAULT 0")
+            except Exception:
+                pass
 
     def _connect(self) -> sqlite3.Connection:
         """SQLite 연결을 반환한다."""
@@ -138,39 +166,50 @@ class SQLiteRepo(BaseDBRepo):
         """장애 분석 이력을 생성하고 생성된 ID를 반환한다.
 
         Args:
-            data: log_filename, ai_provider, status, analysis_result, report_content
+            data: log_filename, ai_provider, status, analysis_result, report_content,
+                  log_file_bytes (선택), log_file_mime (선택)
         Returns:
             생성된 이력 ID
         """
         incident_id = data.get("id") or str(uuid.uuid4())
+        analysis = data.get("analysis_result") or {}
+        error_type = analysis.get("error_type", "") if isinstance(analysis, dict) else ""
+        severity = analysis.get("severity", "") if isinstance(analysis, dict) else ""
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO incident_reports
                    (id, created_at, log_filename, ai_provider, status,
-                    analysis_result, report_content, rag_context)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    analysis_result, report_content, error_type, severity,
+                    log_file_bytes, log_file_mime)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     incident_id,
                     self._now(),
                     data["log_filename"],
                     data["ai_provider"],
                     data["status"],
-                    json.dumps(data.get("analysis_result"), ensure_ascii=False),
+                    json.dumps(analysis, ensure_ascii=False),
                     data.get("report_content"),
-                    data.get("rag_context"),
+                    error_type,
+                    severity,
+                    data.get("log_file_bytes"),
+                    data.get("log_file_mime", ""),
                 ),
             )
         return incident_id
 
     def get_incidents(self) -> list:
-        """장애 분석 이력 목록을 최신순으로 반환한다 (보고서 건수 포함).
+        """장애 분석 이력 목록을 최신순으로 반환한다 (보고서 건수, 로그 파일 존재 여부 포함).
 
         Returns:
-            이력 딕셔너리 리스트
+            이력 딕셔너리 리스트 (log_file_bytes 제외)
         """
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT r.*,
+                """SELECT r.id, r.created_at, r.log_filename, r.ai_provider, r.status,
+                          r.analysis_result, r.report_content, r.error_type, r.severity,
+                          CASE WHEN r.log_file_bytes IS NOT NULL AND length(r.log_file_bytes) > 0
+                               THEN 1 ELSE 0 END AS has_log_file,
                           COUNT(g.id) AS generated_report_count
                    FROM incident_reports r
                    LEFT JOIN generated_reports g ON g.incident_id = r.id
@@ -180,7 +219,7 @@ class SQLiteRepo(BaseDBRepo):
         return [dict(row) for row in rows]
 
     def get_incident(self, incident_id: str) -> dict | None:
-        """특정 장애 분석 이력을 반환한다.
+        """특정 장애 분석 이력을 반환한다 (log_file_bytes 제외).
 
         Args:
             incident_id: 이력 UUID
@@ -189,7 +228,27 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM incident_reports WHERE id = ?", (incident_id,)
+                """SELECT id, created_at, log_filename, ai_provider, status,
+                          analysis_result, report_content, error_type, severity,
+                          CASE WHEN log_file_bytes IS NOT NULL AND length(log_file_bytes) > 0
+                               THEN 1 ELSE 0 END AS has_log_file
+                   FROM incident_reports WHERE id = ?""",
+                (incident_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_incident_log_bytes(self, incident_id: str) -> dict | None:
+        """특정 이력의 원본 로그 파일 바이트를 반환한다 (다운로드용).
+
+        Args:
+            incident_id: 이력 UUID
+        Returns:
+            {log_filename, log_file_bytes, log_file_mime} 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT log_filename, log_file_bytes, log_file_mime FROM incident_reports WHERE id = ?",
+                (incident_id,),
             ).fetchone()
         return dict(row) if row else None
 
@@ -209,6 +268,16 @@ class SQLiteRepo(BaseDBRepo):
             conn.execute(
                 f"UPDATE incident_reports SET {fields} WHERE id = ?", values
             )
+
+    def delete_incident(self, incident_id: str):
+        """장애 분석 이력과 연관된 생성 보고서를 삭제한다.
+
+        Args:
+            incident_id: 이력 UUID
+        """
+        with self._connect() as conn:
+            conn.execute("DELETE FROM generated_reports WHERE incident_id = ?", (incident_id,))
+            conn.execute("DELETE FROM incident_reports WHERE id = ?", (incident_id,))
 
     # ── api_settings ──
 
@@ -447,7 +516,7 @@ class SQLiteRepo(BaseDBRepo):
         import json as _json
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT id, type_id, filename, file_mime, analysis, is_mismatched, uploaded_at
+                """SELECT id, type_id, filename, file_mime, analysis, is_mismatched, is_synthesized, uploaded_at
                    FROM completed_reports WHERE type_id = ?
                    ORDER BY uploaded_at DESC""",
                 (type_id,),
@@ -460,8 +529,67 @@ class SQLiteRepo(BaseDBRepo):
             except Exception:
                 d["analysis"] = {}
             d["is_mismatched"] = bool(d["is_mismatched"])
+            d["is_synthesized"] = bool(d.get("is_synthesized", 0))
             result.append(d)
         return result
+
+    def get_completed_report(self, report_id: str) -> dict | None:
+        """완료 보고서 단건을 반환한다 (file_bytes 제외).
+
+        Args:
+            report_id: 완료 보고서 UUID
+        Returns:
+            완료 보고서 딕셔너리 또는 None
+        """
+        import json as _json
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, type_id, filename, file_mime, analysis, is_mismatched, is_synthesized, uploaded_at FROM completed_reports WHERE id = ?",
+                (report_id,),
+            ).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        try:
+            d["analysis"] = _json.loads(d["analysis"])
+        except Exception:
+            d["analysis"] = {}
+        d["is_mismatched"] = bool(d["is_mismatched"])
+        d["is_synthesized"] = bool(d.get("is_synthesized", 0))
+        return d
+
+    def mark_completed_report_synthesized(self, report_id: str) -> None:
+        """완료 보고서를 종합 분석 반영 완료 상태로 표시한다.
+
+        Args:
+            report_id: 완료 보고서 UUID
+        """
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE completed_reports SET is_synthesized = 1 WHERE id = ?",
+                (report_id,),
+            )
+
+    def get_non_mismatched_completed_reports_asc(self, type_id: str) -> list:
+        """불일치 제외 완료 보고서를 등록 순(오래된 순)으로 반환한다 (종합 분석 순서 검증용).
+
+        Args:
+            type_id: 보고서 타입 UUID
+        Returns:
+            {"id", "filename", "is_synthesized", "uploaded_at"} 리스트
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT id, filename, is_synthesized, uploaded_at
+                   FROM completed_reports
+                   WHERE type_id = ? AND (is_mismatched IS NULL OR is_mismatched = 0)
+                   ORDER BY uploaded_at ASC""",
+                (type_id,),
+            ).fetchall()
+        return [
+            {**dict(row), "is_synthesized": bool(row["is_synthesized"])}
+            for row in rows
+        ]
 
     def get_completed_report_bytes(self, report_id: str) -> dict | None:
         """완료 보고서의 파일 바이트와 메타 정보를 반환한다 (다운로드용).
@@ -507,6 +635,7 @@ class SQLiteRepo(BaseDBRepo):
 
     def get_completed_analyses(self, type_id: str) -> list:
         """보고서 타입의 완료 보고서 분석 결과 목록을 반환한다 (종합 분석용).
+        양식 불일치(is_mismatched) 보고서는 제외한다.
 
         Args:
             type_id: 보고서 타입 UUID
@@ -516,7 +645,7 @@ class SQLiteRepo(BaseDBRepo):
         import json as _json
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT analysis FROM completed_reports WHERE type_id = ? ORDER BY uploaded_at ASC",
+                "SELECT analysis FROM completed_reports WHERE type_id = ? AND (is_mismatched IS NULL OR is_mismatched = 0) ORDER BY uploaded_at ASC",
                 (type_id,),
             ).fetchall()
         result = []
@@ -529,12 +658,13 @@ class SQLiteRepo(BaseDBRepo):
 
     # ── synthesis_history ──
 
-    def create_synthesis(self, type_id: str, content: dict) -> dict:
-        """종합 분석 결과를 히스토리에 저장하고 반환한다.
+    def create_synthesis(self, type_id: str, content: dict, replace: bool = False) -> dict:
+        """종합 분석 결과를 저장하고 반환한다.
 
         Args:
             type_id: 보고서 타입 UUID
             content: 종합 분석 딕셔너리
+            replace: True이면 기존 히스토리를 모두 삭제 후 저장 (재시도 시 사용)
         Returns:
             생성된 히스토리 레코드 딕셔너리
         """
@@ -542,6 +672,8 @@ class SQLiteRepo(BaseDBRepo):
         hist_id = str(uuid.uuid4())
         created_at = self._now()
         with self._connect() as conn:
+            if replace:
+                conn.execute("DELETE FROM synthesis_history WHERE type_id = ?", (type_id,))
             conn.execute(
                 "INSERT INTO synthesis_history (id, type_id, content, created_at) VALUES (?, ?, ?, ?)",
                 (hist_id, type_id, _json.dumps(content, ensure_ascii=False), created_at),
@@ -707,7 +839,9 @@ class SQLiteRepo(BaseDBRepo):
     # ── generated_reports ──
 
     def create_generated_report(
-        self, incident_id: str, type_id: str, type_name: str, content: str
+        self, incident_id: str, type_id: str, type_name: str, content: str,
+        file_bytes: bytes | None = None, file_mime: str = "",
+        file_ext: str = ".txt", ai_provider: str = "", display_name: str = "",
     ) -> dict:
         """생성된 보고서를 저장하고 반환한다.
 
@@ -715,7 +849,12 @@ class SQLiteRepo(BaseDBRepo):
             incident_id: 장애 이력 UUID
             type_id: 보고서 타입 UUID
             type_name: 보고서 타입명 스냅샷
-            content: 보고서 전문
+            content: 보고서 전문 텍스트
+            file_bytes: 생성된 파일 바이너리 (다운로드용)
+            file_mime: 파일 MIME 타입
+            file_ext: 파일 확장자 (.txt, .docx, .xlsx)
+            ai_provider: 생성에 사용한 AI 제공사
+            display_name: 목록 표시용 파일명 (확장자 포함)
         Returns:
             저장된 보고서 딕셔너리
         """
@@ -724,17 +863,41 @@ class SQLiteRepo(BaseDBRepo):
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO generated_reports
-                   (id, incident_id, report_type_id, report_type_name, content, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (gen_id, incident_id, type_id, type_name, content, created_at),
+                   (id, incident_id, report_type_id, report_type_name, content, created_at,
+                    file_bytes, file_mime, file_ext, ai_provider, display_name)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (gen_id, incident_id, type_id, type_name, content, created_at,
+                 file_bytes, file_mime, file_ext, ai_provider, display_name),
             )
         return {
             "id": gen_id,
             "incident_id": incident_id,
             "report_type_id": type_id,
             "report_type_name": type_name,
+            "display_name": display_name,
+            "file_ext": file_ext,
+            "ai_provider": ai_provider,
             "created_at": created_at,
         }
+
+    def get_generated_report_bytes(self, gen_id: str) -> dict | None:
+        """생성된 보고서의 파일 바이트와 메타 정보를 반환한다 (다운로드용).
+
+        Args:
+            gen_id: 생성된 보고서 UUID
+        Returns:
+            {file_bytes, file_mime, file_ext, report_type_name, analysis_result} 딕셔너리 또는 None
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                """SELECT g.file_bytes, g.file_mime, g.file_ext, g.report_type_name,
+                          g.content, i.analysis_result
+                   FROM generated_reports g
+                   LEFT JOIN incident_reports i ON i.id = g.incident_id
+                   WHERE g.id = ?""",
+                (gen_id,),
+            ).fetchone()
+        return dict(row) if row else None
 
     def get_generated_reports(self, incident_id: str) -> list:
         """특정 장애 이력의 생성된 보고서 목록을 반환한다.
@@ -746,7 +909,8 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT id, incident_id, report_type_id, report_type_name, created_at
+                """SELECT id, incident_id, report_type_id, report_type_name,
+                          display_name, file_ext, created_at
                    FROM generated_reports WHERE incident_id = ?
                    ORDER BY created_at DESC""",
                 (incident_id,),
@@ -764,7 +928,9 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM generated_reports WHERE id = ? AND incident_id = ?",
+                """SELECT id, incident_id, report_type_id, report_type_name,
+                          content, created_at, file_mime, file_ext, ai_provider
+                   FROM generated_reports WHERE id = ? AND incident_id = ?""",
                 (gen_id, incident_id),
             ).fetchone()
         return dict(row) if row else None
