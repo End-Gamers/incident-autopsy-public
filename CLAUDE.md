@@ -17,6 +17,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 커밋 시 반드시 [CONTRIBUTING.md](CONTRIBUTING.md)의 커밋 컨벤션을 따른다.
 
+### 커밋 전 필수 검증
+
+**UI 변경이 포함된 커밋은 반드시 로컬 앱을 실행하고 Playwright 스크린샷으로 화면을 직접 확인한 뒤 커밋한다.**
+
+```python
+# 검증 스크립트 패턴 (python)
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.goto("http://localhost:8000")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)  # 모달 주입 대기
+    page.screenshot(path="verify.png", full_page=True)
+    browser.close()
+```
+
+확인 항목:
+- 변경한 탭/화면이 정상 렌더링되는지
+- 모달이 열리고 닫히는지
+- 레이아웃 깨짐, 흰 화면, JS 에러 없는지
+
+검증 후 스크린샷을 읽어 이상 없음을 확인하고 커밋 허락을 요청한다.
+
 ## 프로젝트 개요
 
 운영 장애 발생 시 제니퍼(Jennifer) AMP 로그를 AI로 분석하여 장애 원인·영향도를 파악하고 보고서를 자동 생성·저장하는 도구.
@@ -98,6 +122,35 @@ app.py (FastAPI)
 **설계 원칙:**
 - `ai/base.py`와 `db/base.py` 인터페이스를 통해 AI 제공사·DB를 교체해도 상위 레이어(`services/`) 코드 변경 없음
 - `DB_TYPE` 환경변수로 SQLite(로컬)↔DynamoDB(AWS) 구현체를 런타임에 선택
+
+## 프론트엔드 구조
+
+```
+static/
+├── index.html              ← 페이지 뼈대 (HTML 탭·섹션), 모달은 포함하지 않음
+├── html/
+│   └── modals.html         ← 모든 모달 HTML (app.js 초기화 시 #modal-root에 주입)
+├── js/
+│   ├── config.js           ← PROVIDERS 상수, providerLabel, escHtml, showToast, closeModal 등 공통 유틸
+│   ├── providers.js        ← loadAllAiSelects() — .ai-provider-select 클래스 전체 갱신
+│   ├── stats.js            ← loadStats, updateGlobalKpi, animateCount, renderCharts
+│   ├── analyzer.js         ← 로그 분석 탭 (업로드, runAnalyze, saveIncident, 로딩 애니메이션)
+│   ├── history.js          ← 오류 이력 탭 (테이블, 필터, 상세 모달, 보고서 생성)
+│   ├── rag.js              ← 조치 이력 관리 탭 (ChromaDB 목록, 삭제, 참고문서)
+│   ├── report-types.js     ← 보고서 타입 관리 (등록·상세·완료보고서·종합분석 모달)
+│   ├── settings.js         ← API 키 관리, AWS 임시 자격증명
+│   └── app.js              ← 진입점: 모달 주입 → 모듈 init → 탭 전환 등록 → 초기 데이터 로드
+└── css/
+    ├── base.css            ← CSS 변수, reset, body
+    ├── components.css      ← 공통 컴포넌트 (카드, 버튼, 모달, 뱃지 등)
+    └── app.css             ← 탭별 레이아웃, 차트, 분석 결과 그리드
+```
+
+**프론트엔드 규칙:**
+- **모달 추가**: `static/html/modals.html`에만 HTML을 추가하고, 관련 JS는 해당 기능 모듈(예: `report-types.js`)에 작성
+- **AI 드롭다운**: AI 제공사 선택 `<select>`는 반드시 `class="ai-provider-select"` 부여 — `loadAllAiSelects()`가 자동으로 채움. 별도 fetch 코드 작성 금지
+- **모달 이벤트 리스너**: 모달 요소는 `app.js`에서 `injectModals()` 완료 후 `init*()` 함수 내에서 등록
+- **인라인 스타일 지양**: 다크 배경(`#1C1F2E` 등) 인라인 스타일 금지. `components.css`의 CSS 변수 기반 클래스 사용
 
 ## 환경 설정
 

@@ -1,0 +1,185 @@
+<!-- ══ 모달: 생성된 보고서 뷰어 ══ -->
+<div class="modal-overlay" id="reportViewOverlay" style="z-index:400;" onclick="closeOverlay(event,'reportViewOverlay')">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="reportViewTitle"></div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-secondary" id="reportViewDownloadBtn">다운로드</button>
+        <button class="btn-secondary" onclick="closeModal('reportViewOverlay')">닫기</button>
+      </div>
+    </div>
+    <div class="output-area" id="reportViewContent" style="max-height:60vh;overflow-y:auto;white-space:pre-wrap;font-size:13px;line-height:1.7;"></div>
+  </div>
+</div>
+
+<!-- ══ 모달: 보고서 생성 ══ -->
+<div class="modal-overlay" id="reportGenOverlay" onclick="closeOverlay(event,'reportGenOverlay')">
+  <div class="modal" style="max-width:540px;">
+    <div class="modal-header">
+      <div class="modal-title">보고서 생성</div>
+      <button class="btn-secondary" onclick="closeModal('reportGenOverlay')">닫기</button>
+    </div>
+    <div id="reportGenContent"></div>
+  </div>
+</div>
+
+<!-- ══ 모달: 오류 이력 상세 ══ -->
+<div class="modal-overlay" id="detailOverlay" onclick="closeOverlay(event,'detailOverlay')">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <span class="modal-title">장애 보고서 상세</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('detailOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" id="detailContent"></div>
+  </div>
+</div>
+
+<!-- ══ 모달: 삭제 확인 ══ -->
+<div class="modal-overlay" id="deleteConfirmOverlay" onclick="closeOverlay(event,'deleteConfirmOverlay')">
+  <div class="modal-sm">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <span class="modal-title">삭제 확인</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('deleteConfirmOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body-text" id="deleteConfirmMsg"></div>
+    <div class="modal-body-sub">이 작업은 되돌릴 수 없습니다.</div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('deleteConfirmOverlay')">취소</button>
+      <button class="btn-danger" id="deleteConfirmBtn">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 모달: API 키 오류 알림 ══ -->
+<div class="modal-overlay" id="apiKeyErrorOverlay" onclick="closeOverlay(event,'apiKeyErrorOverlay')">
+  <div class="modal-sm">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <span class="modal-title">API 키 오류</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('apiKeyErrorOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body-text" id="apiKeyErrorProvider"></div>
+    <div class="modal-body-sub" style="margin-top:8px;margin-bottom:8px;">오류 내용:</div>
+    <div class="output-area" id="apiKeyErrorMsg" style="max-height:120px;"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="closeModal('apiKeyErrorOverlay')">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 모달: 보고서 타입 등록 ══ -->
+<div class="modal-overlay" id="registerTypeOverlay" onclick="closeOverlay(event,'registerTypeOverlay')">
+  <div class="modal-sm">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <span class="modal-title">보고서 타입 등록</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('registerTypeOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div style="margin-bottom:14px;">
+      <label class="modal-field-label">보고서 타입명</label>
+      <input type="text" id="typeNameInput" class="modal-input" placeholder="예: 장애 분석 보고서"
+        oninput="checkRegisterTypeReady()">
+      <div id="typeNameError" class="modal-error-text"></div>
+    </div>
+    <div class="upload-area-sm" id="typeUploadArea">
+      <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
+      <div id="typeUploadText" class="modal-hint-text">빈 양식 파일을 드래그하거나 클릭하여 선택하세요</div>
+    </div>
+    <div class="modal-hint-text" style="margin-bottom:14px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div style="margin-bottom:16px;">
+      <label class="modal-field-label">요구사항 분석 AI</label>
+      <select id="typeAiSelect" class="modal-select ai-provider-select">
+        <option value="">AI 선택</option>
+      </select>
+    </div>
+    <div id="registerTypeError"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('registerTypeOverlay')">취소</button>
+      <button class="btn-primary" id="registerTypeBtn" disabled onclick="submitReportType()">등록</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 모달: 완료보고서 등록 ══ -->
+<div class="modal-overlay" id="completedReportOverlay" style="z-index:300;" onclick="closeOverlay(event,'completedReportOverlay')">
+  <div class="modal-sm">
+    <div class="modal-header">
+      <div class="modal-title">완료보고서 등록</div>
+      <button class="btn-secondary" style="padding:6px 12px;" onclick="closeModal('completedReportOverlay')">✕</button>
+    </div>
+    <div class="upload-area-sm" id="crUploadArea">
+      <input type="file" id="crFileInput" accept=".md,.txt,.docx,.xlsx">
+      <div id="crUploadText" class="modal-hint-text">작성된 보고서 파일을 드래그하거나 클릭하여 선택하세요</div>
+    </div>
+    <div class="modal-hint-text" style="margin-bottom:14px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div style="margin-bottom:16px;">
+      <label class="modal-field-label">분석 AI</label>
+      <select id="crAiSelect" class="modal-select ai-provider-select">
+        <option value="">AI 선택</option>
+      </select>
+    </div>
+    <div id="completedReportError"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('completedReportOverlay')">취소</button>
+      <button class="btn-primary" id="crSubmitBtn" disabled onclick="submitCompletedReport()">등록 및 분석</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 모달: 보고서 타입 상세 ══ -->
+<div class="modal-overlay" id="typeDetailOverlay" onclick="closeOverlay(event,'typeDetailOverlay')">
+  <div class="modal" style="max-width:760px;width:95%;max-height:90vh;display:flex;flex-direction:column;">
+    <div class="modal-header" style="flex-shrink:0;padding-bottom:10px;">
+      <input id="typeDetailNameInput"
+        style="background:transparent;border:none;border-bottom:1px solid transparent;color:#E2E4EF;font-size:16px;font-weight:600;padding:2px 4px;flex:1;min-width:0;cursor:pointer;"
+        title="클릭하여 이름 편집">
+      <button class="btn-secondary" style="margin-left:8px;" onclick="closeModal('typeDetailOverlay')">닫기</button>
+    </div>
+    <div style="flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 0 14px 0;border-bottom:1px solid #2E3138;margin-bottom:14px;">
+      <span id="typeDetailTemplateLink" style="font-size:13px;color:#8B8FA8;"></span>
+      <button class="btn-primary" style="white-space:nowrap;" onclick="openCompletedReportModal()">완료보고서 등록</button>
+    </div>
+    <div style="overflow-y:auto;flex:1;padding:0 4px 8px;">
+      <div class="collapsible-section" id="templateAnalysisSection">
+        <button class="collapsible-toggle" onclick="toggleSection('templateAnalysisSection')">
+          <span>▶</span> 보고서 형식 분석
+        </button>
+        <div class="collapsible-body" id="templateAnalysisBody" style="display:none;"></div>
+      </div>
+      <div class="collapsible-section" id="synthesisSection">
+        <button class="collapsible-toggle" onclick="toggleSection('synthesisSection')">
+          <span>▶</span> 종합 분석 <span id="synthesisUpdatedAt" style="font-size:12px;color:#8B8FA8;margin-left:8px;font-weight:normal;"></span>
+        </button>
+        <div class="collapsible-body" id="synthesisBody" style="display:none;"></div>
+      </div>
+      <div style="margin-top:20px;">
+        <div style="font-size:12px;color:#8B8FA8;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;">
+          완료 보고서 <span id="completedReportCount" style="font-weight:normal;"></span>
+        </div>
+        <div id="completedReportList"></div>
+      </div>
+    </div>
+  </div>
+</div>
