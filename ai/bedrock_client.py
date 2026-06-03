@@ -103,7 +103,11 @@ class BedrockClient(BaseAIClient):
         self._region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
 
         if not api_key:
-            raise ValueError("Bedrock API 키 또는 AWS_ACCESS_KEY_ID가 설정되지 않았습니다.")
+            # EC2 IAM Role 모드 — 자격증명 없이 인스턴스 메타데이터에서 자동 조회
+            self._native_api_key = None
+            self.client = boto3.client("bedrock-runtime", region_name=self._region)
+            logger.debug("[Bedrock] EC2 IAM Role 모드 (api_key 없음)  REGION: %s", self._region)
+            return
 
         if api_key.startswith(_NATIVE_KEY_PREFIX):
             # Bedrock 네이티브 API 키 (콘솔 장기/단기 키) — httpx Basic Auth 사용

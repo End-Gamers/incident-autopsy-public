@@ -84,10 +84,10 @@ function renderHistoryTable() {
       ? `<span class="badge badge-report">보고서 ${r.generated_report_count}건</span>` : '';
     const severityBadge = r.severity
       ? `<span class="badge badge-${r.severity.toLowerCase()}">${r.severity}</span>`
-      : '<span style="color:#4A4D5E;font-size:12px;">-</span>';
+      : '<span class="analysis-empty-val" style="font-size:12px;">-</span>';
     const errorType = r.error_type
       ? `<span style="font-size:13px;">${escHtml(r.error_type)}</span>`
-      : '<span style="color:#4A4D5E;font-size:12px;">-</span>';
+      : '<span class="analysis-empty-val" style="font-size:12px;">-</span>';
     const filenameCell = r.has_log_file
       ? `<a href="/api/reports/${r.id}/log/download" class="btn-link" style="font-size:13px;" download="${escHtml(r.log_filename)}">${escHtml(r.log_filename)}</a>`
       : `<span style="font-size:13px;color:#8B8FA8;">${escHtml(r.log_filename)}</span>`;
@@ -317,21 +317,21 @@ function renderRequirementsPreview(requirements, ar) {
     const value = mapRequirementToAnalysis(req.field, req.description || '', ar);
     const valueHtml = value
       ? `<span style="color:#C4C7D9;white-space:pre-wrap;">${escHtml(value)}</span>`
-      : `<span style="color:#4A4D5E;font-style:italic;">미도출</span>`;
+      : `<span class="analysis-empty-val" style="font-style:italic;">미도출</span>`;
     return `<tr>
-      <td style="width:35%;padding:8px 12px;border-top:1px solid #2E3138;font-size:13px;color:#8B8FA8;vertical-align:top;">${escHtml(req.field)}</td>
-      <td style="padding:8px 12px;border-top:1px solid #2E3138;font-size:13px;vertical-align:top;">${valueHtml}</td>
+      <td style="width:35%;padding:8px 12px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted);vertical-align:top;">${escHtml(req.field)}</td>
+      <td style="padding:8px 12px;border-top:1px solid var(--border);font-size:13px;vertical-align:top;">${valueHtml}</td>
     </tr>`;
   }).join('');
 
   return `
     <div class="modal-section-title" style="margin-top:14px;">보고서 항목 미리보기</div>
     <div style="font-size:12px;color:#6B7090;margin-bottom:8px;">분석 결과를 바탕으로 채울 수 있는 항목을 표시합니다.</div>
-    <table style="width:100%;border-collapse:collapse;background:#141720;border-radius:6px;overflow:hidden;">
+    <table style="width:100%;border-collapse:collapse;background:var(--surface);border-radius:6px;overflow:hidden;border:1px solid var(--border);">
       <thead>
         <tr>
-          <th style="padding:8px 12px;background:#1A1F30;font-size:11px;font-weight:600;color:#6B7090;text-align:left;letter-spacing:.05em;">항목</th>
-          <th style="padding:8px 12px;background:#1A1F30;font-size:11px;font-weight:600;color:#6B7090;text-align:left;letter-spacing:.05em;">분석 결과</th>
+          <th style="padding:8px 12px;background:var(--surface-raised);font-size:11px;font-weight:600;color:var(--text-muted);text-align:left;letter-spacing:.05em;">항목</th>
+          <th style="padding:8px 12px;background:var(--surface-raised);font-size:11px;font-weight:600;color:var(--text-muted);text-align:left;letter-spacing:.05em;">분석 결과</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>

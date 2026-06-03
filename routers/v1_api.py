@@ -102,7 +102,8 @@ async def analyze(
         if aws_credentials
         else settings_service.get_api_key(ai_provider)
     )
-    if not api_key:
+    # Bedrock은 EC2 IAM Role로도 동작 가능하므로 api_key 없어도 허용
+    if not api_key and ai_provider != "bedrock":
         raise HTTPException(
             status_code=400,
             detail="선택한 AI의 API 키가 등록되지 않았습니다. 관리 탭에서 키를 등록하세요.",
@@ -527,14 +528,28 @@ def delete_report_type(type_id: str):
 def get_available_providers(
     aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
-    """API 키가 등록된 AI 제공사 목록을 반환한다. Bedrock은 쿠키 자격증명도 허용한다."""
+    """API 키가 등록된 AI 제공사 목록을 반환한다. Bedrock은 쿠키·IAM Role도 허용한다."""
     providers = settings_service.get_available_providers()
-    if aws_cred and "bedrock" not in providers:
-        try:
-            aws_cred_service.decrypt(aws_cred)
-            providers.append("bedrock")
-        except Exception:
-            pass
+    if "bedrock" not in providers:
+        # MFA 쿠키가 있으면 추가
+        if aws_cred:
+            try:
+                aws_cred_service.decrypt(aws_cred)
+                providers.append("bedrock")
+            except Exception:
+                pass
+        else:
+            # EC2 IAM Role 환경 감지 — 인스턴스 메타데이터 조회 (169.254.169.254)
+            try:
+                import urllib.request
+                req = urllib.request.Request(
+                    "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+                    headers={"X-aws-ec2-metadata-token-ttl-seconds": "10"},
+                )
+                urllib.request.urlopen(req, timeout=0.3)
+                providers.append("bedrock")
+            except Exception:
+                pass
     return providers
 
 

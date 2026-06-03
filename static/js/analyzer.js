@@ -101,6 +101,7 @@ async function runAnalyze() {
     document.getElementById('resultMeta').textContent =
       `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
     document.getElementById('resultAnalysis').innerHTML = renderAnalysisGrid(data.analysis_result);
+    document.getElementById('resultReport').textContent = data.report_content || '';
 
     if (document.getElementById('autoSaveCheck')?.checked) {
       await saveIncident(true);

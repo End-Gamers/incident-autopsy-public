@@ -82,9 +82,9 @@ function closeOverlay(e, id) { if (e.target === document.getElementById(id)) clo
  * @returns {string}
  */
 function renderAnalysisGrid(ar) {
-  if (!ar) return '<div style="color:#8B8FA8;font-size:13px;">분석 결과가 없습니다.</div>';
+  if (!ar) return '<div class="analysis-empty">분석 결과가 없습니다.</div>';
   if (typeof ar === 'string') {
-    try { ar = JSON.parse(ar); } catch { return '<div style="color:#8B8FA8;font-size:13px;">분석 결과를 파싱할 수 없습니다.</div>'; }
+    try { ar = JSON.parse(ar); } catch { return '<div class="analysis-empty">분석 결과를 파싱할 수 없습니다.</div>'; }
   }
 
   const severityLabel = { critical: '위험', high: '높음', medium: '보통', low: '낮음' };
@@ -96,11 +96,11 @@ function renderAnalysisGrid(ar) {
   const actionItemsHtml = Array.isArray(ar.action_items) && ar.action_items.length
     ? `<ul class="action-list">${ar.action_items.map((item, i) =>
         `<li data-num="${i+1}">${escHtml(item)}</li>`).join('')}</ul>`
-    : `<span style="color:#4A4D5E;">-</span>`;
+    : `<span class="analysis-empty-val">-</span>`;
 
   const componentsHtml = Array.isArray(ar.affected_components) && ar.affected_components.length
     ? ar.affected_components.map(c => `<span class="tag-chip">${escHtml(c)}</span>`).join('')
-    : `<span style="color:#4A4D5E;">-</span>`;
+    : `<span class="analysis-empty-val">-</span>`;
 
   const row = (label, value) => `
     <div class="analysis-row">
@@ -108,9 +108,9 @@ function renderAnalysisGrid(ar) {
       <div class="analysis-row-value">${value}</div>
     </div>`;
 
-  const val = v => escHtml(v || '') || '<span style="color:#4A4D5E;">-</span>';
+  const val = v => escHtml(v || '') || '<span class="analysis-empty-val">-</span>';
 
-  return `<div class="analysis-grid" style="background:#141720;border-radius:8px;padding:4px 16px 12px;">
+  return `<div class="analysis-grid-box">
     <div class="analysis-section-header">기본 정보</div>
     ${row('오류 케이스', val(ar.error_type) + severityBadge)}
     ${row('발생 위치', val(ar.error_location))}

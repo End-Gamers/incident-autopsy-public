@@ -452,3 +452,34 @@ select.resolution-input { cursor: pointer; }
   font-size: 13px; color: var(--text-muted); font-weight: 500;
   display: block; margin-bottom: 6px;
 }
+
+/* ── AI 분석 결과 그리드 (다크 코드 배경 — DESIGN.md §3 기준) ── */
+.analysis-grid-box {
+  background: #0D0D1A; border-radius: 10px;
+  padding: 4px 16px 14px; margin-bottom: 14px;
+}
+.analysis-section-header {
+  font-size: 10px; font-weight: 700; color: rgba(201,209,224,0.45);
+  text-transform: uppercase; letter-spacing: .08em;
+  margin-top: 16px; margin-bottom: 6px; padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+.analysis-row { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.analysis-row:last-child { border-bottom: none; }
+.analysis-row-label {
+  flex-shrink: 0; width: 130px; font-size: 12px;
+  font-weight: 600; color: rgba(201,209,224,0.55); letter-spacing: .03em;
+}
+.analysis-row-value { flex: 1; font-size: 13px; color: #C9D1E0; line-height: 1.6; }
+.analysis-empty { font-size: 13px; color: rgba(201,209,224,0.35); }
+.analysis-empty-val { color: rgba(201,209,224,0.35); }
+.action-list { margin: 0; padding-left: 0; list-style: none; }
+.action-list li {
+  margin-bottom: 5px; font-size: 13px; color: #C9D1E0;
+  padding-left: 24px; position: relative;
+}
+.action-list li::before {
+  content: attr(data-num); position: absolute; left: 0;
+  background: rgba(91,33,182,0.30); border-radius: 4px;
+  padding: 0 5px; font-size: 11px; color: #A78BFA; font-weight: 700;
+}
