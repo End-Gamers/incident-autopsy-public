@@ -419,6 +419,7 @@ async def create_report_type(
     name: str = Form(...),
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
     """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
 
@@ -426,6 +427,7 @@ async def create_report_type(
         name: 보고서 타입명 (사용자 입력)
         file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
         ai_provider: 분석에 사용할 AI 제공사 식별자
+        aws_cred: Bedrock 임시 자격증명 쿠키 (자동 주입)
     """
     name = name.strip()
     if not name:
@@ -435,8 +437,15 @@ async def create_report_type(
     if not ai_provider:
         raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
 
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
     api_key = settings_service.get_api_key(ai_provider)
-    if not api_key:
+    if not api_key and not aws_credentials:
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
     file_bytes = await file.read()
@@ -449,7 +458,9 @@ async def create_report_type(
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key)
+        analysis = report_type_analyzer.analyze_template(
+            text, ai_provider, api_key, aws_credentials=aws_credentials
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"보고서 분석 중 오류가 발생했습니다. ({e})")
 

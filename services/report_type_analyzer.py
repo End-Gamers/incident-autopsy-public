@@ -131,18 +131,19 @@ SYNTHESIS_FULL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
 class ReportTypeAnalyzer:
     """보고서 형식 파일·완료 보고서·종합 분석을 AI로 수행하는 서비스"""
 
-    def analyze_template(self, content: str, provider: str, api_key: str) -> dict:
+    def analyze_template(self, content: str, provider: str, api_key: str, aws_credentials: dict | None = None) -> dict:
         """빈 양식 파일을 분석해 목적·요구사항·추론 내용을 반환한다.
 
         Args:
             content: 파싱된 보고서 텍스트
             provider: AI 제공사 식별자
             api_key: API 키
+            aws_credentials: Bedrock용 임시 자격증명 (선택)
         Returns:
             {"is_blank_form": bool, "purpose": str, "requirements": [...], "notes": str}
         """
         prompt = TEMPLATE_ANALYSIS_PROMPT.format(content=content)
-        raw = self._call_ai(provider, api_key, prompt)
+        raw = self._call_ai(provider, api_key, prompt, aws_credentials=aws_credentials)
         return self._parse_json(raw, {
             "is_blank_form": True,
             "purpose": "",
@@ -153,6 +154,7 @@ class ReportTypeAnalyzer:
     def analyze_completed_report(
         self, content: str, type_name: str, template_analysis: dict,
         provider: str, api_key: str, has_template: bool = True,
+        aws_credentials: dict | None = None,
     ) -> dict:
         """완료 보고서를 분석해 항목 채움·추가/삭제 이유·추후 요구사항·AI 참고 내용을 반환한다.
 
@@ -179,7 +181,7 @@ class ReportTypeAnalyzer:
             requirements=reqs_text,
             content=content,
         )
-        raw = self._call_ai(provider, api_key, prompt)
+        raw = self._call_ai(provider, api_key, prompt, aws_credentials=aws_credentials)
         return self._parse_json(raw, {
             "is_mismatched": False,
             "mismatch_reason": "",
@@ -196,6 +198,7 @@ class ReportTypeAnalyzer:
         self, type_name: str, template_analysis: dict,
         new_analysis: dict, previous_synthesis: dict | None,
         total_count: int, provider: str, api_key: str,
+        aws_credentials: dict | None = None,
     ) -> dict:
         """완료 보고서 분석 1건과 이전 종합 분석을 합쳐 갱신된 종합 분석을 반환한다.
         완료 보고서 등록 후 자동 갱신 시 사용한다.
@@ -259,7 +262,7 @@ class ReportTypeAnalyzer:
             added_fields=added_text,
             removed_fields=removed_text,
         )
-        raw = self._call_ai(provider, api_key, prompt)
+        raw = self._call_ai(provider, api_key, prompt, aws_credentials=aws_credentials)
         return self._parse_json(raw, {
             "summary": "종합 분석 실패",
             "common_patterns": "",
@@ -269,7 +272,8 @@ class ReportTypeAnalyzer:
 
     def synthesize(
         self, type_name: str, template_analysis: dict,
-        completed_analyses: list[dict], provider: str, api_key: str
+        completed_analyses: list[dict], provider: str, api_key: str,
+        aws_credentials: dict | None = None,
     ) -> dict:
         """전체 완료 보고서 분석을 처음부터 종합해 AI 보고서 생성 지침을 반환한다.
         수동 재시도(retry) 시 사용한다.
@@ -324,7 +328,7 @@ class ReportTypeAnalyzer:
             count=len(completed_analyses),
             completed_analyses=analyses_text,
         )
-        raw = self._call_ai(provider, api_key, prompt)
+        raw = self._call_ai(provider, api_key, prompt, aws_credentials=aws_credentials)
         return self._parse_json(raw, {
             "summary": "종합 분석 실패",
             "common_patterns": "",
@@ -332,7 +336,7 @@ class ReportTypeAnalyzer:
             "ai_guidance": "",
         })
 
-    def _call_ai(self, provider: str, api_key: str, prompt: str) -> str:
+    def _call_ai(self, provider: str, api_key: str, prompt: str, aws_credentials: dict | None = None) -> str:
         """선택된 AI 제공사에 프롬프트를 전달하고 응답 텍스트를 반환한다.
         지원 제공사는 JSON 모드를 강제하여 파싱 오류를 방지한다.
 
@@ -340,6 +344,7 @@ class ReportTypeAnalyzer:
             provider: AI 제공사 식별자
             api_key: API 키
             prompt: 분석 요청 프롬프트
+            aws_credentials: Bedrock용 임시 자격증명 딕셔너리 (선택)
         Returns:
             AI 응답 원문 텍스트
         """
@@ -385,6 +390,31 @@ class ReportTypeAnalyzer:
             )
             resp = model.generate_content(prompt)
             return resp.text
+
+        if provider == "bedrock":
+            import boto3
+            creds = aws_credentials or {}
+            session = boto3.Session(
+                aws_access_key_id=creds.get("access_key_id"),
+                aws_secret_access_key=creds.get("secret_access_key"),
+                aws_session_token=creds.get("session_token"),
+                region_name="us-east-1",
+            )
+            client = session.client("bedrock-runtime")
+            import json as _json
+            body = _json.dumps({
+                "anthropic_version": "bedrock-2023-05-31",
+                "max_tokens": 4096,
+                "messages": [{"role": "user", "content": prompt}],
+            })
+            resp = client.invoke_model(
+                modelId="us.anthropic.claude-sonnet-4-6",
+                body=body,
+                contentType="application/json",
+                accept="application/json",
+            )
+            result = _json.loads(resp["body"].read())
+            return result["content"][0]["text"]
 
         raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 

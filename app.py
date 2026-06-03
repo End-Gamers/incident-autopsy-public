@@ -13,7 +13,7 @@ logging.basicConfig(
 )
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Cookie, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -360,6 +360,7 @@ async def create_completed_report(
     type_id: str,
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias="aws_cred"),
 ):
     """완료 보고서를 업로드하고 AI로 분석한 뒤 종합 분석을 갱신한다.
 
@@ -367,13 +368,24 @@ async def create_completed_report(
         type_id: 보고서 타입 UUID
         file: 작성된 완료 보고서 파일
         ai_provider: 분석에 사용할 AI 제공사 식별자
+        aws_cred: Bedrock 임시 자격증명 쿠키 (자동 주입)
     """
+    from services.aws_credentials_service import AwsCredentialsService
+    _aws_cred_svc = AwsCredentialsService()
+
     report_type = db.get_report_type(type_id)
     if not report_type:
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
 
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = _aws_cred_svc.decrypt(aws_cred)
+        except Exception:
+            pass
+
     api_key = settings_service.get_api_key(ai_provider)
-    if not api_key:
+    if not api_key and not aws_credentials:
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
     file_bytes = await file.read()
@@ -394,7 +406,7 @@ async def create_completed_report(
     try:
         analysis = report_type_analyzer.analyze_completed_report(
             text, report_type["name"], template_analysis, ai_provider, api_key,
-            has_template=has_template,
+            has_template=has_template, aws_credentials=aws_credentials,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"완료 보고서 분석 중 오류가 발생했습니다. ({e})")
