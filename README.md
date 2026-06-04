@@ -1,87 +1,125 @@
-# incident-autopsy
+# Incident Autopsy
 
-AI를 활용한 장애 보고서 작성 자동화 프로그램
+> Jennifer AMP 로그를 AI로 분석해 장애 원인·영향도를 파악하고 보고서를 자동 생성하는 운영 도구
 
-운영 중 장애 발생 시 **제니퍼 AMP 로그**를 AI로 분석하여 장애 원인 파악, 영향도 분석, 보고서 자동 생성까지 수행하는 자동화 도구입니다.
+![landing](screenshots/landing.png)
 
-## 화면 구성
+---
 
-| 탭 순서 | 화면 | 설명 |
-|--------|------|------|
-| 1 | 로그 분석 | 로그 파일 업로드 후 AI 분석 실행 및 결과 확인 |
-| 2 | 오류 이력 | 분석된 장애 보고서 목록 조회 및 상세 확인 |
-| 3 | 관리 | AI API 키 등록·관리 및 보고서 타입 등록·삭제 |
+## 개요
+
+운영 장애 발생 시 수작업으로 로그를 뒤지던 과정을 자동화합니다.  
+로그 파일을 업로드하면 AI가 **장애 원인 추론 → 영향 범위 분석 → 재발 방지 권고**를 20–60초 안에 반환하고, 결과는 보고서로 저장·관리됩니다.
+
+---
+
+## 스크린샷
+
+| 로그 분석 | 오류 이력 |
+|---------|---------|
+| ![analyze](screenshots/final_analyze.png) | ![history](screenshots/final_history.png) |
+
+---
 
 ## 주요 기능
 
-- 제니퍼 AMP 로그 파일 업로드 및 파싱
-- Claude / Grok / Gemini / ChatGPT 중 선택하여 AI 분석
-- 장애 원인 및 영향도 자동 분석
-- 장애 보고서 자동 생성
-- 분석 이력 저장 및 조회
-- UI에서 AI API 키 직접 등록·관리
+| 기능 | 설명 |
+|------|------|
+| **멀티 AI 지원** | Claude · Groq · Gemini · OpenAI · AWS Bedrock 중 선택 |
+| **로그 분석** | `.log` / `.txt` 업로드 → AI 분석 → 원인·증거·영향도·권고사항 구조화 반환 |
+| **보고서 관리** | 템플릿 기반 보고서 생성·저장·삭제 |
+| **오류 이력** | 전체 분석 이력, AI 제공사별 도넛 차트, 7일 추이 라인 차트 |
+| **조치 이력 관리** | ChromaDB RAG — 과거 유사 장애 사례를 새 분석에 자동 참조 |
+| **MCP 레퍼런스 서버** | 로그 내 직원 ID · 거래코드 · 도메인 ID 실시간 조회 (Claude Code 자동 연결) |
+
+---
 
 ## 기술 스택
 
-| 영역 | 로컬 | AWS |
-|------|------|-----|
-| Frontend | HTML, JavaScript | S3 + CloudFront |
-| Backend | Python (FastAPI) | Lambda / ECS |
-| Database | SQLite | DynamoDB (영구 무료) |
-| API 키 관리 | SQLite (UI 입력) + `.env` 폴백 | Secrets Manager |
+**Backend**
+- Python 3.12 · FastAPI · Uvicorn
+- Strategy Pattern으로 AI 제공사 교체 시 상위 레이어 코드 변경 없음
+- `DB_TYPE` 환경변수 하나로 SQLite(로컬) ↔ DynamoDB(AWS) 런타임 전환
 
-## 시작하기
+**AI**
+- Anthropic Claude · xAI Grok · Groq · Google Gemini · OpenAI · AWS Bedrock
+- v3 목표: Groq 1차 전처리 → Bedrock 2차 정밀 분석 (토큰 ~90% 절감)
 
-### 1. 의존성 설치 및 실행
+**Frontend**
+- Vanilla JS SPA · Chart.js · Pretendard / JetBrains Mono
+- 라이트 글래스모피즘 디자인 · shimmer 스켈레톤 · 카운트업 애니메이션 · 스태거 진입
+
+**MCP**
+- FastMCP STDIO 서버 — Claude Code / Claude Desktop 자동 연결
+
+**Infra (v2 목표)**
+- AWS EC2 t4g.small · S3 · Bedrock · CloudFront · Secrets Manager
+- Celery + Redis 비동기 분석 · WebSocket 실시간 진행 · GitHub Actions 자동 배포
+
+---
+
+## 아키텍처
+
+```
+Browser (HTML/JS)
+    │ REST API
+    ▼
+app.py (FastAPI)
+    │
+    ├── services/log_parser.py        ← Jennifer AMP 로그 파싱
+    ├── services/ai_dispatcher.py     ← Strategy Pattern, AI 선택·호출
+    ├── services/report_generator.py  ← 보고서 포맷 생성
+    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위)
+    │
+    ├── ai/{claude,grok,groq,gemini,openai,bedrock}_client.py
+    │
+    ├── db/sqlite_repo.py             ← 로컬
+    └── db/dynamo_repo.py             ← AWS
+```
+
+---
+
+## 실행
 
 ```bash
+# 의존성 설치
 pip install -r requirements.txt
-python app.py
+
+# 환경변수 설정 (.env)
+ANTHROPIC_API_KEY=sk-ant-...
+DB_TYPE=sqlite
+
+# 서버 시작
+python app.py   # http://localhost:8000
 ```
 
-브라우저에서 `http://localhost:8000` 접속
+> API 키는 `.env` 없이 UI 관리 탭에서 직접 등록 가능. UI 등록 키가 `.env`보다 우선 적용됩니다.
 
-### 2. API 키 등록
+---
 
-실행 후 브라우저에서 **설정** 탭으로 이동하여 사용할 AI의 API 키를 입력합니다.
-개발 편의를 위해 `.env` 파일로도 초기값을 설정할 수 있습니다. (UI 등록 키가 우선 적용)
+## 로드맵
 
-```env
-# .env (선택 사항)
-ANTHROPIC_API_KEY=your_key_here
-XAI_API_KEY=your_key_here
-GEMINI_API_KEY=your_key_here
-OPENAI_API_KEY=your_key_here
-
-DB_TYPE=sqlite   # 로컬: sqlite / AWS: dynamodb
+```
+v1 (완료)     로컬 실행 · SQLite · 동기 분석 · RAG 조치 이력 관리
+v2 (진행 중)  AWS 배포 · Celery 비동기 · WebSocket · 6개 화면 · Slack 알림
+v3 (계획)     Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
 ```
 
-## AI 분석 엔진
+자세한 설계: [v2 아키텍처](docs/infra/ARCHITECTURE.md) · [v3 아키텍처](docs/infra/ARCHITECTURE_V2.md)
 
-| AI | 제공사 | API 키 발급 |
-|----|--------|------------|
-| Claude | Anthropic | console.anthropic.com |
-| Grok | xAI | console.x.ai |
-| Gemini | Google | aistudio.google.com |
-| ChatGPT | OpenAI | platform.openai.com |
+---
 
-## AWS 배포 (예정)
+## 문서
 
-로컬 프로토타입 검증 후 AWS에 배포합니다.
-`DB_TYPE=dynamodb`로 변경하면 DynamoDB로 자동 전환되며, API 키 관리는 Secrets Manager로 이전합니다.
+- [기획 문서](docs/prototype-plan.md) — 화면 레이아웃, API 명세, 에러 케이스
+- [디자인 가이드](docs/DESIGN.md) — 컬러 팔레트, 컴포넌트 스타일
+- [운영 가이드](docs/infra/OPERATIONS.md) — EC2 시작·종료, 배포, MFA
+- [보안 감사](docs/infra/SECURITY_AUDIT.md) — nginx/Redis/cryptography CVE 조치
+- [이슈 목록](docs/ISSUES.md) — v2/v3 구현 Todo
+- [기여 가이드](CONTRIBUTING.md) — 커밋 컨벤션
 
-## 개발 로드맵
+---
 
-- [ ] 프로젝트 뼈대 구성 (FastAPI + SQLite)
-- [ ] 설정 화면 — API 키 등록·관리
-- [ ] 로그 분석 화면 — 파일 업로드 및 AI 분석
-- [ ] 오류 이력 화면 — 보고서 목록 및 상세 조회
-- [ ] 제니퍼 AMP 로그 파싱 모듈
-- [ ] AI 분석 엔진 연동 (Claude / Grok / Gemini / ChatGPT)
-- [ ] 보고서 생성 모듈
-- [ ] 로컬 환경 검증
-- [ ] AWS 배포 (DynamoDB + Secrets Manager 전환)
-
-## 기여 방법
-
-커밋 컨벤션, 이슈 연결 방법 등 협업 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
+<p align="center">
+  <sub>Jennifer AMP 로그 AI 분석 도구 · End-Gamers</sub>
+</p>
