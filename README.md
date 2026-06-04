@@ -106,7 +106,7 @@ v2 (진행 중)  AWS 배포 · Celery 비동기 · WebSocket · 6개 화면 · S
 v3 (계획)     Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
 ```
 
-자세한 설계: [v2 아키텍처](docs/infra/ARCHITECTURE.md) · [v3 아키텍처](docs/infra/ARCHITECTURE_V2.md)
+자세한 설계: [v2 아키텍처](docs/infra/ARCHITECTURE_V2.md) · [v3 아키텍처](docs/infra/ARCHITECTURE.md)
 
 ---
 
