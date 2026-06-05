@@ -8,12 +8,12 @@ from __future__ import annotations
 # ── 단순 클라이언트 (Claude / Grok / OpenAI / Gemini) ──────────────────────
 
 _SIMPLE_TEMPLATE = """\
-당신은 시니어 백엔드 엔지니어이자 SRE(Site Reliability Engineer)입니다.
-아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요. JSON 이외의 텍스트는 포함하지 마세요.
+당신은 IT 시스템 장애 분석 전문가입니다.
+아래 로그를 분석하여 다음 항목을 JSON 형식으로만 응답하세요. 다른 텍스트는 포함하지 마세요.
 
-심각도 기준: CRITICAL(전체 장애·데이터 손실) / HIGH(주요 기능 장애·다수 영향) / MEDIUM(일부 기능 장애) / LOW(경미한 오류·성능 저하)
+심각도 기준: Critical(전체 장애·데이터 손실) / High(주요 기능 장애·다수 영향) / Medium(일부 기능 장애) / Low(경미한 오류·성능 저하)
 
-{{"severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나", "title": "장애를 한 줄로 설명하는 제목 (60자 이내)", "summary": "비기술 이해관계자를 위한 2~3문장 요약", "cause": "기술적 근본 원인 2~3문장. 컴포넌트·오류·연쇄 관계 포함", "evidence": "원인 추정 근거. 타임스탬프·에러코드·스택트레이스를 직접 인용하여 3~5개 항목으로", "affected_components": ["영향받는 컴포넌트1", "컴포넌트2"], "impact": "영향 범위. 서비스·도메인·트랜잭션·사용자 피해를 구체적으로", "priority_actions": ["즉시 조치사항1", "조치사항2", "조치사항3"], "recommendation": "장기 재발 방지. 단기 개선(2단계)·장기 구조 개선(3단계)으로 구분, 각 단계 2문장 이상"}}
+{{"error_type": "오류 케이스 분류 (예: DB 연결 오류, 메모리 누수, 네트워크 타임아웃, NullPointerException 등)", "severity": "Critical | High | Medium | Low 중 하나만 선택", "title": "장애를 한 줄로 설명하는 제목 (60자 이내, 시스템명과 오류 내용을 포함)", "summary": "비기술 이해관계자를 위한 2~3문장 요약 (평이한 언어로 장애 개요 설명)", "error_location": "오류 발생 위치 (클래스명, 메서드명, 서버명, 포트 등 로그에서 확인된 정보)", "incident_time": "로그에서 추출한 장애 발생 추정 시각 (YYYY-MM-DD HH:MM 형식, 확인 불가 시 빈 문자열)", "cause": "장애 원인 (2~3문장으로 명확하게)", "evidence": "원인 근거 (타임스탬프, 에러코드, 스택트레이스 등을 직접 인용하며 상세하게)", "action_items": ["즉시 조치해야 할 사항 1", "즉시 조치해야 할 사항 2"], "impact": "영향 범위 (서비스, 트랜잭션, 사용자 영향)", "affected_components": ["영향받은 서비스/컴포넌트 1", "영향받은 서비스/컴포넌트 2"], "recommendation": "재발 방지 권고사항 (장기적 관점에서 단계별로)"}}
 
 [로그 내용]
 {log_content}"""
@@ -21,6 +21,7 @@ _SIMPLE_TEMPLATE = """\
 
 def build_simple_prompt(log_content: str) -> str:
     """Claude / Grok / OpenAI / Gemini 용 단일 프롬프트를 생성한다.
+    반환 필드 중 action_items는 이슈 #34(dev-dukesjc)의 priority_actions와 동일한 역할이며 이름만 다르다.
 
     Args:
         log_content: 분석할 로그 텍스트
