@@ -20,7 +20,7 @@ from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
 
 from db.sqlite_repo import SQLiteRepo
-from routers import incident, report, rca, improvement, dashboard, resolution
+from routers import incident, report, rca, improvement, dashboard, resolution, pull as pull_router
 from routers.v1_api import router as v1_router
 
 load_dotenv()
@@ -56,19 +56,24 @@ _BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 db = SQLiteRepo()
 
+# ── Pull 루프 전역 상태 ────────────────────────────────────────────────────────
+_pull_task: asyncio.Task | None = None
+_pull_running: bool = False
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """앱 시작 시 DB 초기화 + 자동 pull 루프 시작."""
-    from tasks.pull_task import pull_loop
+    """앱 시작 시 DB 초기화. Pull 루프는 수동으로 시작/중지."""
     db.init_db()
-    _pull_task = asyncio.create_task(pull_loop())
     yield
-    _pull_task.cancel()
-    try:
-        await _pull_task
-    except asyncio.CancelledError:
-        pass
+    # 앱 종료 시 실행 중인 pull 루프 정리
+    global _pull_task
+    if _pull_task and not _pull_task.done():
+        _pull_task.cancel()
+        try:
+            await _pull_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)
@@ -82,6 +87,7 @@ app.include_router(rca.router)
 app.include_router(improvement.router)
 app.include_router(resolution.router)
 app.include_router(dashboard.router)
+app.include_router(pull_router.router)
 
 
 @app.get("/")
@@ -95,4 +101,4 @@ def index():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=False)

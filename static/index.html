@@ -25,6 +25,39 @@
     .md-preview ul, .md-preview ol { padding-left: 20px; margin: 8px 0; }
     .md-preview li { margin-bottom: 4px; }
     .md-preview em { color: #6b7280; }
+
+    /* Pull 컨트롤 */
+    .pull-control-bar {
+      display: flex; align-items: center; gap: 10px;
+      background: #f8f7ff; border: 1px solid #e0d9ff;
+      border-radius: 10px; padding: 10px 16px;
+      margin: 0 0 20px;
+    }
+    .pull-status-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #94a3b8; flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .pull-status-dot.running {
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34,197,94,0.2);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 3px rgba(34,197,94,0.2); }
+      50%      { box-shadow: 0 0 0 6px rgba(34,197,94,0.05); }
+    }
+    .pull-status-text { font-size: 13px; font-weight: 600; color: #3b0764; }
+    .pull-meta { font-size: 12px; color: #6b7280; flex: 1; }
+    .pull-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 7px; border: none; cursor: pointer;
+      font-size: 13px; font-weight: 600; transition: all 0.2s;
+      background: #7c3aed; color: #fff;
+    }
+    .pull-btn:hover { background: #6d28d9; }
+    .pull-btn.stopping { background: #dc2626; }
+    .pull-btn.stopping:hover { background: #b91c1c; }
   </style>
 </head>
 <body>
@@ -77,6 +110,19 @@
     <div class="analyze-header">
       <h2 class="analyze-title">로그 분석</h2>
       <p class="analyze-desc">Jennifer AMP 로그 파일을 업로드하고 AI 분석을 실행하세요</p>
+    </div>
+
+    <!-- Pull 컨트롤 -->
+    <div class="pull-control-bar" id="pullControlBar">
+      <div class="pull-status-dot" id="pullDot"></div>
+      <span class="pull-status-text" id="pullStatusText">Pull 대기</span>
+      <span class="pull-meta" id="pullMeta"></span>
+      <button class="pull-btn" id="pullBtn" onclick="togglePull()">
+        <svg id="pullBtnIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        <span id="pullBtnText">Pull 시작</span>
+      </button>
     </div>
 
     <!-- 초기 입력 폼 -->
@@ -1889,6 +1935,56 @@ function finishLoadingSteps() {
 // ── 초기 로드 ──
 loadAvailableProviders();
 loadStats();
+
+// ── Pull 컨트롤 ──────────────────────────────────────────────────────────────
+let _pullPolling = null;
+
+async function refreshPullStatus() {
+  try {
+    const res = await fetch('/api/pull/status');
+    const data = await res.json();
+    const dot  = document.getElementById('pullDot');
+    const text = document.getElementById('pullStatusText');
+    const meta = document.getElementById('pullMeta');
+    const btn  = document.getElementById('pullBtn');
+    const icon = document.getElementById('pullBtnIcon');
+    const btnText = document.getElementById('pullBtnText');
+
+    if (data.running) {
+      dot.className = 'pull-status-dot running';
+      text.textContent = 'Pull 실행 중';
+      btn.className = 'pull-btn stopping';
+      btnText.textContent = 'Pull 중지';
+      icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+      const interval = data.interval_seconds >= 60
+        ? `${data.interval_seconds / 60}분` : `${data.interval_seconds}초`;
+      meta.textContent = `${data.ai_provider} · ${interval}마다 · 누적 ${data.total_pulled}건`;
+    } else {
+      dot.className = 'pull-status-dot';
+      text.textContent = 'Pull 대기';
+      btn.className = 'pull-btn';
+      btnText.textContent = 'Pull 시작';
+      icon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+      meta.textContent = data.total_pulled > 0 ? `누적 ${data.total_pulled}건 처리` : '';
+    }
+  } catch (e) { /* ignore */ }
+}
+
+async function togglePull() {
+  const btn = document.getElementById('pullBtn');
+  btn.disabled = true;
+  try {
+    const running = btn.classList.contains('stopping');
+    await fetch(running ? '/api/pull/stop' : '/api/pull/start', { method: 'POST' });
+    await refreshPullStatus();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// 페이지 로드 시 상태 조회 + 3초마다 폴링
+refreshPullStatus();
+_pullPolling = setInterval(refreshPullStatus, 3000);
 </script>
 
 <footer class="site-footer">
