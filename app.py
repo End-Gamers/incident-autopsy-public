@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import re
@@ -58,9 +59,16 @@ db = SQLiteRepo()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """앱 시작 시 DB를 초기화한다."""
+    """앱 시작 시 DB 초기화 + 자동 pull 루프 시작."""
+    from tasks.pull_task import pull_loop
     db.init_db()
+    _pull_task = asyncio.create_task(pull_loop())
     yield
+    _pull_task.cancel()
+    try:
+        await _pull_task
+    except asyncio.CancelledError:
+        pass
 
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)

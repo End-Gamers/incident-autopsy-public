@@ -18,6 +18,58 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v2", tags=["incident-v2"])
 
+
+@router.post("/incidents/pull/{guid}")
+async def pull_incident_by_guid(guid: str, ai_provider: str = "claude"):
+    """GUID를 입력받아 incident_api에서 즉시 로그를 pull하고 분석 큐에 등록한다.
+
+    Args:
+        guid: Jennifer APM GUID (33자, AA0으로 시작)
+        ai_provider: 사용할 AI 제공사 (기본 claude)
+    Returns:
+        incident_id: 생성된 인시던트 ID
+    """
+    import httpx
+    import os
+
+    api_url = os.getenv("INCIDENT_API_URL", "http://localhost:8001")
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        try:
+            resp = await client.get(f"{api_url}/api/incidents/{guid}")
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"incident_api 연결 실패: {e}")
+        if resp.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"GUID를 찾을 수 없습니다: {guid}")
+        resp.raise_for_status()
+        log_data = resp.json()
+
+    api_key = SettingsService(db).get_api_key(ai_provider)
+    if not api_key:
+        raise HTTPException(status_code=400, detail=f"{ai_provider} API 키가 등록되지 않았습니다.")
+
+    from integrations.log_puller import _merge_logs
+    logs = log_data.get("logs", {})
+    meta = {"tx_code": "", "error_type": "", "timestamp_iso": ""}
+    log_content = _merge_logs(guid, meta, logs)
+    filename = f"guid_{guid[:16]}.log"
+
+    incident_id = str(uuid.uuid4())
+    db.create_incident({
+        "id": incident_id,
+        "log_filename": filename,
+        "ai_provider": ai_provider,
+        "status": "pending",
+        "analysis_result": None,
+        "report_content": None,
+    })
+
+    notify_analysis_started_task.delay(incident_id, filename)
+    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
+
+    logger.info("pull by guid: %s → incident_id=%s", guid[:16], incident_id[:8])
+    return {"incident_id": incident_id, "guid": guid, "status": "pending"}
+
 db = SQLiteRepo()
 log_parser = LogParser()
 settings_service = SettingsService(db)

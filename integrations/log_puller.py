@@ -1,0 +1,156 @@
+"""incident_api에서 에러 인시던트를 pull해 분석 큐에 등록한다.
+
+흐름:
+  1. GET /api/incidents?error_only=true&since=<last_ts>  → GUID 목록
+  2. GET /api/incidents/<guid>                            → 4개 로그 파일
+  3. 4개 파일 합치기 → log_content
+  4. SQLiteRepo.create_incident() + analyze_log_task.delay()
+"""
+
+import json
+import logging
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+INCIDENT_API_URL = os.getenv("INCIDENT_API_URL", "http://localhost:8001")
+
+# 마지막 pull 시각 + 처리한 GUID 목록을 여기에 저장
+_STATE_FILE = Path(__file__).parent.parent / ".pull_state.json"
+
+
+def _load_state() -> dict:
+    if _STATE_FILE.exists():
+        try:
+            return json.loads(_STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"last_pull_ts": 0, "pulled_guids": []}
+
+
+def _save_state(state: dict) -> None:
+    _STATE_FILE.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def _merge_logs(guid: str, meta: dict, logs: dict) -> str:
+    """4개 로그 파일을 하나의 텍스트로 합쳐 AI에 전달할 log_content 생성."""
+    header = (
+        f"# INCIDENT GUID : {guid}\n"
+        f"# tx_code       : {meta.get('tx_code', '-')}\n"
+        f"# error_type    : {meta.get('error_type', '-')}\n"
+        f"# timestamp     : {meta.get('timestamp_iso', '-')}\n"
+        f"{'=' * 80}\n\n"
+    )
+    order = [
+        "jennifer-transaction.log",
+        "applog.log",
+        "modern-rest.log",
+        "application.log",
+    ]
+    sections = []
+    for fname in order:
+        content = logs.get(fname, "").strip()
+        if content:
+            sections.append(f"{'─' * 40}\n# {fname}\n{'─' * 40}\n{content}")
+
+    return header + "\n\n".join(sections)
+
+
+async def pull_and_submit(ai_provider: str = "claude") -> int:
+    """incident_api에서 새 에러 인시던트를 pull해 분석 큐에 등록한다.
+
+    Returns:
+        등록된 인시던트 수
+    """
+    # 지연 임포트 — Celery worker와 순환 참조 방지
+    from db.sqlite_repo import SQLiteRepo
+    from services.settings_service import SettingsService
+    from tasks.analyze_task import analyze_log_task
+    from tasks.notify_task import notify_analysis_started_task
+
+    state = _load_state()
+    since_ts: int = state["last_pull_ts"]
+    pulled_guids: set[str] = set(state.get("pulled_guids", []))
+    new_pull_ts = int(datetime.now(tz=timezone.utc).timestamp())
+    submitted = 0
+
+    db = SQLiteRepo()
+    api_key = SettingsService(db).get_api_key(ai_provider)
+    if not api_key:
+        logger.warning("pull: %s API 키 미설정 — 건너뜀", ai_provider)
+        return 0
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        # ── 에러 인시던트 목록 조회 ───────────────────────────────────────────
+        params: dict = {"error_only": "true", "limit": "50"}
+        if since_ts:
+            params["since"] = str(since_ts)
+
+        try:
+            resp = await client.get(f"{INCIDENT_API_URL}/api/incidents", params=params)
+            resp.raise_for_status()
+        except Exception:
+            logger.error("pull: incident_api 목록 조회 실패", exc_info=True)
+            return 0
+
+        incidents = resp.json().get("incidents", [])
+        logger.info(
+            "pull: %d개 에러 인시던트 발견 (since=%s)",
+            len(incidents),
+            since_ts or "처음",
+        )
+
+        # ── 각 인시던트 처리 ────────────────────────────────────────────────
+        for inc in incidents:
+            guid = inc.get("guid", "")
+            if not guid or guid in pulled_guids:
+                continue
+
+            # 로그 파일 4개 조회
+            try:
+                log_resp = await client.get(f"{INCIDENT_API_URL}/api/incidents/{guid}")
+                log_resp.raise_for_status()
+            except Exception:
+                logger.warning("pull: guid=%s 로그 조회 실패", guid[:16])
+                continue
+
+            logs = log_resp.json().get("logs", {})
+            log_content = _merge_logs(guid, inc, logs)
+            filename = f"auto_{guid[:16]}.log"
+
+            # DB 등록
+            incident_id = str(uuid.uuid4())
+            db.create_incident({
+                "id": incident_id,
+                "log_filename": filename,
+                "ai_provider": ai_provider,
+                "status": "pending",
+                "analysis_result": None,
+                "report_content": None,
+            })
+
+            # Celery 분석 태스크 등록
+            notify_analysis_started_task.delay(incident_id, filename)
+            analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
+
+            pulled_guids.add(guid)
+            submitted += 1
+            logger.info(
+                "pull: guid=%s... (%s/%s) → incident_id=%s 등록",
+                guid[:16], inc.get("tx_code"), inc.get("error_type"), incident_id[:8],
+            )
+
+    # 상태 저장 (GUID는 최근 2000개만 유지)
+    _save_state({
+        "last_pull_ts": new_pull_ts,
+        "pulled_guids": list(pulled_guids)[-2000:],
+    })
+
+    return submitted
