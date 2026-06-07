@@ -96,6 +96,10 @@ async def pull_and_submit(ai_provider: str = "claude") -> int:
         try:
             resp = await client.get(f"{INCIDENT_API_URL}/api/incidents", params=params)
             resp.raise_for_status()
+        except httpx.ConnectError:
+            # incident_api가 꺼져 있을 때 — 60초마다 스팸되지 않도록 WARNING만 출력
+            logger.warning("pull: incident_api(%s) 연결 불가 — 다음 주기에 재시도", INCIDENT_API_URL)
+            return 0
         except Exception:
             logger.error("pull: incident_api 목록 조회 실패", exc_info=True)
             return 0

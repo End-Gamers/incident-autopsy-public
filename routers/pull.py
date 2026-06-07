@@ -6,6 +6,7 @@ import os
 import uuid
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel
 
@@ -93,7 +94,6 @@ async def fetch_guid(body: FetchGuidRequest):
     Returns:
         등록된 incident_id 또는 오류 메시지
     """
-    import httpx
     from db.sqlite_repo import SQLiteRepo
     from integrations.log_puller import _merge_logs
     from services.settings_service import SettingsService
@@ -113,9 +113,12 @@ async def fetch_guid(body: FetchGuidRequest):
         try:
             resp = await client.get(f"{incident_api_url}/api/incidents/{guid}")
             resp.raise_for_status()
+        except httpx.ConnectError:
+            logger.warning("fetch-guid: incident_api(%s) 연결 불가", incident_api_url)
+            return {"error": f"incident_api({incident_api_url})에 연결할 수 없습니다. 서버가 실행 중인지 확인하세요."}
         except Exception as e:
             logger.warning("fetch-guid: guid=%s 조회 실패 — %s", guid[:16], e)
-            return {"error": f"incident_api에서 GUID를 찾을 수 없습니다: {guid}"}
+            return {"error": f"GUID를 찾을 수 없습니다: {guid}"}
 
         data = resp.json()
         logs = data.get("logs", {})
