@@ -2,6 +2,7 @@ import google.generativeai as genai
 
 from ai.base import BaseAIClient, extract_json
 from ai.prompts import build_simple_prompt
+from ai.utils import build_fill_report_prompt
 
 
 class GeminiClient(BaseAIClient):
@@ -27,3 +28,9 @@ class GeminiClient(BaseAIClient):
         response = self.model.generate_content(build_simple_prompt(log_content))
         raw = response.text.strip()
         return extract_json(raw)
+
+    def fill_report(self, template_text: str, analysis_result: dict, ai_guidance: str = "", type_id: str = "", similar_report: dict | None = None) -> str:
+        """Gemini API로 보고서 양식을 채워 완성 보고서를 반환한다."""
+        prompt = build_fill_report_prompt(template_text, analysis_result, ai_guidance, type_id, similar_report)
+        response = self.model.generate_content(prompt)
+        return response.text.strip()

@@ -15,6 +15,7 @@ celery[redis]==5.6.3
 redis==6.4.0
 httpx==0.28.1
 chromadb
+json-repair
 # MCP 서버
 mcp>=1.27.1
 # RAG: 한국어 포함 다국어 임베딩 모델

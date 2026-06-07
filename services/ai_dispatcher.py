@@ -49,3 +49,38 @@ class AIDispatcher:
         else:
             client = clients[provider](api_key)
         return client.analyze(log_content)
+
+    def dispatch_fill_report(
+        self, provider: str, template_text: str, analysis_result: dict,
+        api_key: str, ai_guidance: str = "", type_id: str = "",
+        similar_report: dict | None = None,
+    ) -> str:
+        """AI 제공사에 보고서 양식 채우기 요청을 전달하고 완성 텍스트를 반환한다.
+
+        Args:
+            provider: AI 제공사 식별자
+            template_text: 보고서 양식 텍스트
+            analysis_result: 로그 분석 결과 딕셔너리
+            api_key: 해당 제공사의 API 키
+            ai_guidance: 종합 분석에서 추출한 보고서 작성 지침 (선택)
+            type_id: 생성 대상 보고서 타입 UUID (선택)
+            similar_report: 유사 완료 보고서 정보 (선택)
+        Returns:
+            AI가 채운 완성 보고서 텍스트
+        """
+        from ai.claude_client import ClaudeClient
+        from ai.grok_client import GrokClient
+        from ai.groq_client import GroqClient
+        from ai.gemini_client import GeminiClient
+        from ai.openai_client import OpenAIClient
+        clients = {
+            "claude": ClaudeClient,
+            "grok": GrokClient,
+            "groq": GroqClient,
+            "gemini": GeminiClient,
+            "openai": OpenAIClient,
+        }
+        if provider not in clients:
+            raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
+        client = clients[provider](api_key)
+        return client.fill_report(template_text, analysis_result, ai_guidance, type_id, similar_report)
