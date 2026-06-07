@@ -43,7 +43,10 @@ def analyze_log_task(
         dispatcher = AIDispatcher()
         result = dispatcher.dispatch(provider, log_content, api_key, aws_credentials=aws_credentials)
 
-        S3Client().save_analysis(incident_id, result)
+        try:
+            S3Client().save_analysis(incident_id, result)
+        except Exception:
+            logger.warning("S3 분석 결과 저장 실패 — 로컬 환경에서 계속 진행", exc_info=True)
 
         # 분석 결과와 완료 상태를 DB에 반영한다 (RCA 승인 흐름에서 status 체크 필요)
         db = SQLiteRepo()
@@ -63,7 +66,9 @@ def analyze_log_task(
         if self.request.retries >= self.max_retries:
             # 모든 재시도 소진 — DB 상태를 'error'로 갱신하여 RCA 화면에 표시
             SQLiteRepo().update_incident(incident_id, {"status": "error"})
-        raise self.retry(exc=exc)
+        # Rate limit(429)은 65초 후 재시도, 그 외는 10초
+        delay = 65 if "429" in str(exc) or "rate limit" in str(exc).lower() else 10
+        raise self.retry(exc=exc, countdown=delay)
 
 
 def _publish_progress(incident_id: str, status: str, message: str):

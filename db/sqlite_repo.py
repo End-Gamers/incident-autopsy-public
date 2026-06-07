@@ -466,10 +466,11 @@ class SQLiteRepo(BaseDBRepo):
         return [dict(row) for row in rows], total
 
     def get_incidents_stats(self) -> dict:
-        """상태별·AI 제공사별 집계를 DB 쿼리로 반환한다.
+        """상태별·AI 제공사별·일별 집계를 DB 쿼리로 반환한다.
 
         Returns:
-            {"by_status": {...}, "by_provider": {...}, "total": int} 딕셔너리
+            {"by_status": {...}, "by_provider": {...}, "total": int,
+             "daily": [{"date": "YYYY-MM-DD", "total": N, "error": N, "ok": N}, ...]} 딕셔너리
         """
         with self._connect() as conn:
             status_rows = conn.execute(
@@ -479,9 +480,25 @@ class SQLiteRepo(BaseDBRepo):
                 "SELECT ai_provider, COUNT(*) as cnt FROM incident_reports GROUP BY ai_provider"
             ).fetchall()
             total = conn.execute("SELECT COUNT(*) FROM incident_reports").fetchone()[0]
+            # 최근 30일 일별 집계 — 오류(error)/정상(completed+approved+pending) 구분
+            daily_rows = conn.execute("""
+                SELECT
+                    substr(created_at, 1, 10) AS date,
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS error_cnt,
+                    SUM(CASE WHEN status != 'error' THEN 1 ELSE 0 END) AS ok_cnt
+                FROM incident_reports
+                WHERE created_at >= date('now', '-29 days')
+                GROUP BY date
+                ORDER BY date ASC
+            """).fetchall()
 
         return {
             "total": total,
             "by_status": {row["status"]: row["cnt"] for row in status_rows},
             "by_provider": {row["ai_provider"]: row["cnt"] for row in provider_rows},
+            "daily": [
+                {"date": r["date"], "total": r["total"], "error": r["error_cnt"], "ok": r["ok_cnt"]}
+                for r in daily_rows
+            ],
         }

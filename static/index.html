@@ -49,6 +49,12 @@
     }
     .pull-status-text { font-size: 13px; font-weight: 600; color: #3b0764; }
     .pull-meta { font-size: 12px; color: #6b7280; flex: 1; }
+    .pull-provider-select {
+      padding: 5px 8px; border-radius: 6px; border: 1px solid #d8d0f8;
+      font-size: 12px; background: #fff; color: #3b0764; cursor: pointer;
+      flex-shrink: 0;
+    }
+    .pull-provider-select:disabled { opacity: 0.5; cursor: not-allowed; }
     .pull-btn {
       display: flex; align-items: center; gap: 6px;
       padding: 7px 14px; border-radius: 7px; border: none; cursor: pointer;
@@ -58,6 +64,57 @@
     .pull-btn:hover { background: #6d28d9; }
     .pull-btn.stopping { background: #dc2626; }
     .pull-btn.stopping:hover { background: #b91c1c; }
+
+    /* GUID 조회 바 */
+    .guid-fetch-bar {
+      display: flex; align-items: center; gap: 10px;
+      background: #faf9ff; border: 1px solid #e0d9ff;
+      border-radius: 10px; padding: 10px 16px;
+      margin: -12px 0 20px;
+    }
+    .guid-fetch-label { font-size: 13px; font-weight: 600; color: #3b0764; flex-shrink: 0; }
+    .guid-fetch-input {
+      flex: 1; padding: 6px 10px; border-radius: 6px;
+      border: 1px solid #d8d0f8; font-size: 12px; font-family: monospace;
+      background: #fff; color: #1e1b4b; min-width: 0;
+    }
+    .guid-fetch-input:focus { outline: none; border-color: #7c3aed; }
+    .guid-fetch-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 7px; border: none; cursor: pointer;
+      font-size: 13px; font-weight: 600; transition: all 0.2s;
+      background: #5b21b6; color: #fff; flex-shrink: 0;
+    }
+    .guid-fetch-btn:hover { background: #4c1d95; }
+    .guid-fetch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .guid-fetch-status { font-size: 12px; color: #6b7280; flex-shrink: 0; }
+
+    /* 대시보드 */
+    .dash-kpi-row {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px;
+    }
+    .dash-kpi-card {
+      background: #fff; border: 1px solid #e8e4f8; border-radius: 12px;
+      padding: 18px 16px 14px; text-align: center;
+    }
+    .dash-kpi-label { font-size: 11px; font-weight: 600; color: #9ca3af; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+    .dash-kpi-value { font-size: 28px; font-weight: 800; color: #1e1b4b; line-height: 1; }
+    .dash-kpi-ok  { border-color: #bbf7d0; background: #f0fdf4; }
+    .dash-kpi-ok  .dash-kpi-value { color: #15803d; }
+    .dash-kpi-err { border-color: #fecaca; background: #fef2f2; }
+    .dash-kpi-err .dash-kpi-value { color: #b91c1c; }
+    .dash-kpi-pending { border-color: #fed7aa; background: #fff7ed; }
+    .dash-kpi-pending .dash-kpi-value { color: #c2410c; }
+    .dash-kpi-rate { border-color: #ddd6fe; background: #f5f3ff; }
+    .dash-kpi-rate .dash-kpi-value { color: #6d28d9; }
+    .dash-section-label { font-size: 12px; font-weight: 600; color: #6b7280; margin-bottom: 10px; }
+    .dash-ratio-bar {
+      height: 18px; border-radius: 9px; overflow: hidden; display: flex; background: #f1f5f9;
+    }
+    .dash-ratio-seg { height: 100%; transition: width .6s ease; }
+    .dash-ratio-legend { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
+    .dash-ratio-legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #4b5563; }
+    .dash-ratio-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -70,6 +127,7 @@
   <div class="nav-tabs">
     <div class="tab active" data-tab="analyze">로그 분석</div>
     <div class="tab" data-tab="history">오류 이력</div>
+    <div class="tab" data-tab="dashboard">대시보드</div>
     <div class="tab" data-tab="rag">조치 이력 관리</div>
     <div class="tab" data-tab="manage">관리</div>
   </div>
@@ -117,11 +175,26 @@
       <div class="pull-status-dot" id="pullDot"></div>
       <span class="pull-status-text" id="pullStatusText">Pull 대기</span>
       <span class="pull-meta" id="pullMeta"></span>
+      <select class="pull-provider-select" id="pullProviderSelect"></select>
       <button class="pull-btn" id="pullBtn" onclick="togglePull()">
         <svg id="pullBtnIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="5 3 19 12 5 21 5 3"/>
         </svg>
         <span id="pullBtnText">Pull 시작</span>
+      </button>
+    </div>
+
+    <!-- GUID 단건 조회 -->
+    <div class="guid-fetch-bar">
+      <span class="guid-fetch-label">GUID 조회</span>
+      <input type="text" class="guid-fetch-input" id="guidFetchInput" placeholder="Incident GUID를 입력하세요">
+      <select class="pull-provider-select" id="guidProviderSelect"></select>
+      <span class="guid-fetch-status" id="guidFetchStatus"></span>
+      <button class="guid-fetch-btn" id="guidFetchBtn" onclick="fetchByGuid()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        분석
       </button>
     </div>
 
@@ -340,6 +413,60 @@
 
     <!-- 페이지네이션 -->
     <div class="pagination" id="pagination"></div>
+  </div>
+
+  <!-- ══ Screen 2.5: 대시보드 ══ -->
+  <div class="page" id="page-dashboard">
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">대시보드</div>
+        <div class="page-subtitle" id="dashLastUpdated"></div>
+      </div>
+      <button class="btn-secondary" onclick="loadDashboard()">새로고침</button>
+    </div>
+
+    <!-- 요약 카드 -->
+    <div class="dash-kpi-row" id="dashKpiRow">
+      <div class="dash-kpi-card">
+        <div class="dash-kpi-label">총 분석</div>
+        <div class="dash-kpi-value" id="dkTotal">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-ok">
+        <div class="dash-kpi-label">정상 완료</div>
+        <div class="dash-kpi-value" id="dkOk">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-err">
+        <div class="dash-kpi-label">오류</div>
+        <div class="dash-kpi-value" id="dkErr">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-pending">
+        <div class="dash-kpi-label">대기 중</div>
+        <div class="dash-kpi-value" id="dkPending">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-rate">
+        <div class="dash-kpi-label">성공률</div>
+        <div class="dash-kpi-value" id="dkRate">—</div>
+      </div>
+    </div>
+
+    <!-- 상태 비율 바 -->
+    <div class="card" style="padding:18px 20px 16px;">
+      <div class="dash-section-label">상태 비율</div>
+      <div class="dash-ratio-bar" id="dashRatioBar"></div>
+      <div class="dash-ratio-legend" id="dashRatioLegend"></div>
+    </div>
+
+    <!-- 차트 2열 -->
+    <div class="charts-row" style="margin-top:16px;">
+      <div class="card chart-card">
+        <div class="card-title">일별 분석 추이 (최근 30일)</div>
+        <canvas id="dashTrendChart" height="190"></canvas>
+      </div>
+      <div class="card chart-card">
+        <div class="card-title">AI 제공사별 분석 건수</div>
+        <canvas id="dashProviderChart" height="190"></canvas>
+      </div>
+    </div>
   </div>
 
   <!-- ══ Screen 3: 조치 이력 관리 ══ -->
@@ -662,6 +789,7 @@ document.querySelectorAll('.tab').forEach(tab => {
     if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); }
     if (tab.dataset.tab === 'rag') { loadRagIncidents(); }
     if (tab.dataset.tab === 'analyze') { loadAvailableProviders(); loadStats(); }
+    if (tab.dataset.tab === 'dashboard') { loadDashboard(); }
   });
 });
 
@@ -948,6 +1076,8 @@ let currentAnalysisData = null;
 async function loadAvailableProviders() {
   const res = await fetch('/api/available-providers');
   const providers = await res.json();
+
+  // 메인 분석 셀렉터
   const sel = document.getElementById('aiSelect');
   sel.innerHTML = '<option value="">AI를 선택하세요</option>';
   providers.forEach(p => {
@@ -957,6 +1087,34 @@ async function loadAvailableProviders() {
     sel.appendChild(opt);
   });
   checkReady();
+
+  // Pull 루프 AI 셀렉터 채우기
+  const pullSel = document.getElementById('pullProviderSelect');
+  if (pullSel) {
+    const prev = pullSel.value;
+    pullSel.innerHTML = '';
+    providers.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = providerLabel(p);
+      pullSel.appendChild(opt);
+    });
+    if (prev && providers.includes(prev)) pullSel.value = prev;
+  }
+
+  // GUID 조회 AI 셀렉터 채우기
+  const guidSel = document.getElementById('guidProviderSelect');
+  if (guidSel) {
+    const prev = guidSel.value;
+    guidSel.innerHTML = '';
+    providers.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = providerLabel(p);
+      guidSel.appendChild(opt);
+    });
+    if (prev && providers.includes(prev)) guidSel.value = prev;
+  }
 }
 
 const uploadArea = document.getElementById('uploadArea');
@@ -1936,6 +2094,168 @@ function finishLoadingSteps() {
 loadAvailableProviders();
 loadStats();
 
+// ══ 대시보드 ═════════════════════════════════════════════════════════════════
+let _dashTrendInst = null, _dashProviderInst = null;
+
+const _STATUS_META = {
+  completed: { label: '완료',   color: '#22c55e' },
+  approved:  { label: '승인됨', color: '#6d28d9' },
+  pending:   { label: '대기',   color: '#f59e0b' },
+  error:     { label: '오류',   color: '#ef4444' },
+};
+
+/** /api/v2/incidents/stats를 호출해 대시보드 전체를 렌더링한다. */
+async function loadDashboard() {
+  try {
+    const res  = await fetch('/api/v2/incidents/stats');
+    const data = await res.json();
+    _renderDashKpi(data);
+    _renderDashRatioBar(data.by_status);
+    _renderDashTrend(data.daily || []);
+    _renderDashProvider(data.by_provider || {});
+    const now = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('dashLastUpdated').textContent = `마지막 갱신: ${now}`;
+  } catch (e) {
+    console.error('대시보드 로드 실패', e);
+  }
+}
+
+/** KPI 카드 숫자를 채운다.
+ * @param {object} data - /api/v2/incidents/stats 응답
+ */
+function _renderDashKpi(data) {
+  const bs      = data.by_status || {};
+  const total   = data.total || 0;
+  const ok      = (bs.completed || 0) + (bs.approved || 0);
+  const err     = bs.error || 0;
+  const pending = bs.pending || 0;
+  const rate    = total > 0 ? Math.round(ok / total * 100) : 0;
+
+  document.getElementById('dkTotal').textContent   = total;
+  document.getElementById('dkOk').textContent      = ok;
+  document.getElementById('dkErr').textContent     = err;
+  document.getElementById('dkPending').textContent = pending;
+  document.getElementById('dkRate').textContent    = total > 0 ? `${rate}%` : '—';
+}
+
+/** 상태 비율 가로 바와 범례를 렌더링한다.
+ * @param {object} byStatus - {status: count} 맵
+ */
+function _renderDashRatioBar(byStatus) {
+  const total = Object.values(byStatus).reduce((s, v) => s + v, 0);
+  if (!total) return;
+
+  const order = ['completed', 'approved', 'pending', 'error'];
+  const barEl = document.getElementById('dashRatioBar');
+  const legEl = document.getElementById('dashRatioLegend');
+  barEl.innerHTML = '';
+  legEl.innerHTML = '';
+
+  order.forEach(st => {
+    const cnt = byStatus[st] || 0;
+    if (!cnt) return;
+    const pct  = (cnt / total * 100).toFixed(1);
+    const meta = _STATUS_META[st] || { label: st, color: '#94a3b8' };
+    const seg  = document.createElement('div');
+    seg.className = 'dash-ratio-seg';
+    seg.style.cssText = `width:${pct}%; background:${meta.color};`;
+    seg.title = `${meta.label}: ${cnt}건 (${pct}%)`;
+    barEl.appendChild(seg);
+
+    legEl.innerHTML += `
+      <div class="dash-ratio-legend-item">
+        <div class="dash-ratio-dot" style="background:${meta.color}"></div>
+        ${meta.label} <strong>${cnt}</strong> (${pct}%)
+      </div>`;
+  });
+}
+
+/** 일별 추이 누적 바 차트를 렌더링한다.
+ * @param {Array} daily - [{date, total, ok, error}, ...]
+ */
+function _renderDashTrend(daily) {
+  if (_dashTrendInst) { _dashTrendInst.destroy(); _dashTrendInst = null; }
+  const ctx = document.getElementById('dashTrendChart');
+  if (!ctx) return;
+
+  // 최근 30일 날짜 슬롯을 채워 빈 날은 0으로 처리
+  const slots = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    slots.push(d.toISOString().slice(0, 10));
+  }
+  const byDate = {};
+  daily.forEach(r => { byDate[r.date] = r; });
+
+  const labels = slots.map(d => d.slice(5));   // MM-DD
+  const okData  = slots.map(d => byDate[d]?.ok    || 0);
+  const errData = slots.map(d => byDate[d]?.error || 0);
+
+  _dashTrendInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: '정상',  data: okData,  backgroundColor: '#86efac', stack: 'a' },
+        { label: '오류',  data: errData, backgroundColor: '#fca5a5', stack: 'a' },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, font: { size: 11 } } } },
+      scales: {
+        x: { stacked: true, ticks: { font: { size: 10 }, maxTicksLimit: 10 } },
+        y: { stacked: true, ticks: { stepSize: 1, font: { size: 11 } }, beginAtZero: true },
+      },
+    },
+  });
+}
+
+/** AI 제공사별 도넛 차트를 렌더링한다.
+ * @param {object} byProvider - {provider: count} 맵
+ */
+function _renderDashProvider(byProvider) {
+  if (_dashProviderInst) { _dashProviderInst.destroy(); _dashProviderInst = null; }
+  const ctx = document.getElementById('dashProviderChart');
+  if (!ctx) return;
+
+  const keys   = Object.keys(byProvider);
+  const values = keys.map(k => byProvider[k]);
+  const palette = ['#7c3aed','#06b6d4','#f59e0b','#22c55e','#ef4444','#8b5cf6'];
+
+  const total = values.reduce((s, v) => s + v, 0);
+  const centerPlugin = {
+    id: 'dashCenter',
+    beforeDraw(chart) {
+      const { ctx: c, chartArea: { top, bottom, left, right } } = chart;
+      const cx = (left + right) / 2, cy = (top + bottom) / 2;
+      c.save();
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#1e1b4b'; c.font = '800 22px Pretendard,sans-serif';
+      c.fillText(total, cx, cy - 8);
+      c.fillStyle = 'rgba(30,27,75,.4)'; c.font = '500 11px Pretendard,sans-serif';
+      c.fillText('총 건수', cx, cy + 10);
+      c.restore();
+    },
+  };
+
+  _dashProviderInst = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: keys.map(k => providerLabel(k)),
+      datasets: [{ data: values, backgroundColor: palette.slice(0, keys.length), borderWidth: 2 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true, cutout: '62%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+        centerPlugin,
+      },
+    },
+    plugins: [centerPlugin],
+  });
+}
+
 // ── Pull 컨트롤 ──────────────────────────────────────────────────────────────
 let _pullPolling = null;
 
@@ -1943,12 +2263,13 @@ async function refreshPullStatus() {
   try {
     const res = await fetch('/api/pull/status');
     const data = await res.json();
-    const dot  = document.getElementById('pullDot');
-    const text = document.getElementById('pullStatusText');
-    const meta = document.getElementById('pullMeta');
-    const btn  = document.getElementById('pullBtn');
-    const icon = document.getElementById('pullBtnIcon');
+    const dot     = document.getElementById('pullDot');
+    const text    = document.getElementById('pullStatusText');
+    const meta    = document.getElementById('pullMeta');
+    const btn     = document.getElementById('pullBtn');
+    const icon    = document.getElementById('pullBtnIcon');
     const btnText = document.getElementById('pullBtnText');
+    const provSel = document.getElementById('pullProviderSelect');
 
     if (data.running) {
       dot.className = 'pull-status-dot running';
@@ -1958,7 +2279,8 @@ async function refreshPullStatus() {
       icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
       const interval = data.interval_seconds >= 60
         ? `${data.interval_seconds / 60}분` : `${data.interval_seconds}초`;
-      meta.textContent = `${data.ai_provider} · ${interval}마다 · 누적 ${data.total_pulled}건`;
+      meta.textContent = `${providerLabel(data.ai_provider)} · ${interval}마다 · 누적 ${data.total_pulled}건`;
+      if (provSel) { provSel.value = data.ai_provider; provSel.disabled = true; }
     } else {
       dot.className = 'pull-status-dot';
       text.textContent = 'Pull 대기';
@@ -1966,6 +2288,7 @@ async function refreshPullStatus() {
       btnText.textContent = 'Pull 시작';
       icon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
       meta.textContent = data.total_pulled > 0 ? `누적 ${data.total_pulled}건 처리` : '';
+      if (provSel) provSel.disabled = false;
     }
   } catch (e) { /* ignore */ }
 }
@@ -1975,8 +2298,51 @@ async function togglePull() {
   btn.disabled = true;
   try {
     const running = btn.classList.contains('stopping');
-    await fetch(running ? '/api/pull/stop' : '/api/pull/start', { method: 'POST' });
+    if (running) {
+      await fetch('/api/pull/stop', { method: 'POST' });
+    } else {
+      const provider = document.getElementById('pullProviderSelect')?.value || 'claude';
+      await fetch('/api/pull/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ai_provider: provider }),
+      });
+    }
     await refreshPullStatus();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/** GUID를 incident_api에서 조회해 즉시 분석 큐에 등록한다. */
+async function fetchByGuid() {
+  const input  = document.getElementById('guidFetchInput');
+  const selEl  = document.getElementById('guidProviderSelect');
+  const btn    = document.getElementById('guidFetchBtn');
+  const status = document.getElementById('guidFetchStatus');
+
+  const guid     = input.value.trim();
+  const provider = selEl?.value || 'claude';
+  if (!guid) { status.textContent = 'GUID를 입력하세요.'; return; }
+
+  btn.disabled = true;
+  status.textContent = '조회 중...';
+  try {
+    const res  = await fetch('/api/pull/fetch-guid', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guid, ai_provider: provider }),
+    });
+    const data = await res.json();
+    if (data.error) {
+      status.textContent = `오류: ${data.error}`;
+    } else {
+      status.textContent = `등록 완료 (${data.incident_id?.slice(0, 8)}…)`;
+      input.value = '';
+      setTimeout(() => { status.textContent = ''; }, 4000);
+    }
+  } catch (e) {
+    status.textContent = '네트워크 오류';
   } finally {
     btn.disabled = false;
   }

@@ -108,9 +108,14 @@ async def pull_and_submit(ai_provider: str = "claude") -> int:
         )
 
         # ── 각 인시던트 처리 ────────────────────────────────────────────────
+        _REAL_ERRORS = {"SQLEXCEPTION", "TIMEOUT", "NULLPOINTER"}
+
         for inc in incidents:
             guid = inc.get("guid", "")
             if not guid or guid in pulled_guids:
+                continue
+            # INCIDENT_META 생성 전 레거시 or 오탐 제거
+            if inc.get("error_type") not in _REAL_ERRORS:
                 continue
 
             # 로그 파일 4개 조회
@@ -136,9 +141,12 @@ async def pull_and_submit(ai_provider: str = "claude") -> int:
                 "report_content": None,
             })
 
-            # Celery 분석 태스크 등록
+            # Celery 분석 태스크 등록 — rate limit 방지용 countdown으로 분산
             notify_analysis_started_task.delay(incident_id, filename)
-            analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
+            analyze_log_task.apply_async(
+                args=[incident_id, log_content, ai_provider, api_key, None],
+                countdown=submitted * 5,  # 5초 간격으로 분산 실행
+            )
 
             pulled_guids.add(guid)
             submitted += 1
