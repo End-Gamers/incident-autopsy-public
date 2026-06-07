@@ -25,6 +25,98 @@
     .md-preview ul, .md-preview ol { padding-left: 20px; margin: 8px 0; }
     .md-preview li { margin-bottom: 4px; }
     .md-preview em { color: #6b7280; }
+
+    /* Pull 컨트롤 */
+    .pull-control-bar {
+      display: flex; align-items: center; gap: 10px;
+      background: #FFFFFF; border: 1px solid rgba(8,8,20,0.08);
+      border-radius: 12px; padding: 12px 18px;
+      margin: 12px 0 0;
+      box-shadow: 0 1px 4px rgba(8,8,20,0.05);
+    }
+    .pull-status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: rgba(8,8,20,0.20); flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .pull-status-dot.running {
+      background: #15803D;
+      box-shadow: 0 0 0 3px rgba(21,128,61,0.18);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 3px rgba(21,128,61,0.18); }
+      50%      { box-shadow: 0 0 0 6px rgba(21,128,61,0.05); }
+    }
+    .pull-status-text { font-size: 13px; font-weight: 700; color: #5B21B6; }
+    .pull-meta { font-size: 12px; color: rgba(8,8,20,0.52); flex: 1; }
+    .pull-provider-select {
+      padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(8,8,20,0.14);
+      font-size: 12px; background: #F0F0F4; color: #080814; cursor: pointer;
+      flex-shrink: 0;
+    }
+    .pull-provider-select:disabled { opacity: 0.5; cursor: not-allowed; }
+    .pull-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 13px; font-weight: 600; transition: all 0.2s;
+      background: #09090F; color: #fff;
+    }
+    .pull-btn:hover { background: #1a1a2e; box-shadow: 0 0 0 3px rgba(91,33,182,0.14); }
+    .pull-btn.stopping { background: #B91C1C; }
+    .pull-btn.stopping:hover { background: #991B1B; }
+
+    /* GUID 조회 바 */
+    .guid-fetch-bar {
+      display: flex; align-items: center; gap: 10px;
+      background: #FFFFFF; border: 1px solid rgba(8,8,20,0.08);
+      border-radius: 12px; padding: 12px 18px;
+      margin: 8px 0 0;
+      box-shadow: 0 1px 4px rgba(8,8,20,0.05);
+    }
+    .guid-fetch-label { font-size: 13px; font-weight: 700; color: #5B21B6; flex-shrink: 0; }
+    .guid-fetch-input {
+      flex: 1; padding: 6px 10px; border-radius: 6px;
+      border: 1px solid rgba(8,8,20,0.14); font-size: 12px; font-family: monospace;
+      background: #F0F0F4; color: #080814; min-width: 0;
+    }
+    .guid-fetch-input:focus { outline: none; border-color: #5B21B6; }
+    .guid-fetch-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 13px; font-weight: 600; transition: all 0.2s;
+      background: #5B21B6; color: #fff; flex-shrink: 0;
+    }
+    .guid-fetch-btn:hover { background: #4C1D95; }
+    .guid-fetch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .guid-fetch-status { font-size: 12px; color: rgba(8,8,20,0.52); flex-shrink: 0; }
+
+    /* 대시보드 */
+    .dash-kpi-row {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px;
+    }
+    .dash-kpi-card {
+      background: #fff; border: 1px solid #e8e4f8; border-radius: 12px;
+      padding: 18px 16px 14px; text-align: center;
+    }
+    .dash-kpi-label { font-size: 11px; font-weight: 600; color: #9ca3af; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+    .dash-kpi-value { font-size: 28px; font-weight: 800; color: #1e1b4b; line-height: 1; }
+    .dash-kpi-ok  { border-color: #bbf7d0; background: #f0fdf4; }
+    .dash-kpi-ok  .dash-kpi-value { color: #15803d; }
+    .dash-kpi-err { border-color: #fecaca; background: #fef2f2; }
+    .dash-kpi-err .dash-kpi-value { color: #b91c1c; }
+    .dash-kpi-pending { border-color: #fed7aa; background: #fff7ed; }
+    .dash-kpi-pending .dash-kpi-value { color: #c2410c; }
+    .dash-kpi-rate { border-color: #ddd6fe; background: #f5f3ff; }
+    .dash-kpi-rate .dash-kpi-value { color: #6d28d9; }
+    .dash-section-label { font-size: 12px; font-weight: 600; color: #6b7280; margin-bottom: 10px; }
+    .dash-ratio-bar {
+      height: 18px; border-radius: 9px; overflow: hidden; display: flex; background: #f1f5f9;
+    }
+    .dash-ratio-seg { height: 100%; transition: width .6s ease; }
+    .dash-ratio-legend { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
+    .dash-ratio-legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #4b5563; }
+    .dash-ratio-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -74,9 +166,11 @@
   <!-- ══ Screen 1: 로그 분석 ══ -->
   <div class="page active" id="page-analyze">
 
-    <div class="analyze-header">
-      <h2 class="analyze-title">로그 분석</h2>
-      <p class="analyze-desc">Jennifer AMP 로그 파일을 업로드하고 AI 분석을 실행하세요</p>
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">로그 분석</div>
+        <div class="page-subtitle">Jennifer AMP 로그 파일을 업로드하고 AI 분석을 실행하세요</div>
+      </div>
     </div>
 
     <!-- 초기 입력 폼 -->
@@ -187,6 +281,34 @@
       </div>
     </div>
 
+    <!-- Pull 컨트롤 -->
+    <div class="pull-control-bar" id="pullControlBar">
+      <div class="pull-status-dot" id="pullDot"></div>
+      <span class="pull-status-text" id="pullStatusText">Pull 대기</span>
+      <span class="pull-meta" id="pullMeta"></span>
+      <select class="pull-provider-select" id="pullProviderSelect"></select>
+      <button class="pull-btn" id="pullBtn" onclick="togglePull()">
+        <svg id="pullBtnIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        <span id="pullBtnText">Pull 시작</span>
+      </button>
+    </div>
+
+    <!-- GUID 단건 조회 -->
+    <div class="guid-fetch-bar">
+      <span class="guid-fetch-label">GUID 조회</span>
+      <input type="text" class="guid-fetch-input" id="guidFetchInput" placeholder="Incident GUID를 입력하세요">
+      <select class="pull-provider-select" id="guidProviderSelect"></select>
+      <span class="guid-fetch-status" id="guidFetchStatus"></span>
+      <button class="guid-fetch-btn" id="guidFetchBtn" onclick="fetchByGuid()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        분석
+      </button>
+    </div>
+
     <!-- 분석 결과 -->
     <div class="result-section" id="resultSection">
       <div class="result-toolbar">
@@ -223,18 +345,60 @@
 
   <!-- ══ Screen 2: 오류 이력 ══ -->
   <div class="page" id="page-history">
-    <div class="page-title">오류 이력</div>
-
-    <div class="charts-row">
-      <div class="card chart-card">
-        <div class="card-title">AI 제공사별 분석 현황</div>
-        <canvas id="providerChart" height="180"></canvas>
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">오류 이력</div>
+        <div class="page-subtitle" id="dashLastUpdated"></div>
       </div>
-      <div class="card chart-card">
-        <div class="card-title">최근 7일 장애 발생 추이</div>
-        <canvas id="trendChart" height="180"></canvas>
+      <button class="btn-secondary" onclick="loadHistory()">새로고침</button>
+    </div>
+
+    <!-- 요약 카드 -->
+    <div class="dash-kpi-row" id="dashKpiRow">
+      <div class="dash-kpi-card">
+        <div class="dash-kpi-label">총 분석</div>
+        <div class="dash-kpi-value" id="dkTotal">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-ok">
+        <div class="dash-kpi-label">정상 완료</div>
+        <div class="dash-kpi-value" id="dkOk">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-err">
+        <div class="dash-kpi-label">오류</div>
+        <div class="dash-kpi-value" id="dkErr">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-pending">
+        <div class="dash-kpi-label">대기 중</div>
+        <div class="dash-kpi-value" id="dkPending">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-rate">
+        <div class="dash-kpi-label">성공률</div>
+        <div class="dash-kpi-value" id="dkRate">—</div>
       </div>
     </div>
+
+    <!-- 차트 2×2 그리드 -->
+    <div class="charts-row" style="margin-top:16px;">
+      <div class="card chart-card">
+        <div class="card-title">일별 분석 추이 (최근 30일)</div>
+        <canvas id="dashTrendChart" height="220"></canvas>
+      </div>
+      <div class="card chart-card">
+        <div class="card-title">AI 제공사별 분석 건수</div>
+        <canvas id="dashProviderChart" height="190"></canvas>
+      </div>
+    </div>
+    <div class="charts-row" style="margin-top:16px;">
+      <div class="card chart-card">
+        <div class="card-title">심각도 분포</div>
+        <canvas id="severityChart" height="190"></canvas>
+      </div>
+      <div class="card chart-card">
+        <div class="card-title">에러 유형별 건수</div>
+        <canvas id="errorTypeChart" height="190"></canvas>
+      </div>
+    </div>
+
     <!-- 필터 바 -->
     <div class="filter-bar">
       <div class="filter-group">
@@ -311,7 +475,11 @@
 
   <!-- ══ Screen 4: 관리 ══ -->
   <div class="page" id="page-manage">
-    <div class="page-title">관리</div>
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">관리</div>
+      </div>
+    </div>
 
     <div class="section-divider">보고서 타입 관리</div>
     <div class="card card-table">
@@ -331,6 +499,7 @@
 
     <div class="section-divider section-divider--spaced">API 키 관리</div>
 
+    <!-- Claude / Groq 카드 (2열) + 하단 저장 버튼 묶음 -->
     <div class="api-keys-grid">
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
@@ -357,10 +526,25 @@
         </div>
       </div>
     </div>
-    <div class="card card--mt">
+    <!-- Claude / Groq 저장 버튼 — 2열 그리드 바로 아래 우측 정렬 -->
+    <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:10px; margin-bottom:4px;">
+      <div class="save-feedback" id="saveFeedback" style="margin:0;">✓ 저장되었습니다.</div>
+      <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+          <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+        </svg>
+        Claude · Groq 키 저장
+      </button>
+    </div>
+
+    <div class="section-divider section-divider--spaced">AWS Bedrock 자격증명</div>
+
+    <div class="card">
       <div class="key-card-header">
         <div class="card-title title-with-dot">
-          <span class="key-provider-dot" style="background:#A78BFA;"></span>Bedrock (AWS Claude Sonnet)</div>
+          <span class="key-provider-dot" style="background:#A78BFA;"></span>Bedrock (AWS Claude Sonnet)
+        </div>
         <span id="badgeBedrock"></span>
       </div>
       <div class="field-label">장기 / 단기 API 키</div>
@@ -391,10 +575,6 @@
       </div>
       <div id="awsCredStatus" class="form-status"></div>
     </div>
-    <div class="text-right">
-      <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">저장</button>
-    </div>
-    <div class="save-feedback" id="saveFeedback">✓ 저장되었습니다.</div>
   </div>
 
 </main>
@@ -680,8 +860,10 @@ function renderStatusBadge(status) {
   return {
     completed: '<span class="badge badge-completed">완료</span>',
     failed:    '<span class="badge badge-failed">실패</span>',
+    error:     '<span class="badge badge-failed">오류</span>',
     analyzing: '<span class="badge badge-analyzing">분석 중</span>',
-  }[status] || status;
+    pending:   '<span class="badge badge-analyzing">대기 중</span>',
+  }[status] || `<span class="badge" style="background:var(--surface-raised);color:var(--text-muted);">${status}</span>`;
 }
 
 /** 화면 하단에 토스트 알림을 표시한다.
@@ -1007,6 +1189,8 @@ let currentAnalysisData = null;
 async function loadAvailableProviders() {
   const res = await fetch('/api/available-providers');
   const providers = await res.json();
+
+  // 메인 분석 셀렉터
   const sel = document.getElementById('aiSelect');
   sel.innerHTML = '<option value="">AI를 선택하세요</option>';
   providers.forEach(p => {
@@ -1016,6 +1200,34 @@ async function loadAvailableProviders() {
     sel.appendChild(opt);
   });
   checkReady();
+
+  // Pull 루프 AI 셀렉터 채우기
+  const pullSel = document.getElementById('pullProviderSelect');
+  if (pullSel) {
+    const prev = pullSel.value;
+    pullSel.innerHTML = '';
+    providers.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = providerLabel(p);
+      pullSel.appendChild(opt);
+    });
+    if (prev && providers.includes(prev)) pullSel.value = prev;
+  }
+
+  // GUID 조회 AI 셀렉터 채우기
+  const guidSel = document.getElementById('guidProviderSelect');
+  if (guidSel) {
+    const prev = guidSel.value;
+    guidSel.innerHTML = '';
+    providers.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = providerLabel(p);
+      guidSel.appendChild(opt);
+    });
+    if (prev && providers.includes(prev)) guidSel.value = prev;
+  }
 }
 
 const uploadArea = document.getElementById('uploadArea');
@@ -1222,13 +1434,13 @@ async function loadHistory() {
 
   const res = await fetch('/api/reports');
   _historyAll = await res.json();
-  renderCharts(_historyAll);
+  loadDashboard();
 
   // KPI 집계
   const total = _historyAll.length;
   const completed = _historyAll.filter(r => r.status === 'completed').length;
   const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
-  const critical = _historyAll.filter(r => r.analysis_result?.severity === 'CRITICAL').length;
+  const critical = _historyAll.filter(r => { try { const ar = typeof r.analysis_result === 'string' ? JSON.parse(r.analysis_result) : r.analysis_result; return (ar?.severity || '').toUpperCase() === 'CRITICAL'; } catch { return false; } }).length;
 
   // 필터 AI 목록 동적 생성
   const providers = [...new Set(_historyAll.map(r => r.ai_provider))];
@@ -2439,7 +2651,7 @@ async function loadStats() {
  */
 function updateGlobalKpi(list) {
   const total = list.length;
-  const critical = list.filter(r => (r.analysis_result?.severity || '').toUpperCase() === 'CRITICAL').length;
+  const critical = list.filter(r => { try { const ar = typeof r.analysis_result === 'string' ? JSON.parse(r.analysis_result) : r.analysis_result; return (ar?.severity || '').toUpperCase() === 'CRITICAL'; } catch { return false; } }).length;
   const completed = list.filter(r => r.status === 'completed').length;
   const successRate = total > 0 ? Math.round(completed / total * 100) : 0;
   const providerCount = {};
@@ -2468,85 +2680,6 @@ function animateCount(id, target, suffix = '') {
     if (p < 1) requestAnimationFrame(update);
   }
   requestAnimationFrame(update);
-}
-
-// ══ Chart.js ══
-let providerChartInst = null, trendChartInst = null;
-
-/** 이력 목록을 기반으로 AI 제공사별 도넛 차트와 최근 7일 라인 차트를 렌더링한다.
- * @param {Array} list - /api/reports 응답 배열
- */
-function renderCharts(list) {
-  const pCount = {};
-  list.forEach(r => { if (r.ai_provider) pCount[r.ai_provider] = (pCount[r.ai_provider] || 0) + 1; });
-  const pKeys = Object.keys(pCount);
-
-  const centerTextPlugin = {
-    id: 'centerText',
-    beforeDraw(chart) {
-      const { ctx, chartArea: { top, bottom, left, right } } = chart;
-      const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-      const cx = (left + right) / 2, cy = (top + bottom) / 2;
-      ctx.save();
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#080814';
-      ctx.font = '800 22px Pretendard, sans-serif';
-      ctx.fillText(total, cx, cy - 9);
-      ctx.font = '500 11px Pretendard, sans-serif';
-      ctx.fillStyle = 'rgba(8,8,20,0.38)';
-      ctx.letterSpacing = '0.06em';
-      ctx.fillText('총 건수', cx, cy + 10);
-      ctx.restore();
-    }
-  };
-
-  if (providerChartInst) providerChartInst.destroy();
-  const pCtx = document.getElementById('providerChart');
-  if (pCtx) {
-    providerChartInst = new Chart(pCtx, {
-      type: 'doughnut',
-      data: {
-        labels: pKeys.map(providerLabel),
-        datasets: [{ data: pKeys.map(p => pCount[p]), backgroundColor: pKeys.map(providerColor), borderColor: 'rgba(255,255,255,0.7)', borderWidth: 3 }]
-      },
-      options: {
-        cutout: '68%',
-        plugins: { legend: { labels: { color: 'rgba(8,8,20,0.50)', font: { family: 'Pretendard', size: 12 }, padding: 16 } } }
-      },
-      plugins: [centerTextPlugin]
-    });
-  }
-
-  const days = [], dayCounts = {};
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const key = formatDate(d);
-    days.push(key); dayCounts[key] = 0;
-  }
-  list.forEach(r => {
-    const d = new Date(r.created_at);
-    const key = formatDate(d);
-    if (key in dayCounts) dayCounts[key]++;
-  });
-
-  if (trendChartInst) trendChartInst.destroy();
-  const tCtx = document.getElementById('trendChart');
-  if (tCtx) {
-    trendChartInst = new Chart(tCtx, {
-      type: 'line',
-      data: {
-        labels: days,
-        datasets: [{ label: '장애 건수', data: days.map(d => dayCounts[d]), borderColor: '#5B21B6', backgroundColor: 'rgba(91,33,182,0.07)', fill: true, tension: 0.4, pointBackgroundColor: '#5B21B6', pointRadius: 4, pointHoverRadius: 6 }]
-      },
-      options: {
-        scales: {
-          x: { ticks: { color: 'rgba(8,8,20,0.40)', font: { family: 'Inter', size: 11 } }, grid: { color: 'rgba(8,8,20,0.06)' } },
-          y: { ticks: { color: 'rgba(8,8,20,0.40)', font: { family: 'Inter', size: 11 }, stepSize: 1 }, grid: { color: 'rgba(8,8,20,0.06)' }, beginAtZero: true }
-        },
-        plugins: { legend: { display: false } }
-      }
-    });
-  }
 }
 
 // ══ 로딩 스텝 애니메이션 ══
@@ -2589,6 +2722,336 @@ function finishLoadingSteps() {
 // ── 초기 로드 ──
 loadAvailableProviders();
 loadStats();
+
+// ══ 대시보드 ═════════════════════════════════════════════════════════════════
+let _dashTrendInst = null, _dashProviderInst = null;
+
+const _STATUS_META = {
+  completed: { label: '완료',   color: '#22c55e' },
+  approved:  { label: '승인됨', color: '#6d28d9' },
+  pending:   { label: '대기',   color: '#f59e0b' },
+  error:     { label: '오류',   color: '#ef4444' },
+};
+
+/** stats API + reports 목록으로 오류이력 페이지 전체를 렌더링한다. */
+async function loadDashboard() {
+  try {
+    const res  = await fetch('/api/v2/incidents/stats');
+    const data = await res.json();
+    _renderDashKpi(data);
+    _renderDashTrend(data.daily || []);
+    _renderDashProvider(data.by_provider || {});
+    _renderSeverityChart(_historyAll || []);
+    _renderErrorTypeChart(_historyAll || []);
+    const now = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('dashLastUpdated').textContent = `마지막 갱신: ${now}`;
+  } catch (e) {
+    console.error('대시보드 로드 실패', e);
+  }
+}
+
+/** KPI 카드 숫자를 채운다.
+ * @param {object} data - /api/v2/incidents/stats 응답
+ */
+function _renderDashKpi(data) {
+  const bs      = data.by_status || {};
+  const total   = data.total || 0;
+  const ok      = (bs.completed || 0) + (bs.approved || 0);
+  const err     = bs.error || 0;
+  const pending = bs.pending || 0;
+  const rate    = total > 0 ? Math.round(ok / total * 100) : 0;
+
+  document.getElementById('dkTotal').textContent   = total;
+  document.getElementById('dkOk').textContent      = ok;
+  document.getElementById('dkErr').textContent     = err;
+  document.getElementById('dkPending').textContent = pending;
+  document.getElementById('dkRate').textContent    = total > 0 ? `${rate}%` : '—';
+}
+
+/** 일별 추이 누적 바 차트를 렌더링한다.
+ * @param {Array} daily - [{date, total, ok, error}, ...]
+ */
+function _renderDashTrend(daily) {
+  if (_dashTrendInst) { _dashTrendInst.destroy(); _dashTrendInst = null; }
+  const ctx = document.getElementById('dashTrendChart');
+  if (!ctx) return;
+
+  // 최근 30일 날짜 슬롯을 채워 빈 날은 0으로 처리
+  const slots = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    slots.push(d.toISOString().slice(0, 10));
+  }
+  const byDate = {};
+  daily.forEach(r => { byDate[r.date] = r; });
+
+  const labels = slots.map(d => d.slice(5));   // MM-DD
+  const okData  = slots.map(d => byDate[d]?.ok    || 0);
+  const errData = slots.map(d => byDate[d]?.error || 0);
+
+  _dashTrendInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: '정상',  data: okData,  backgroundColor: '#86efac', borderRadius: 3, stack: 'a' },
+        { label: '오류',  data: errData, backgroundColor: '#fca5a5', borderRadius: 3, stack: 'a' },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 10, font: { size: 11 }, padding: 14 } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}건` } },
+      },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 12 } },
+        y: { stacked: true, grid: { color: 'rgba(8,8,20,0.06)' }, ticks: { stepSize: 1, font: { size: 11 } }, beginAtZero: true },
+      },
+    },
+  });
+}
+
+/** AI 제공사별 도넛 차트를 렌더링한다.
+ * @param {object} byProvider - {provider: count} 맵
+ */
+function _renderDashProvider(byProvider) {
+  if (_dashProviderInst) { _dashProviderInst.destroy(); _dashProviderInst = null; }
+  const ctx = document.getElementById('dashProviderChart');
+  if (!ctx) return;
+
+  const keys   = Object.keys(byProvider);
+  const values = keys.map(k => byProvider[k]);
+  const palette = ['#7c3aed','#06b6d4','#f59e0b','#22c55e','#ef4444','#8b5cf6'];
+
+  const total = values.reduce((s, v) => s + v, 0);
+  const centerPlugin = {
+    id: 'dashCenter',
+    beforeDraw(chart) {
+      const { ctx: c, chartArea: { top, bottom, left, right } } = chart;
+      const cx = (left + right) / 2, cy = (top + bottom) / 2;
+      c.save();
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#1e1b4b'; c.font = '800 22px Pretendard,sans-serif';
+      c.fillText(total, cx, cy - 8);
+      c.fillStyle = 'rgba(30,27,75,.4)'; c.font = '500 11px Pretendard,sans-serif';
+      c.fillText('총 건수', cx, cy + 10);
+      c.restore();
+    },
+  };
+
+  _dashProviderInst = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: keys.map(k => providerLabel(k)),
+      datasets: [{ data: values, backgroundColor: palette.slice(0, keys.length), borderWidth: 2 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true, cutout: '62%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+        centerPlugin,
+      },
+    },
+    plugins: [centerPlugin],
+  });
+}
+
+let _severityInst = null;
+/** 심각도 분포 가로 바 차트를 렌더링한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function _renderSeverityChart(list) {
+  if (_severityInst) { _severityInst.destroy(); _severityInst = null; }
+  const ctx = document.getElementById('severityChart');
+  if (!ctx) return;
+
+  const order  = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+  const colors = { CRITICAL: '#ef4444', HIGH: '#f97316', MEDIUM: '#f59e0b', LOW: '#22c55e' };
+  const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+  list.forEach(r => {
+    try {
+      const res = typeof r.analysis_result === 'string' ? JSON.parse(r.analysis_result) : r.analysis_result;
+      const sev = res?.severity?.toUpperCase();
+      if (sev && sev in counts) counts[sev]++;
+    } catch (_) {}
+  });
+
+  _severityInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: order,
+      datasets: [{
+        data: order.map(k => counts[k]),
+        backgroundColor: order.map(k => colors[k]),
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { stepSize: 1, font: { size: 11 } }, beginAtZero: true },
+        y: { ticks: { font: { size: 12, weight: '600' } } },
+      },
+    },
+  });
+}
+
+let _errorTypeInst = null;
+/** 에러 유형별 건수 차트를 렌더링한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function _renderErrorTypeChart(list) {
+  if (_errorTypeInst) { _errorTypeInst.destroy(); _errorTypeInst = null; }
+  const ctx = document.getElementById('errorTypeChart');
+  if (!ctx) return;
+
+  const counts = {};
+  list.forEach(r => {
+    // error_type 필드 또는 log_filename에서 추출
+    let et = r.error_type || '';
+    if (!et) {
+      try {
+        const res = typeof r.analysis_result === 'string' ? JSON.parse(r.analysis_result) : r.analysis_result;
+        et = res?.error_type || '';
+      } catch (_) {}
+    }
+    if (et) counts[et] = (counts[et] || 0) + 1;
+  });
+
+  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  const palette = ['#7c3aed', '#06b6d4', '#f59e0b', '#ef4444', '#22c55e', '#8b5cf6'];
+
+  if (!keys.length) {
+    // 데이터 없을 때 안내 텍스트
+    const c = ctx.getContext('2d');
+    c.font = '13px Pretendard, sans-serif';
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    c.textAlign = 'center';
+    c.fillText('에러 유형 데이터 없음', ctx.width / 2, ctx.height / 2);
+    return;
+  }
+
+  _errorTypeInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: keys,
+      datasets: [{
+        data: keys.map(k => counts[k]),
+        backgroundColor: keys.map((_, i) => palette[i % palette.length]),
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 11 } } },
+        y: { ticks: { stepSize: 1, font: { size: 11 } }, beginAtZero: true },
+      },
+    },
+  });
+}
+
+// ── Pull 컨트롤 ──────────────────────────────────────────────────────────────
+let _pullPolling = null;
+
+async function refreshPullStatus() {
+  try {
+    const res = await fetch('/api/pull/status');
+    const data = await res.json();
+    const dot     = document.getElementById('pullDot');
+    const text    = document.getElementById('pullStatusText');
+    const meta    = document.getElementById('pullMeta');
+    const btn     = document.getElementById('pullBtn');
+    const icon    = document.getElementById('pullBtnIcon');
+    const btnText = document.getElementById('pullBtnText');
+    const provSel = document.getElementById('pullProviderSelect');
+
+    if (data.running) {
+      dot.className = 'pull-status-dot running';
+      text.textContent = 'Pull 실행 중';
+      btn.className = 'pull-btn stopping';
+      btnText.textContent = 'Pull 중지';
+      icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+      const interval = data.interval_seconds >= 60
+        ? `${data.interval_seconds / 60}분` : `${data.interval_seconds}초`;
+      meta.textContent = `${providerLabel(data.ai_provider)} · ${interval}마다 · 누적 ${data.total_pulled}건`;
+      if (provSel) { provSel.value = data.ai_provider; provSel.disabled = true; }
+    } else {
+      dot.className = 'pull-status-dot';
+      text.textContent = 'Pull 대기';
+      btn.className = 'pull-btn';
+      btnText.textContent = 'Pull 시작';
+      icon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+      meta.textContent = data.total_pulled > 0 ? `누적 ${data.total_pulled}건 처리` : '';
+      if (provSel) provSel.disabled = false;
+    }
+  } catch (e) { /* ignore */ }
+}
+
+async function togglePull() {
+  const btn = document.getElementById('pullBtn');
+  btn.disabled = true;
+  try {
+    const running = btn.classList.contains('stopping');
+    if (running) {
+      await fetch('/api/pull/stop', { method: 'POST' });
+    } else {
+      const provider = document.getElementById('pullProviderSelect')?.value || 'claude';
+      await fetch('/api/pull/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ai_provider: provider }),
+      });
+    }
+    await refreshPullStatus();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/** GUID를 incident_api에서 조회해 즉시 분석 큐에 등록한다. */
+async function fetchByGuid() {
+  const input  = document.getElementById('guidFetchInput');
+  const selEl  = document.getElementById('guidProviderSelect');
+  const btn    = document.getElementById('guidFetchBtn');
+  const status = document.getElementById('guidFetchStatus');
+
+  const guid     = input.value.trim();
+  const provider = selEl?.value || 'claude';
+  if (!guid) { status.textContent = 'GUID를 입력하세요.'; return; }
+
+  btn.disabled = true;
+  status.textContent = '조회 중...';
+  try {
+    const res  = await fetch('/api/pull/fetch-guid', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guid, ai_provider: provider }),
+    });
+    const data = await res.json();
+    if (data.error) {
+      status.textContent = `오류: ${data.error}`;
+    } else {
+      status.textContent = `등록 완료 (${data.incident_id?.slice(0, 8)}…)`;
+      input.value = '';
+      setTimeout(() => { status.textContent = ''; }, 4000);
+    }
+  } catch (e) {
+    status.textContent = '네트워크 오류';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// 페이지 로드 시 상태 조회 + 3초마다 폴링
+refreshPullStatus();
+_pullPolling = setInterval(refreshPullStatus, 3000);
 </script>
 
 <footer class="site-footer">

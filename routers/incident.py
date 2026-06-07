@@ -1,6 +1,9 @@
+import asyncio
 import json
 import logging
+import os
 import uuid
+from pathlib import Path
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
@@ -17,6 +20,113 @@ from tasks.celery_app import REDIS_URL
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v2", tags=["incident-v2"])
+
+# ── Pull 루프 상태 (모듈 전역) ─────────────────────────────────────────────────
+_pull_task: asyncio.Task | None = None
+_pull_running: bool = False
+
+
+@router.post("/pull/start")
+async def pull_start():
+    """Pull 루프를 시작한다. 이미 실행 중이면 무시."""
+    global _pull_task, _pull_running
+    if _pull_running and _pull_task and not _pull_task.done():
+        return {"status": "already_running"}
+    from tasks.pull_task import pull_loop
+    _pull_task = asyncio.create_task(pull_loop())
+    _pull_running = True
+    logger.info("pull_loop 시작")
+    return {"status": "started"}
+
+
+@router.post("/pull/stop")
+async def pull_stop():
+    """Pull 루프를 중지한다."""
+    global _pull_task, _pull_running
+    if _pull_task and not _pull_task.done():
+        _pull_task.cancel()
+        try:
+            await asyncio.wait_for(asyncio.shield(_pull_task), timeout=2)
+        except (asyncio.CancelledError, asyncio.TimeoutError):
+            pass
+    _pull_running = False
+    _pull_task = None
+    logger.info("pull_loop 중지")
+    return {"status": "stopped"}
+
+
+@router.get("/pull/status")
+async def pull_status():
+    """Pull 루프 현재 상태 반환."""
+    running = _pull_running and _pull_task is not None and not _pull_task.done()
+    state_file = Path(__file__).parent.parent / ".pull_state.json"
+    last_pull, pulled_count = None, 0
+    if state_file.exists():
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+            last_pull = state.get("last_pull_ts")
+            pulled_count = len(state.get("pulled_guids", []))
+        except Exception:
+            pass
+    return {
+        "running": running,
+        "interval_seconds": int(os.getenv("PULL_INTERVAL_SECONDS", "300")),
+        "ai_provider": os.getenv("PULL_AI_PROVIDER", "claude"),
+        "last_pull_ts": last_pull,
+        "total_pulled": pulled_count,
+    }
+
+
+@router.post("/incidents/pull/{guid}")
+async def pull_incident_by_guid(guid: str, ai_provider: str = "claude"):
+    """GUID를 입력받아 incident_api에서 즉시 로그를 pull하고 분석 큐에 등록한다.
+
+    Args:
+        guid: Jennifer APM GUID (33자, AA0으로 시작)
+        ai_provider: 사용할 AI 제공사 (기본 claude)
+    Returns:
+        incident_id: 생성된 인시던트 ID
+    """
+    import httpx
+    import os
+
+    api_url = os.getenv("INCIDENT_API_URL", "http://localhost:8001")
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        try:
+            resp = await client.get(f"{api_url}/api/incidents/{guid}")
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"incident_api 연결 실패: {e}")
+        if resp.status_code == 404:
+            raise HTTPException(status_code=404, detail=f"GUID를 찾을 수 없습니다: {guid}")
+        resp.raise_for_status()
+        log_data = resp.json()
+
+    api_key = SettingsService(db).get_api_key(ai_provider)
+    if not api_key:
+        raise HTTPException(status_code=400, detail=f"{ai_provider} API 키가 등록되지 않았습니다.")
+
+    from integrations.log_puller import _merge_logs
+    logs = log_data.get("logs", {})
+    meta = {"tx_code": "", "error_type": "", "timestamp_iso": ""}
+    log_content = _merge_logs(guid, meta, logs)
+    filename = f"guid_{guid[:16]}.log"
+
+    incident_id = str(uuid.uuid4())
+    db.create_incident({
+        "id": incident_id,
+        "log_filename": filename,
+        "ai_provider": ai_provider,
+        "status": "pending",
+        "analysis_result": None,
+        "report_content": None,
+    })
+
+    notify_analysis_started_task.delay(incident_id, filename)
+    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
+
+    logger.info("pull by guid: %s → incident_id=%s", guid[:16], incident_id[:8])
+    return {"incident_id": incident_id, "guid": guid, "status": "pending"}
 
 db = SQLiteRepo()
 log_parser = LogParser()

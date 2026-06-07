@@ -12,6 +12,54 @@ logger = logging.getLogger(__name__)
 _redis_pool = redis.ConnectionPool.from_url(REDIS_URL)
 
 
+def run_analysis_direct(
+    incident_id: str,
+    log_content: str,
+    provider: str,
+    api_key: str,
+    aws_credentials: dict | None = None,
+) -> dict:
+    """Celery 없이 현재 스레드에서 직접 로그 분석을 실행한다. Redis 미실행 시 폴백으로 사용.
+
+    Args:
+        incident_id: 인시던트 ID
+        log_content: 분석할 로그 텍스트
+        provider: AI 제공사 식별자
+        api_key: 해당 제공사의 API 키
+        aws_credentials: Bedrock 전용 임시 자격증명 딕셔너리 (선택)
+    Returns:
+        분석 결과 딕셔너리
+    """
+    from db.sqlite_repo import SQLiteRepo
+    from services.ai_dispatcher import AIDispatcher
+    from storage.s3_client import S3Client
+
+    logger.info("직접 분석 실행 (Celery 없음) — incident_id=%s, provider=%s", incident_id[:8], provider)
+    db = SQLiteRepo()
+    db.update_incident(incident_id, {"status": "analyzing"})
+
+    try:
+        dispatcher = AIDispatcher()
+        result = dispatcher.dispatch(provider, log_content, api_key, aws_credentials=aws_credentials)
+
+        try:
+            S3Client().save_analysis(incident_id, result)
+        except Exception:
+            logger.warning("S3 분석 결과 저장 실패 — 로컬 환경에서 계속 진행", exc_info=True)
+
+        db.update_incident(incident_id, {
+            "status": "completed",
+            "analysis_result": json.dumps(result, ensure_ascii=False),
+        })
+        logger.info("직접 분석 완료 — incident_id=%s", incident_id[:8])
+        return result
+
+    except Exception as exc:
+        logger.error("직접 분석 실패 — incident_id=%s: %s", incident_id[:8], exc)
+        db.update_incident(incident_id, {"status": "error"})
+        return {}
+
+
 @app.task(bind=True, max_retries=3, default_retry_delay=10)
 def analyze_log_task(
     self,
@@ -43,7 +91,10 @@ def analyze_log_task(
         dispatcher = AIDispatcher()
         result = dispatcher.dispatch(provider, log_content, api_key, aws_credentials=aws_credentials)
 
-        S3Client().save_analysis(incident_id, result)
+        try:
+            S3Client().save_analysis(incident_id, result)
+        except Exception:
+            logger.warning("S3 분석 결과 저장 실패 — 로컬 환경에서 계속 진행", exc_info=True)
 
         # 분석 결과와 완료 상태를 DB에 반영한다 (RCA 승인 흐름에서 status 체크 필요)
         db = SQLiteRepo()
@@ -63,7 +114,9 @@ def analyze_log_task(
         if self.request.retries >= self.max_retries:
             # 모든 재시도 소진 — DB 상태를 'error'로 갱신하여 RCA 화면에 표시
             SQLiteRepo().update_incident(incident_id, {"status": "error"})
-        raise self.retry(exc=exc)
+        # Rate limit(429)은 65초 후 재시도, 그 외는 10초
+        delay = 65 if "429" in str(exc) or "rate limit" in str(exc).lower() else 10
+        raise self.retry(exc=exc, countdown=delay)
 
 
 def _publish_progress(incident_id: str, status: str, message: str):
