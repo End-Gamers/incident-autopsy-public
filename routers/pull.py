@@ -142,14 +142,20 @@ async def fetch_guid(body: FetchGuidRequest):
     from concurrent.futures import ThreadPoolExecutor
 
     def _enqueue_bg():
-        try:
-            notify_analysis_started_task.delay(incident_id, filename)
-            analyze_log_task.apply_async(
-                args=[incident_id, log_content, ai_provider, api_key, None],
-            )
-        except Exception as e:
-            logger.warning("fetch-guid: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
-            db.update_incident(incident_id, {"status": "error"})
+        from tasks.analyze_task import run_analysis_direct
+        from tasks.celery_app import is_redis_available
+        if is_redis_available():
+            try:
+                notify_analysis_started_task.delay(incident_id, filename)
+                analyze_log_task.apply_async(
+                    args=[incident_id, log_content, ai_provider, api_key, None],
+                )
+                return
+            except Exception as e:
+                logger.warning("fetch-guid: Celery 큐 등록 실패 — 직접 실행으로 폴백 (%s)", e)
+        else:
+            logger.info("fetch-guid: Redis 미실행 — 직접 분석 실행 (incident_id=%s)", incident_id[:8])
+        run_analysis_direct(incident_id, log_content, ai_provider, api_key)
 
     pool = ThreadPoolExecutor(max_workers=1)
     pool.submit(_enqueue_bg)

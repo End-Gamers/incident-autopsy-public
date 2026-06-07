@@ -152,15 +152,21 @@ async def pull_and_submit(ai_provider: str = "claude") -> int:
             _inc_id, _fname, _content = incident_id, filename, log_content
 
             def _enqueue_bg():
-                try:
-                    notify_analysis_started_task.delay(_inc_id, _fname)
-                    analyze_log_task.apply_async(
-                        args=[_inc_id, _content, ai_provider, api_key, None],
-                        countdown=_cd,
-                    )
-                except Exception as e:
-                    logger.warning("pull: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
-                    db.update_incident(_inc_id, {"status": "error"})
+                from tasks.analyze_task import run_analysis_direct
+                from tasks.celery_app import is_redis_available
+                if is_redis_available():
+                    try:
+                        notify_analysis_started_task.delay(_inc_id, _fname)
+                        analyze_log_task.apply_async(
+                            args=[_inc_id, _content, ai_provider, api_key, None],
+                            countdown=_cd,
+                        )
+                        return
+                    except Exception as e:
+                        logger.warning("pull: Celery 큐 등록 실패 — 직접 실행으로 폴백 (%s)", e)
+                else:
+                    logger.info("pull: Redis 미실행 — 직접 분석 실행 (incident_id=%s)", _inc_id[:8])
+                run_analysis_direct(_inc_id, _content, ai_provider, api_key)
 
             _pool = ThreadPoolExecutor(max_workers=1)
             _pool.submit(_enqueue_bg)

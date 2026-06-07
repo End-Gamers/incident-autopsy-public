@@ -1,5 +1,33 @@
 import os
+import socket
+
 from celery import Celery
+
+
+def is_redis_available(url: str | None = None, timeout: float = 1.0) -> bool:
+    """Redis 브로커에 TCP 연결이 가능한지 빠르게 확인한다.
+
+    Args:
+        url: Redis URL (기본값: REDIS_URL 환경변수)
+        timeout: 연결 시도 제한 시간(초)
+    Returns:
+        True이면 Redis 접속 가능
+    """
+    raw = url or os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    # redis://[:password@]host[:port][/db]
+    host_part = raw.split("://", 1)[-1].split("/")[0]
+    if "@" in host_part:
+        host_part = host_part.rsplit("@", 1)[-1]
+    if ":" in host_part:
+        host, port_str = host_part.rsplit(":", 1)
+        port = int(port_str)
+    else:
+        host, port = host_part, 6379
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 # Redis 브로커 주소 (로컬 개발: localhost, EC2: 환경변수로 주입)
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
