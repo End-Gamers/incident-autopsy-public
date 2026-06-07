@@ -143,6 +143,7 @@ async def pull_and_submit(ai_provider: str = "claude") -> int:
                 "status": "pending",
                 "analysis_result": None,
                 "report_content": None,
+                "error_type": inc.get("error_type", ""),
             })
 
             # Celery 분석 태스크 등록 — rate limit 방지용 countdown으로 분산

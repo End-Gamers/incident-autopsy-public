@@ -136,6 +136,7 @@ async def fetch_guid(body: FetchGuidRequest):
         "status": "pending",
         "analysis_result": None,
         "report_content": None,
+        "error_type": meta.get("error_type", ""),
     })
 
     # Celery 큐 등록은 fire-and-forget — Redis 블로킹이 응답을 지연시키지 않도록 백그라운드 스레드에서 처리

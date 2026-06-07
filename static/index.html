@@ -127,7 +127,6 @@
   <div class="nav-tabs">
     <div class="tab active" data-tab="analyze">로그 분석</div>
     <div class="tab" data-tab="history">오류 이력</div>
-    <div class="tab" data-tab="dashboard">대시보드</div>
     <div class="tab" data-tab="rag">조치 이력 관리</div>
     <div class="tab" data-tab="manage">관리</div>
   </div>
@@ -342,18 +341,60 @@
 
   <!-- ══ Screen 2: 오류 이력 ══ -->
   <div class="page" id="page-history">
-    <div class="page-title">오류 이력</div>
-
-    <div class="charts-row">
-      <div class="card chart-card">
-        <div class="card-title">AI 제공사별 분석 현황</div>
-        <canvas id="providerChart" height="180"></canvas>
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">오류 이력</div>
+        <div class="page-subtitle" id="dashLastUpdated"></div>
       </div>
-      <div class="card chart-card">
-        <div class="card-title">최근 7일 장애 발생 추이</div>
-        <canvas id="trendChart" height="180"></canvas>
+      <button class="btn-secondary" onclick="loadHistory()">새로고침</button>
+    </div>
+
+    <!-- 요약 카드 -->
+    <div class="dash-kpi-row" id="dashKpiRow">
+      <div class="dash-kpi-card">
+        <div class="dash-kpi-label">총 분석</div>
+        <div class="dash-kpi-value" id="dkTotal">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-ok">
+        <div class="dash-kpi-label">정상 완료</div>
+        <div class="dash-kpi-value" id="dkOk">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-err">
+        <div class="dash-kpi-label">오류</div>
+        <div class="dash-kpi-value" id="dkErr">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-pending">
+        <div class="dash-kpi-label">대기 중</div>
+        <div class="dash-kpi-value" id="dkPending">—</div>
+      </div>
+      <div class="dash-kpi-card dash-kpi-rate">
+        <div class="dash-kpi-label">성공률</div>
+        <div class="dash-kpi-value" id="dkRate">—</div>
       </div>
     </div>
+
+    <!-- 차트 2×2 그리드 -->
+    <div class="charts-row" style="margin-top:16px;">
+      <div class="card chart-card">
+        <div class="card-title">일별 분석 추이 (최근 30일)</div>
+        <canvas id="dashTrendChart" height="190"></canvas>
+      </div>
+      <div class="card chart-card">
+        <div class="card-title">AI 제공사별 분석 건수</div>
+        <canvas id="dashProviderChart" height="190"></canvas>
+      </div>
+    </div>
+    <div class="charts-row" style="margin-top:16px;">
+      <div class="card chart-card">
+        <div class="card-title">심각도 분포</div>
+        <canvas id="severityChart" height="190"></canvas>
+      </div>
+      <div class="card chart-card">
+        <div class="card-title">에러 유형별 건수</div>
+        <canvas id="errorTypeChart" height="190"></canvas>
+      </div>
+    </div>
+
     <!-- 필터 바 -->
     <div class="filter-bar">
       <div class="filter-group">
@@ -400,60 +441,6 @@
 
     <!-- 페이지네이션 -->
     <div class="pagination" id="pagination"></div>
-  </div>
-
-  <!-- ══ Screen 2.5: 대시보드 ══ -->
-  <div class="page" id="page-dashboard">
-    <div class="page-header">
-      <div class="page-header-left">
-        <div class="page-title">대시보드</div>
-        <div class="page-subtitle" id="dashLastUpdated"></div>
-      </div>
-      <button class="btn-secondary" onclick="loadDashboard()">새로고침</button>
-    </div>
-
-    <!-- 요약 카드 -->
-    <div class="dash-kpi-row" id="dashKpiRow">
-      <div class="dash-kpi-card">
-        <div class="dash-kpi-label">총 분석</div>
-        <div class="dash-kpi-value" id="dkTotal">—</div>
-      </div>
-      <div class="dash-kpi-card dash-kpi-ok">
-        <div class="dash-kpi-label">정상 완료</div>
-        <div class="dash-kpi-value" id="dkOk">—</div>
-      </div>
-      <div class="dash-kpi-card dash-kpi-err">
-        <div class="dash-kpi-label">오류</div>
-        <div class="dash-kpi-value" id="dkErr">—</div>
-      </div>
-      <div class="dash-kpi-card dash-kpi-pending">
-        <div class="dash-kpi-label">대기 중</div>
-        <div class="dash-kpi-value" id="dkPending">—</div>
-      </div>
-      <div class="dash-kpi-card dash-kpi-rate">
-        <div class="dash-kpi-label">성공률</div>
-        <div class="dash-kpi-value" id="dkRate">—</div>
-      </div>
-    </div>
-
-    <!-- 상태 비율 바 -->
-    <div class="card" style="padding:18px 20px 16px;">
-      <div class="dash-section-label">상태 비율</div>
-      <div class="dash-ratio-bar" id="dashRatioBar"></div>
-      <div class="dash-ratio-legend" id="dashRatioLegend"></div>
-    </div>
-
-    <!-- 차트 2열 -->
-    <div class="charts-row" style="margin-top:16px;">
-      <div class="card chart-card">
-        <div class="card-title">일별 분석 추이 (최근 30일)</div>
-        <canvas id="dashTrendChart" height="190"></canvas>
-      </div>
-      <div class="card chart-card">
-        <div class="card-title">AI 제공사별 분석 건수</div>
-        <canvas id="dashProviderChart" height="190"></canvas>
-      </div>
-    </div>
   </div>
 
   <!-- ══ Screen 3: 조치 이력 관리 ══ -->
@@ -885,7 +872,6 @@ document.querySelectorAll('.tab').forEach(tab => {
     if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); loadAvailableAIs('typeAiSelect'); }
     if (tab.dataset.tab === 'rag') { loadRagIncidents(); }
     if (tab.dataset.tab === 'analyze') { loadAvailableProviders(); loadStats(); }
-    if (tab.dataset.tab === 'dashboard') { loadDashboard(); }
   });
 });
 
@@ -1426,7 +1412,7 @@ async function loadHistory() {
 
   const res = await fetch('/api/reports');
   _historyAll = await res.json();
-  renderCharts(_historyAll);
+  loadDashboard();
 
   // KPI 집계
   const total = _historyAll.length;
@@ -2674,85 +2660,6 @@ function animateCount(id, target, suffix = '') {
   requestAnimationFrame(update);
 }
 
-// ══ Chart.js ══
-let providerChartInst = null, trendChartInst = null;
-
-/** 이력 목록을 기반으로 AI 제공사별 도넛 차트와 최근 7일 라인 차트를 렌더링한다.
- * @param {Array} list - /api/reports 응답 배열
- */
-function renderCharts(list) {
-  const pCount = {};
-  list.forEach(r => { if (r.ai_provider) pCount[r.ai_provider] = (pCount[r.ai_provider] || 0) + 1; });
-  const pKeys = Object.keys(pCount);
-
-  const centerTextPlugin = {
-    id: 'centerText',
-    beforeDraw(chart) {
-      const { ctx, chartArea: { top, bottom, left, right } } = chart;
-      const total = chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-      const cx = (left + right) / 2, cy = (top + bottom) / 2;
-      ctx.save();
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#080814';
-      ctx.font = '800 22px Pretendard, sans-serif';
-      ctx.fillText(total, cx, cy - 9);
-      ctx.font = '500 11px Pretendard, sans-serif';
-      ctx.fillStyle = 'rgba(8,8,20,0.38)';
-      ctx.letterSpacing = '0.06em';
-      ctx.fillText('총 건수', cx, cy + 10);
-      ctx.restore();
-    }
-  };
-
-  if (providerChartInst) providerChartInst.destroy();
-  const pCtx = document.getElementById('providerChart');
-  if (pCtx) {
-    providerChartInst = new Chart(pCtx, {
-      type: 'doughnut',
-      data: {
-        labels: pKeys.map(providerLabel),
-        datasets: [{ data: pKeys.map(p => pCount[p]), backgroundColor: pKeys.map(providerColor), borderColor: 'rgba(255,255,255,0.7)', borderWidth: 3 }]
-      },
-      options: {
-        cutout: '68%',
-        plugins: { legend: { labels: { color: 'rgba(8,8,20,0.50)', font: { family: 'Pretendard', size: 12 }, padding: 16 } } }
-      },
-      plugins: [centerTextPlugin]
-    });
-  }
-
-  const days = [], dayCounts = {};
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const key = formatDate(d);
-    days.push(key); dayCounts[key] = 0;
-  }
-  list.forEach(r => {
-    const d = new Date(r.created_at);
-    const key = formatDate(d);
-    if (key in dayCounts) dayCounts[key]++;
-  });
-
-  if (trendChartInst) trendChartInst.destroy();
-  const tCtx = document.getElementById('trendChart');
-  if (tCtx) {
-    trendChartInst = new Chart(tCtx, {
-      type: 'line',
-      data: {
-        labels: days,
-        datasets: [{ label: '장애 건수', data: days.map(d => dayCounts[d]), borderColor: '#5B21B6', backgroundColor: 'rgba(91,33,182,0.07)', fill: true, tension: 0.4, pointBackgroundColor: '#5B21B6', pointRadius: 4, pointHoverRadius: 6 }]
-      },
-      options: {
-        scales: {
-          x: { ticks: { color: 'rgba(8,8,20,0.40)', font: { family: 'Inter', size: 11 } }, grid: { color: 'rgba(8,8,20,0.06)' } },
-          y: { ticks: { color: 'rgba(8,8,20,0.40)', font: { family: 'Inter', size: 11 }, stepSize: 1 }, grid: { color: 'rgba(8,8,20,0.06)' }, beginAtZero: true }
-        },
-        plugins: { legend: { display: false } }
-      }
-    });
-  }
-}
-
 // ══ 로딩 스텝 애니메이션 ══
 let stepTimers = [];
 
@@ -2804,15 +2711,16 @@ const _STATUS_META = {
   error:     { label: '오류',   color: '#ef4444' },
 };
 
-/** /api/v2/incidents/stats를 호출해 대시보드 전체를 렌더링한다. */
+/** stats API + reports 목록으로 오류이력 페이지 전체를 렌더링한다. */
 async function loadDashboard() {
   try {
     const res  = await fetch('/api/v2/incidents/stats');
     const data = await res.json();
     _renderDashKpi(data);
-    _renderDashRatioBar(data.by_status);
     _renderDashTrend(data.daily || []);
     _renderDashProvider(data.by_provider || {});
+    _renderSeverityChart(_historyAll || []);
+    _renderErrorTypeChart(_historyAll || []);
     const now = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
     document.getElementById('dashLastUpdated').textContent = `마지막 갱신: ${now}`;
   } catch (e) {
@@ -2836,38 +2744,6 @@ function _renderDashKpi(data) {
   document.getElementById('dkErr').textContent     = err;
   document.getElementById('dkPending').textContent = pending;
   document.getElementById('dkRate').textContent    = total > 0 ? `${rate}%` : '—';
-}
-
-/** 상태 비율 가로 바와 범례를 렌더링한다.
- * @param {object} byStatus - {status: count} 맵
- */
-function _renderDashRatioBar(byStatus) {
-  const total = Object.values(byStatus).reduce((s, v) => s + v, 0);
-  if (!total) return;
-
-  const order = ['completed', 'approved', 'pending', 'error'];
-  const barEl = document.getElementById('dashRatioBar');
-  const legEl = document.getElementById('dashRatioLegend');
-  barEl.innerHTML = '';
-  legEl.innerHTML = '';
-
-  order.forEach(st => {
-    const cnt = byStatus[st] || 0;
-    if (!cnt) return;
-    const pct  = (cnt / total * 100).toFixed(1);
-    const meta = _STATUS_META[st] || { label: st, color: '#94a3b8' };
-    const seg  = document.createElement('div');
-    seg.className = 'dash-ratio-seg';
-    seg.style.cssText = `width:${pct}%; background:${meta.color};`;
-    seg.title = `${meta.label}: ${cnt}건 (${pct}%)`;
-    barEl.appendChild(seg);
-
-    legEl.innerHTML += `
-      <div class="dash-ratio-legend-item">
-        <div class="dash-ratio-dot" style="background:${meta.color}"></div>
-        ${meta.label} <strong>${cnt}</strong> (${pct}%)
-      </div>`;
-  });
 }
 
 /** 일별 추이 누적 바 차트를 렌더링한다.
@@ -2953,6 +2829,106 @@ function _renderDashProvider(byProvider) {
       },
     },
     plugins: [centerPlugin],
+  });
+}
+
+let _severityInst = null;
+/** 심각도 분포 가로 바 차트를 렌더링한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function _renderSeverityChart(list) {
+  if (_severityInst) { _severityInst.destroy(); _severityInst = null; }
+  const ctx = document.getElementById('severityChart');
+  if (!ctx) return;
+
+  const order  = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+  const colors = { CRITICAL: '#ef4444', HIGH: '#f97316', MEDIUM: '#f59e0b', LOW: '#22c55e' };
+  const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+  list.forEach(r => {
+    try {
+      const res = typeof r.analysis_result === 'string' ? JSON.parse(r.analysis_result) : r.analysis_result;
+      const sev = res?.severity?.toUpperCase();
+      if (sev && sev in counts) counts[sev]++;
+    } catch (_) {}
+  });
+
+  _severityInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: order,
+      datasets: [{
+        data: order.map(k => counts[k]),
+        backgroundColor: order.map(k => colors[k]),
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { stepSize: 1, font: { size: 11 } }, beginAtZero: true },
+        y: { ticks: { font: { size: 12, weight: '600' } } },
+      },
+    },
+  });
+}
+
+let _errorTypeInst = null;
+/** 에러 유형별 건수 차트를 렌더링한다.
+ * @param {Array} list - /api/reports 응답 배열
+ */
+function _renderErrorTypeChart(list) {
+  if (_errorTypeInst) { _errorTypeInst.destroy(); _errorTypeInst = null; }
+  const ctx = document.getElementById('errorTypeChart');
+  if (!ctx) return;
+
+  const counts = {};
+  list.forEach(r => {
+    // error_type 필드 또는 log_filename에서 추출
+    let et = r.error_type || '';
+    if (!et) {
+      try {
+        const res = typeof r.analysis_result === 'string' ? JSON.parse(r.analysis_result) : r.analysis_result;
+        et = res?.error_type || '';
+      } catch (_) {}
+    }
+    if (et) counts[et] = (counts[et] || 0) + 1;
+  });
+
+  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  const palette = ['#7c3aed', '#06b6d4', '#f59e0b', '#ef4444', '#22c55e', '#8b5cf6'];
+
+  if (!keys.length) {
+    // 데이터 없을 때 안내 텍스트
+    const c = ctx.getContext('2d');
+    c.font = '13px Pretendard, sans-serif';
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    c.textAlign = 'center';
+    c.fillText('에러 유형 데이터 없음', ctx.width / 2, ctx.height / 2);
+    return;
+  }
+
+  _errorTypeInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: keys,
+      datasets: [{
+        data: keys.map(k => counts[k]),
+        backgroundColor: keys.map((_, i) => palette[i % palette.length]),
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 11 } } },
+        y: { ticks: { stepSize: 1, font: { size: 11 } }, beginAtZero: true },
+      },
+    },
   });
 }
 
