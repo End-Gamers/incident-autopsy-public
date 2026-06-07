@@ -1,3 +1,4 @@
+from ai.utils import build_fill_report_prompt
 from openai import OpenAI
 
 from ai.base import BaseAIClient, extract_json
@@ -29,3 +30,12 @@ class GrokClient(BaseAIClient):
         )
         raw = response.choices[0].message.content.strip()
         return extract_json(raw)
+
+    def fill_report(self, template_text: str, analysis_result: dict, ai_guidance: str = "", type_id: str = "", similar_report: dict | None = None) -> str:
+        """Grok API로 보고서 양식을 채워 완성 보고서를 반환한다."""
+        prompt = build_fill_report_prompt(template_text, analysis_result, ai_guidance, type_id, similar_report)
+        response = self.client.chat.completions.create(
+            model="grok-3-mini",
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return response.choices[0].message.content.strip()
