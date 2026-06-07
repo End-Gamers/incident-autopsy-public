@@ -108,12 +108,6 @@ main {
 /* ════════════════════════════════
    로그 분석 탭
    ════════════════════════════════ */
-.analyze-header { margin-bottom: 24px; }
-.analyze-title {
-  font-size: 20px; font-weight: 800; letter-spacing: -0.04em;
-  color: var(--text); margin-bottom: 5px;
-}
-.analyze-desc { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
 
 /* 3단계 카드 */
 .analyze-steps {
