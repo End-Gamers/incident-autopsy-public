@@ -22,4 +22,10 @@ app.conf.update(
     result_serializer="json",
     accept_content=["json"],
     timezone="Asia/Seoul",
+    # Redis 미실행 시 즉시 실패 — 재시도 없이 바로 예외를 던져 UI 블로킹 방지
+    broker_transport_options={"socket_connect_timeout": 2, "socket_timeout": 2},
+    broker_connection_retry_on_startup=False,
+    task_publish_retry=False,
+    redis_socket_connect_timeout=2,
+    redis_socket_timeout=2,
 )

@@ -138,16 +138,22 @@ async def fetch_guid(body: FetchGuidRequest):
         "report_content": None,
     })
 
-    try:
-        notify_analysis_started_task.delay(incident_id, filename)
-        analyze_log_task.apply_async(
-            args=[incident_id, log_content, ai_provider, api_key, None],
-        )
-    except Exception as e:
-        logger.warning("fetch-guid: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
-        from db.sqlite_repo import SQLiteRepo as _R
-        _R().update_incident(incident_id, {"status": "error"})
-        return {"error": f"분석 큐 등록 실패: Celery/Redis가 실행 중인지 확인하세요. ({e})"}
+    # Celery 큐 등록은 fire-and-forget — Redis 블로킹이 응답을 지연시키지 않도록 백그라운드 스레드에서 처리
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _enqueue_bg():
+        try:
+            notify_analysis_started_task.delay(incident_id, filename)
+            analyze_log_task.apply_async(
+                args=[incident_id, log_content, ai_provider, api_key, None],
+            )
+        except Exception as e:
+            logger.warning("fetch-guid: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
+            db.update_incident(incident_id, {"status": "error"})
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    pool.submit(_enqueue_bg)
+    pool.shutdown(wait=False)
 
     logger.info("fetch-guid: guid=%s → incident_id=%s 등록 (ai=%s)", guid[:16], incident_id[:8], ai_provider)
     return {"status": "submitted", "incident_id": incident_id, "filename": filename}

@@ -146,16 +146,25 @@ async def pull_and_submit(ai_provider: str = "claude") -> int:
             })
 
             # Celery 분석 태스크 등록 — rate limit 방지용 countdown으로 분산
-            try:
-                notify_analysis_started_task.delay(incident_id, filename)
-                analyze_log_task.apply_async(
-                    args=[incident_id, log_content, ai_provider, api_key, None],
-                    countdown=submitted * 5,
-                )
-            except Exception as e:
-                logger.warning("pull: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
-                db.update_incident(incident_id, {"status": "error"})
-                continue
+            # Celery 큐 등록 fire-and-forget
+            from concurrent.futures import ThreadPoolExecutor
+            _cd = submitted * 5
+            _inc_id, _fname, _content = incident_id, filename, log_content
+
+            def _enqueue_bg():
+                try:
+                    notify_analysis_started_task.delay(_inc_id, _fname)
+                    analyze_log_task.apply_async(
+                        args=[_inc_id, _content, ai_provider, api_key, None],
+                        countdown=_cd,
+                    )
+                except Exception as e:
+                    logger.warning("pull: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
+                    db.update_incident(_inc_id, {"status": "error"})
+
+            _pool = ThreadPoolExecutor(max_workers=1)
+            _pool.submit(_enqueue_bg)
+            _pool.shutdown(wait=False)
 
             pulled_guids.add(guid)
             submitted += 1
