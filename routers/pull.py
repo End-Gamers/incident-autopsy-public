@@ -138,10 +138,16 @@ async def fetch_guid(body: FetchGuidRequest):
         "report_content": None,
     })
 
-    notify_analysis_started_task.delay(incident_id, filename)
-    analyze_log_task.apply_async(
-        args=[incident_id, log_content, ai_provider, api_key, None],
-    )
+    try:
+        notify_analysis_started_task.delay(incident_id, filename)
+        analyze_log_task.apply_async(
+            args=[incident_id, log_content, ai_provider, api_key, None],
+        )
+    except Exception as e:
+        logger.warning("fetch-guid: Celery 큐 등록 실패 (Redis 미실행?) — %s", e)
+        from db.sqlite_repo import SQLiteRepo as _R
+        _R().update_incident(incident_id, {"status": "error"})
+        return {"error": f"분석 큐 등록 실패: Celery/Redis가 실행 중인지 확인하세요. ({e})"}
 
     logger.info("fetch-guid: guid=%s → incident_id=%s 등록 (ai=%s)", guid[:16], incident_id[:8], ai_provider)
     return {"status": "submitted", "incident_id": incident_id, "filename": filename}
