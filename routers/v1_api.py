@@ -10,7 +10,6 @@ import uuid as _uuid
 logger = logging.getLogger(__name__)
 
 import docx
-import openpyxl
 
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
@@ -74,7 +73,6 @@ aws_cred_service = AwsCredentialsService()
 
 MIME_MAP = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".md": "text/plain; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
 }
@@ -287,7 +285,7 @@ def generate_report(report_id: str, body: GenerateReportBody):
         content = ai_dispatcher.dispatch_fill_report(
             ai_provider, template_text, analysis_result, api_key
         )
-        # 실제 파일 포맷(docx/xlsx)으로 변환
+        # 실제 파일 포맷(docx)으로 변환
         file_mime = tpl_data["file_mime"]
         file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
         file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
@@ -469,7 +467,7 @@ async def create_report_type(
 
     Args:
         name: 보고서 타입명
-        file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
+        file: 빈 양식 파일 (.md, .txt, .docx)
         ai_provider: 분석에 사용할 AI 제공사 식별자
     """
     name = name.strip()

@@ -14,7 +14,7 @@ class ReportFileGenerator:
 
         Args:
             content: AI가 채운 완성 보고서 텍스트
-            file_mime: 출력 파일 MIME 타입 (docx/xlsx/txt)
+            file_mime: 출력 파일 MIME 타입 (docx/txt)
             template_bytes: 원본 양식 파일 바이트 (서식 보존용, 선택)
         Returns:
             (파일 바이트, 실제 MIME 타입) 튜플
@@ -23,10 +23,6 @@ class ReportFileGenerator:
             if template_bytes:
                 return self._fill_docx_template(template_bytes, content), file_mime
             return self._to_docx(content), file_mime
-        elif "spreadsheetml" in file_mime:
-            if template_bytes:
-                return self._fill_xlsx_template(template_bytes, content), file_mime
-            return self._to_xlsx(content), file_mime
         else:
             return content.encode("utf-8"), "text/plain; charset=utf-8"
 
@@ -118,33 +114,6 @@ class ReportFileGenerator:
             p.append(r)
         return p
 
-    def _fill_xlsx_template(self, template_bytes: bytes, content: str) -> bytes:
-        """원본 .xlsx 템플릿의 셀 서식을 유지하면서 값만 교체한다.
-
-        Args:
-            template_bytes: 원본 양식 .xlsx 파일 바이트
-            content: AI가 채운 완성 보고서 텍스트
-        Returns:
-            서식 보존된 .xlsx 파일 바이트
-        """
-        import openpyxl
-
-        wb = openpyxl.load_workbook(io.BytesIO(template_bytes))
-        filled_lines = iter(content.split("\n"))
-
-        for sheet in wb.worksheets:
-            for row in sheet.iter_rows():
-                line = next(filled_lines, None)
-                if line is None:
-                    break
-                cols = line.split("\t")
-                for j, cell in enumerate(row):
-                    cell.value = cols[j] if j < len(cols) else ""
-
-        buf = io.BytesIO()
-        wb.save(buf)
-        return buf.getvalue()
-
     @staticmethod
     def _replace_para_text(para, new_text: str) -> None:
         """단락 텍스트를 교체한다.
@@ -207,39 +176,4 @@ class ReportFileGenerator:
 
         buf = io.BytesIO()
         doc.save(buf)
-        return buf.getvalue()
-
-    def _to_xlsx(self, content: str) -> bytes:
-        """텍스트를 새 .xlsx 파일 바이트로 변환한다 (템플릿 없을 때 폴백).
-
-        Args:
-            content: 보고서 전문 텍스트
-        Returns:
-            .xlsx 파일 바이트
-        """
-        from openpyxl import Workbook
-        from openpyxl.styles import Alignment, Font, PatternFill
-
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "장애분석보고서"
-
-        header_fill = PatternFill("solid", fgColor="1A1F30")
-        header_font = Font(name="맑은 고딕", size=10, bold=True, color="4F8EF7")
-        normal_font = Font(name="맑은 고딕", size=10)
-        wrap = Alignment(wrap_text=True, vertical="top")
-
-        for i, line in enumerate(content.split("\n"), start=1):
-            cell = ws.cell(row=i, column=1, value=line)
-            cell.alignment = wrap
-            stripped = line.strip()
-            if stripped.startswith("[") and stripped.endswith("]"):
-                cell.font = header_font
-                cell.fill = header_fill
-            else:
-                cell.font = normal_font
-
-        ws.column_dimensions["A"].width = 100
-        buf = io.BytesIO()
-        wb.save(buf)
         return buf.getvalue()

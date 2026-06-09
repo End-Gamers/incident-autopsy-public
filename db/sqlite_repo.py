@@ -660,7 +660,7 @@ class SQLiteRepo(BaseDBRepo):
             type_name: 보고서 타입명 스냅샷
             content: 보고서 전문 텍스트
             display_name: 목록에 표시할 파일명 (없으면 type_name 사용)
-            file_bytes: 실제 파일 바이트 (docx/xlsx, 없으면 None)
+            file_bytes: 실제 파일 바이트 (docx, 없으면 None)
             file_mime: 파일 MIME 타입
         Returns:
             저장된 보고서 딕셔너리
