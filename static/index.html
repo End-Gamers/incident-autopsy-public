@@ -625,6 +625,27 @@
 </div>
 
 <!-- ══ 모달: 삭제 확인 ══ -->
+<div class="modal-overlay" id="synthConfirmOverlay" style="z-index:400;" onclick="closeOverlay(event,'synthConfirmOverlay')">
+  <div class="modal-sm">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <span class="modal-title">종합 분석 반영</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('synthConfirmOverlay')" title="닫기">
+        <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body-text">분석된 내용을 종합 분석에 반영하시겠습니까?</div>
+    <div class="modal-body-sub">반영하면 이 보고서의 분석 결과가 향후 보고서 자동 생성 지침에 누적됩니다.</div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('synthConfirmOverlay')">나중에</button>
+      <button class="btn-primary" id="synthConfirmBtn">반영</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="deleteConfirmOverlay" style="z-index:400;" onclick="closeOverlay(event,'deleteConfirmOverlay')">
   <div class="modal-sm">
     <div class="modal-header">
@@ -2134,44 +2155,46 @@ function renderCompletedReports(reports, typeId, providers) {
     return;
   }
 
-  // 등록 순(오래된 순)으로 비불일치 보고서 순차 반영 여부 계산
-  const sorted = [...reports].sort((a, b) => new Date(a.uploaded_at) - new Date(b.uploaded_at));
-  const validOrdered = sorted.filter(r => !r.is_mismatched);
-  const canSynthesize = {};
-  let prevAllSynthesized = true;
-  for (const r of validOrdered) {
-    canSynthesize[r.id] = prevAllSynthesized;
-    if (!r.is_synthesized) prevAllSynthesized = false;
-  }
-
   container.innerHTML = reports.map(r => {
     const dt = new Date(r.uploaded_at);
     const ds = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
     const a = r.analysis || {};
+    const sm = a.summary || {};
+    const ea = a.error_analysis || {};
+    const rc = a.report_content || {};
 
     const mismatchBadge = r.is_mismatched
       ? `<span style="background:var(--red-dim);border:1px solid rgba(185,28,28,.3);color:var(--red);font-size:11px;padding:2px 7px;border-radius:4px;">타입 불일치</span>`
       : '';
     const synthBadge = r.is_synthesized
       ? `<span style="background:var(--green-dim);border:1px solid rgba(21,128,61,.3);color:var(--green);font-size:11px;padding:2px 7px;border-radius:4px;">종합 분석 완료</span>`
-      : '';
+      : (!r.is_mismatched ? `<span style="background:rgba(234,179,8,.1);border:1px solid rgba(234,179,8,.4);color:#b45309;font-size:11px;padding:2px 7px;border-radius:4px;">종합 분석 반영 필요</span>` : '');
 
-    const reqsFilled = (a.requirements_filled || []).map(f =>
+    const reqsFilled = (rc.requirements_filled || []).map(f =>
       `<tr><td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.value || '미입력')}</td></tr>`
     ).join('');
 
-    const addedFields = (a.added_fields || []).map(f =>
+    const tablePatternsHtml = (rc.table_fill_patterns || []).map(t =>
+      `<div style="border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin-bottom:8px;">
+        <div style="font-size:12px;font-weight:600;margin-bottom:4px;">${escHtml(t.table_label || '')}</div>
+        ${t.columns?.length ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">열: ${t.columns.map(c => escHtml(c)).join(' | ')}</div>` : ''}
+        <div style="font-size:12px;margin-bottom:4px;">${escHtml(t.fill_guide || '')}</div>
+        ${t.example_row ? `<div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);background:var(--surface-raised);padding:4px 8px;border-radius:4px;">예시: ${escHtml(t.example_row)}</div>` : ''}
+      </div>`
+    ).join('');
+
+    const addedFields = (rc.added_fields || []).map(f =>
       `<tr><td style="font-weight:500;color:var(--accent);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.reason || '')}</td></tr>`
     ).join('');
 
-    const removedFields = (a.removed_fields || []).map(f =>
+    const removedFields = (rc.removed_fields || []).map(f =>
       `<tr><td style="font-weight:500;color:var(--amber);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.reason || '')}</td></tr>`
     ).join('');
 
-    const futureReqs = (a.future_requirements || []).map(f =>
+    const futureReqs = (rc.future_requirements || []).map(f =>
       `<tr><td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.description || '')}</td></tr>`
     ).join('');
@@ -2181,6 +2204,20 @@ function renderCompletedReports(reports, typeId, providers) {
           <span style="color:var(--red);font-size:13px;">⚠ 해당 보고서 타입이 아닌 것으로 추론됩니다.</span>
           ${a.mismatch_reason ? `<div style="color:var(--red);font-size:12px;margin-top:4px;">${escHtml(a.mismatch_reason)}</div>` : ''}
         </div>` : '';
+
+    const summarySection = (sm.brief || sm.incident_time || sm.report_date) ? `
+      <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">개요</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">오류 유형</div><div style="font-size:13px;">${escHtml(sm.error_type || '-')}</div></div>
+        <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">오류 발생 시각</div><div style="font-size:13px;">${escHtml(sm.incident_time || '-')}</div></div>
+        <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">보고일</div><div style="font-size:13px;">${escHtml(sm.report_date || '-')}</div></div>
+      </div>
+      ${sm.brief ? `<div style="font-size:13px;color:var(--text-muted);margin-bottom:12px;padding:8px 12px;background:var(--surface-raised);border-radius:6px;">${escHtml(sm.brief)}</div>` : ''}` : '';
+
+    const errorAnalysisSection = (ea.cause || ea.solution) ? `
+      <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 6px;">오류 분석</div>
+      ${ea.cause ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">원인 및 내용</div><div style="font-size:13px;margin-bottom:8px;">${escHtml(ea.cause)}</div>` : ''}
+      ${ea.solution ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">해결 방안 및 조치</div><div style="font-size:13px;margin-bottom:10px;">${escHtml(ea.solution)}</div>` : ''}` : '';
 
     const fieldDiffSection = (addedFields || removedFields) ? `
       <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">항목 변경 내역</div>
@@ -2202,15 +2239,12 @@ function renderCompletedReports(reports, typeId, providers) {
     const provOpts = providers.map(p => `<option value="${p}">${providerLabel(p)}</option>`).join('');
     let synthControls = '';
     if (!r.is_mismatched && !r.is_synthesized) {
-      const enabled = canSynthesize[r.id];
-      const disAttr = enabled ? '' : 'disabled';
-      const titleAttr = enabled ? '' : 'title="이전 완료 보고서의 종합 분석이 먼저 반영되어야 합니다"';
       synthControls = `<div style="display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
-        <select id="synthAi_${r.id}" ${disAttr} style="flex:1;padding:6px 10px;font-size:13px;${enabled ? '' : 'opacity:.45;cursor:not-allowed;'}">
+        <select id="synthAi_${r.id}" style="flex:1;padding:6px 10px;font-size:13px;">
           <option value="">AI 선택</option>${provOpts}
         </select>
-        <button class="btn-primary" ${disAttr} ${titleAttr}
-          style="white-space:nowrap;padding:6px 14px;font-size:13px;${enabled ? '' : 'opacity:.45;cursor:not-allowed;'}"
+        <button class="btn-primary"
+          style="white-space:nowrap;padding:6px 14px;font-size:13px;"
           onclick="synthesizeCompletedReport('${r.id}', this)">종합 분석 반영</button>
       </div>`;
     } else if (r.is_synthesized) {
@@ -2233,20 +2267,19 @@ function renderCompletedReports(reports, typeId, providers) {
       </div>
       <div style="display:none;padding:14px;background:var(--surface);">
         ${mismatchNote}
-        ${reqsFilled ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">요구사항 채움</div>
+        ${summarySection}
+        ${errorAnalysisSection}
+        ${reqsFilled ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">작성된 항목</div>
           <div style="overflow-x:auto;margin-bottom:10px;"><table>
             <thead><tr><th>항목</th><th>내용</th></tr></thead>
             <tbody>${reqsFilled}</tbody>
           </table></div>` : ''}
+        ${tablePatternsHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">표 작성 패턴</div>${tablePatternsHtml}` : ''}
         ${fieldDiffSection}${futureReqSection}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
-          <div><div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">오류 유형</div>
-            <div style="font-size:13px;">${escHtml(a.error_type || '-')}</div></div>
-          <div><div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">해결 방안</div>
-            <div style="font-size:13px;">${escHtml(a.solution || '-')}</div></div>
-        </div>
-        <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">AI 참고 내용</div>
-        <div style="font-size:13px;margin-bottom:12px;">${escHtml(a.ai_reference || '-')}</div>
+        ${rc.title_naming_rule ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">제목 네이밍 룰</div>
+          <div style="font-size:13px;margin-bottom:10px;">${escHtml(rc.title_naming_rule)}</div>` : ''}
+        ${rc.ai_reference ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">AI 참고 내용</div>
+          <div style="font-size:13px;margin-bottom:12px;">${escHtml(rc.ai_reference)}</div>` : ''}
         ${synthControls}
       </div>
     </div>`;
@@ -2464,6 +2497,29 @@ async function submitCompletedReport() {
       closeModal('completedReportOverlay');
       openTypeDetail(currentTypeId);
       loadReportTypes();
+
+      // 분석 성공 시 종합 분석 반영 여부 확인
+      const newReportId = data.id;
+      document.getElementById('synthConfirmBtn').onclick = async () => {
+        closeModal('synthConfirmOverlay');
+        // 타입 상세 뷰의 종합 분석 반영 버튼을 찾아 자동 클릭하는 대신 직접 API 호출
+        const res2 = await fetch(`/api/completed-reports/${newReportId}/synthesize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ai_provider: aiProvider }),
+        });
+        const d2 = await res2.json();
+        if (res2.ok) {
+          showToast('종합 분석이 반영되었습니다.');
+          openTypeDetail(currentTypeId);
+          loadReportTypes();
+        } else {
+          const det = d2.detail;
+          const msg = typeof det === 'object' ? `${det.message}\n${det.error_type}: ${det.error}` : (det || '종합 분석 반영에 실패했습니다.');
+          alert(`종합 분석 반영 실패\n\n${msg}`);
+        }
+      };
+      document.getElementById('synthConfirmOverlay').classList.add('open');
     } else {
       document.getElementById('completedReportError').innerHTML =
         `<div style="margin-bottom:12px;">${errorBoxHtml(data.detail)}</div>`;

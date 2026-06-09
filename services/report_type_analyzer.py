@@ -59,30 +59,50 @@ COMPLETED_REPORT_PROMPT = """당신은 IT 장애 보고서 분석 전문가입�
 아래 JSON 형식으로만 분석 결과를 응답해주세요. 다른 텍스트는 포함하지 마세요.
 
 {{
+  "summary": {{
+    "error_type": "오류 유형 분류 (예: DB 연결 오류, 메모리 부족, 네트워크 오류 등)",
+    "incident_time": "보고서에서 추출한 오류 발생 추정 시각 (YYYY-MM-DD HH:MM 형식, 확인 불가 시 빈 문자열)",
+    "report_date": "보고서에서 추출한 보고일 (YYYY-MM-DD 형식, 확인 불가 시 빈 문자열)",
+    "brief": "이 보고서가 다루는 오류와 조치 결과를 2~3문장으로 간략 요약"
+  }},
+  "error_analysis": {{
+    "cause": "오류 원인 및 내용 — 어떤 시스템에서 어떤 오류가 발생했는지, 연쇄 영향까지 포함하여 구체적으로 기술",
+    "solution": "해결 방안 및 조치 방법 — 즉시 조치 내용과 재발 방지 방안을 구분하여 기술"
+  }},
+  "report_content": {{
+    "title_naming_rule": "이 보고서 제목에서 파악된 네이밍 룰 (예: '[시스템명] 오류명 및 조치현황보고', '오류 유형 + 조치 키워드 조합' 등 실제 제목을 근거로 구체적으로 기술)",
+    "requirements_filled": [
+      {{"field": "항목명", "value": "이 보고서에 입력된 실제 내용"}}
+    ],
+    "table_fill_patterns": [
+      {{
+        "table_label": "표 식별 레이블 (예: '조치 현황', '오류 발생 이력' 등 표 제목 또는 위치 설명)",
+        "columns": ["열1 헤더", "열2 헤더"],
+        "fill_guide": "이 표의 각 행에 어떤 데이터를 어떤 순서와 형식으로 채워야 하는지 구체적으로 기술",
+        "example_row": "이 완료 보고서에서 실제로 입력된 대표 행 예시 (셀 값을 ' | ' 로 구분)"
+      }}
+    ],
+    "added_fields": [
+      {{"field": "추가된 항목명", "reason": "원본 양식 요구사항에 없었지만 이 보고서에 추가된 이유 추론"}}
+    ],
+    "removed_fields": [
+      {{"field": "삭제된 항목명", "reason": "원본 양식 요구사항에 있었지만 이 보고서에서 빠진 이유 추론"}}
+    ],
+    "future_requirements": [
+      {{"field": "항목명", "description": "추후 동일 유형 보고서 작성 시 이 항목에 필요한 정보와 작성 기준"}}
+    ],
+    "ai_reference": "AI가 로그 분석 결과를 토대로 이 양식의 보고서를 자동 생성할 때 반드시 참고해야 할 핵심 내용"
+  }},
   "is_mismatched": false,
-  "mismatch_reason": "",
-  "added_fields": [
-    {{"field": "추가된 항목명", "reason": "원본 양식에 없던 이 항목이 추가된 이유 추론"}}
-  ],
-  "removed_fields": [
-    {{"field": "삭제된 항목명", "reason": "원본 양식에 있었지만 이 보고서에서 삭제된 이유 추론"}}
-  ],
-  "requirements_filled": [
-    {{"field": "항목명", "value": "입력된 내용"}}
-  ],
-  "future_requirements": [
-    {{"field": "항목명", "description": "추후 보고서 작성 시 이 항목에 필요한 정보와 작성 기준"}}
-  ],
-  "error_type": "오류 유형 분류 (예: DB 연결 오류, 메모리 부족, 네트워크 오류 등)",
-  "solution": "해결 방안 요약",
-  "ai_reference": "AI가 로그 분석 및 보고서 자동 생성 시 참고해야 할 핵심 내용"
+  "mismatch_reason": ""
 }}
 
 판단 기준:
-- 이 문서가 위 보고서 타입의 양식에 해당하지 않는다고 판단되면 is_mismatched: true로 설정
+- is_mismatched: 이 문서가 위 보고서 타입 양식과 무관하다고 판단되면 true
 - added_fields: 완료 보고서에 있으나 원본 양식 요구사항에 없는 항목 (없으면 빈 배열)
 - removed_fields: 원본 양식 요구사항에 있으나 완료 보고서에서 빠진 항목 (없으면 빈 배열)
-- future_requirements: 이 완료 보고서를 분석하여 추후 동일 유형 보고서 작성 시 반드시 포함해야 할 항목과 작성 기준"""
+- future_requirements: 이 보고서를 분석하여 향후 동일 유형 작성 시 반드시 포함해야 할 항목 (없으면 빈 배열)
+- table_fill_patterns: 보고서에 표가 포함된 경우 각 표별로 열 구성·작성 방법·실제 입력 예시를 추출 (표가 없으면 빈 배열)"""
 
 
 SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
@@ -183,10 +203,8 @@ class ReportTypeAnalyzer:
             api_key: API 키
             has_template: 형식 파일 분석이 존재하는지 여부 (False면 항목 비교 분석 생략)
         Returns:
-            {"is_mismatched": bool, "mismatch_reason": str,
-             "added_fields": [...], "removed_fields": [...],
-             "requirements_filled": [...], "future_requirements": [...],
-             "error_type": str, "solution": str, "ai_reference": str}
+            {"summary": {...}, "error_analysis": {...}, "report_content": {...},
+             "is_mismatched": bool, "mismatch_reason": str}
         """
         reqs = template_analysis.get("requirements", [])
         reqs_text = "\n".join(
@@ -200,15 +218,19 @@ class ReportTypeAnalyzer:
         )
         raw = self._call_ai(provider, api_key, prompt)
         return self._parse_json(raw, {
+            "summary": {"error_type": "", "incident_time": "", "report_date": "", "brief": "분석 실패"},
+            "error_analysis": {"cause": "", "solution": ""},
+            "report_content": {
+                "title_naming_rule": "",
+                "requirements_filled": [],
+                "table_fill_patterns": [],
+                "added_fields": [],
+                "removed_fields": [],
+                "future_requirements": [],
+                "ai_reference": "",
+            },
             "is_mismatched": False,
             "mismatch_reason": "",
-            "added_fields": [],
-            "removed_fields": [],
-            "requirements_filled": [],
-            "future_requirements": [],
-            "error_type": "",
-            "solution": "",
-            "ai_reference": "분석 실패",
         })
 
     def synthesize_incremental(
@@ -251,16 +273,20 @@ class ReportTypeAnalyzer:
             prev_text = "없음 (첫 번째 완료 보고서)"
             prev_count = 0
 
+        rc = new_analysis.get("report_content") or {}
+        ea = new_analysis.get("error_analysis") or {}
+        sm = new_analysis.get("summary") or {}
+
         future_text = ", ".join(
-            f['field'] for f in (new_analysis.get("future_requirements") or [])
+            f['field'] for f in (rc.get("future_requirements") or [])
         ) or "없음"
         added_text = ", ".join(
             f"{f['field']}({f.get('reason','')})"
-            for f in (new_analysis.get("added_fields") or [])
+            for f in (rc.get("added_fields") or [])
         ) or "없음"
         removed_text = ", ".join(
             f"{f['field']}({f.get('reason','')})"
-            for f in (new_analysis.get("removed_fields") or [])
+            for f in (rc.get("removed_fields") or [])
         ) or "없음"
 
         prompt = SYNTHESIS_INCREMENTAL_PROMPT.format(
@@ -271,9 +297,9 @@ class ReportTypeAnalyzer:
             requirements=reqs_text,
             notes=template_analysis.get("notes", ""),
             previous_synthesis=prev_text,
-            error_type=new_analysis.get("error_type", ""),
-            solution=new_analysis.get("solution", ""),
-            ai_reference=new_analysis.get("ai_reference", ""),
+            error_type=sm.get("error_type", ""),
+            solution=ea.get("solution", ""),
+            ai_reference=rc.get("ai_reference", ""),
             future_requirements=future_text,
             added_fields=added_text,
             removed_fields=removed_text,
@@ -303,15 +329,18 @@ class ReportTypeAnalyzer:
             {"summary": str, "common_patterns": str, "key_requirements": [...], "ai_guidance": str}
         """
         def _fmt(i: int, a: dict) -> str:
+            rc = a.get("report_content") or {}
+            ea = a.get("error_analysis") or {}
+            sm = a.get("summary") or {}
             lines = [
                 f"[{i+1}번 완료 보고서]",
-                f"오류 타입: {a.get('error_type', '')}",
-                f"해결 방안: {a.get('solution', '')}",
-                f"AI 참고: {a.get('ai_reference', '')}",
+                f"오류 타입: {sm.get('error_type', '')}",
+                f"해결 방안: {ea.get('solution', '')}",
+                f"AI 참고: {rc.get('ai_reference', '')}",
             ]
-            added = a.get("added_fields") or []
-            removed = a.get("removed_fields") or []
-            future = a.get("future_requirements") or []
+            added = rc.get("added_fields") or []
+            removed = rc.get("removed_fields") or []
+            future = rc.get("future_requirements") or []
             if added:
                 lines.append("추가된 항목: " + ", ".join(
                     f"{f['field']}({f.get('reason','')})" for f in added
@@ -372,38 +401,37 @@ class ReportTypeAnalyzer:
             )
             return msg.content[0].text
 
-        if provider in ("grok", "openai", "groq"):
-            from openai import OpenAI
-            base_urls = {
-                "grok": "https://api.x.ai/v1",
-                "groq": "https://api.groq.com/openai/v1",
-            }
-            models = {
-                "grok": "grok-3-mini",
-                "groq": "llama-3.3-70b-versatile",
-                "openai": "gpt-4o-mini",
-            }
-            kwargs = {"api_key": api_key}
-            if provider in base_urls:
-                kwargs["base_url"] = base_urls[provider]
-            client = OpenAI(**kwargs)
+        if provider == "groq":
+            from groq import Groq
+            client = Groq(api_key=api_key)
             resp = client.chat.completions.create(
-                model=models[provider],
+                model="llama-3.3-70b-versatile",
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=8192,
-                response_format={"type": "json_object"},  # JSON 모드 강제
+                response_format={"type": "json_object"},
             )
             return resp.choices[0].message.content or ""
 
-        if provider == "gemini":
-            import google.generativeai as genai
-            genai.configure(api_key=api_key)
-            model = genai.GenerativeModel(
-                "gemini-2.0-flash",
-                generation_config={"response_mime_type": "application/json"},  # JSON 모드 강제
+        if provider == "bedrock":
+            import os
+            import boto3
+            region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
+            if api_key and ":" in api_key:
+                access_key, secret_key = api_key.split(":", 1)
+                client = boto3.client(
+                    "bedrock-runtime",
+                    region_name=region,
+                    aws_access_key_id=access_key,
+                    aws_secret_access_key=secret_key,
+                )
+            else:
+                client = boto3.client("bedrock-runtime", region_name=region)
+            resp = client.converse(
+                modelId="us.anthropic.claude-sonnet-4-6",
+                messages=[{"role": "user", "content": [{"text": prompt}]}],
+                inferenceConfig={"maxTokens": 4096},
             )
-            resp = model.generate_content(prompt)
-            return resp.text
+            return resp["output"]["message"]["content"][0]["text"]
 
         raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
