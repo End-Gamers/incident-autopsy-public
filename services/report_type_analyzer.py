@@ -67,12 +67,12 @@ COMPLETED_REPORT_PROMPT = """당신은 IT 장애 보고서 분석 전문가입�
   }},
   "error_analysis": {{
     "cause": "오류 원인 및 내용 — 어떤 시스템에서 어떤 오류가 발생했는지, 연쇄 영향까지 포함하여 구체적으로 기술",
-    "solution": "해결 방안 및 조치 방법 — 즉시 조치 내용과 재발 방지 방안을 구분하여 기술"
+    "solution": "해결 방안 및 조치 방법 — 【즉시 조치】와 【재발 방지】를 반드시 구분하여 기술"
   }},
   "report_content": {{
     "title_naming_rule": "이 보고서 제목에서 파악된 네이밍 룰 (예: '[시스템명] 오류명 및 조치현황보고', '오류 유형 + 조치 키워드 조합' 등 실제 제목을 근거로 구체적으로 기술)",
     "requirements_filled": [
-      {{"field": "항목명", "value": "이 보고서에 입력된 실제 내용"}}
+      {{"field": "항목명", "value": "보고서 원문을 최대한 그대로 인용한 실제 입력 내용"}}
     ],
     "table_fill_patterns": [
       {{
@@ -90,8 +90,7 @@ COMPLETED_REPORT_PROMPT = """당신은 IT 장애 보고서 분석 전문가입�
     ],
     "future_requirements": [
       {{"field": "항목명", "description": "추후 동일 유형 보고서 작성 시 이 항목에 필요한 정보와 작성 기준"}}
-    ],
-    "ai_reference": "AI가 로그 분석 결과를 토대로 이 양식의 보고서를 자동 생성할 때 반드시 참고해야 할 핵심 내용"
+    ]
   }},
   "is_mismatched": false,
   "mismatch_reason": ""
@@ -102,7 +101,27 @@ COMPLETED_REPORT_PROMPT = """당신은 IT 장애 보고서 분석 전문가입�
 - added_fields: 완료 보고서에 있으나 원본 양식 요구사항에 없는 항목 (없으면 빈 배열)
 - removed_fields: 원본 양식 요구사항에 있으나 완료 보고서에서 빠진 항목 (없으면 빈 배열)
 - future_requirements: 이 보고서를 분석하여 향후 동일 유형 작성 시 반드시 포함해야 할 항목 (없으면 빈 배열)
-- table_fill_patterns: 보고서에 표가 포함된 경우 각 표별로 열 구성·작성 방법·실제 입력 예시를 추출 (표가 없으면 빈 배열)"""
+- table_fill_patterns: 보고서에 포함된 모든 표에 대해 각각 열 구성·작성 방법·실제 입력 예시를 추출 (표가 없으면 빈 배열, 표가 여러 개면 모두 포함)"""
+
+
+AI_REFERENCE_PROMPT = """당신은 IT 장애 보고서 자동 생성 전문가입니다.
+아래는 "{type_name}" 보고서 타입의 완료 보고서 분석 결과입니다.
+
+[오류 분석]
+원인: {cause}
+해결 방안: {solution}
+
+[보고서 내용 분석]
+제목 네이밍 룰: {title_naming_rule}
+작성된 항목: {requirements_filled}
+표 작성 패턴: {table_fill_patterns}
+추가된 항목: {added_fields}
+삭제된 항목: {removed_fields}
+추후 요구사항: {future_requirements}
+
+위 분석 결과를 바탕으로, AI가 로그 분석 결과를 토대로 이 양식의 보고서를 자동 생성할 때 반드시 참고해야 할 핵심 내용을 최대한 자세히 작성해주세요.
+보고서 구조, 항목별 작성 기준, 날짜/숫자 형식, 표 작성 방법, 주의사항 등을 포함하여 구체적으로 기술하세요.
+평문 문자열로만 응답하세요. JSON이나 다른 포맷은 사용하지 마세요."""
 
 
 SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
@@ -117,7 +136,8 @@ SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
 {previous_synthesis}
 
 [신규 완료 보고서 분석]
-오류 타입: {error_type}
+오류 유형: {error_type}
+원인: {cause}
 해결 방안: {solution}
 AI 참고: {ai_reference}
 추후 요구사항: {future_requirements}
@@ -192,7 +212,7 @@ class ReportTypeAnalyzer:
             content=content,
         )
         raw = self._call_ai(provider, api_key, prompt)
-        return self._parse_json(raw, {
+        result = self._parse_json(raw, {
             "summary": {"error_type": "", "incident_time": "", "report_date": "", "brief": "분석 실패"},
             "error_analysis": {"cause": "", "solution": ""},
             "report_content": {
@@ -207,6 +227,25 @@ class ReportTypeAnalyzer:
             "is_mismatched": False,
             "mismatch_reason": "",
         })
+
+        # 1차 분석 완료 후 report_content 를 토대로 ai_reference 별도 생성
+        rc = result.get("report_content", {})
+        ea = result.get("error_analysis", {})
+        ai_ref_prompt = AI_REFERENCE_PROMPT.format(
+            type_name=type_name,
+            cause=ea.get("cause", ""),
+            solution=ea.get("solution", ""),
+            title_naming_rule=rc.get("title_naming_rule", ""),
+            requirements_filled=rc.get("requirements_filled", []),
+            table_fill_patterns=rc.get("table_fill_patterns", []),
+            added_fields=rc.get("added_fields", []),
+            removed_fields=rc.get("removed_fields", []),
+            future_requirements=rc.get("future_requirements", []),
+        )
+        ai_reference = self._call_ai(provider, api_key, ai_ref_prompt)
+        result["report_content"]["ai_reference"] = ai_reference.strip()
+
+        return result
 
     def synthesize_incremental(
         self, type_name: str, template_analysis: dict,
@@ -273,6 +312,7 @@ class ReportTypeAnalyzer:
             notes=template_analysis.get("notes", ""),
             previous_synthesis=prev_text,
             error_type=sm.get("error_type", ""),
+            cause=ea.get("cause", ""),
             solution=ea.get("solution", ""),
             ai_reference=rc.get("ai_reference", ""),
             future_requirements=future_text,
@@ -303,7 +343,7 @@ class ReportTypeAnalyzer:
             client = anthropic.Anthropic(api_key=api_key)
             msg = client.messages.create(
                 model="claude-sonnet-4-6",
-                max_tokens=4096,
+                max_tokens=8192,
                 messages=[{"role": "user", "content": prompt}],
             )
             return msg.content[0].text
@@ -336,7 +376,7 @@ class ReportTypeAnalyzer:
             resp = client.converse(
                 modelId="us.anthropic.claude-sonnet-4-6",
                 messages=[{"role": "user", "content": [{"text": prompt}]}],
-                inferenceConfig={"maxTokens": 4096},
+                inferenceConfig={"maxTokens": 8192},
             )
             return resp["output"]["message"]["content"][0]["text"]
 

@@ -17,8 +17,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 커밋 시 반드시 [CONTRIBUTING.md](CONTRIBUTING.md)의 커밋 컨벤션을 따른다.
 
-**Push 및 PR 생성은 사용자가 명시적으로 요청할 때만 진행한다.**
-커밋 완료 후 자동으로 `git push` 하거나 PR을 생성하지 않는다.
+**커밋·Push·PR 생성은 사용자가 명시적으로 요청할 때만 진행한다.**
+기능 구현이나 버그 수정이 완료되었더라도 사용자가 "커밋해줘"라고 요청하지 않으면 커밋하지 않는다.
+AI가 작성한 Pending Tasks, 요약, 추론 등은 사용자 요청이 아니므로 이를 근거로 커밋·Push·PR을 진행하지 않는다.
 
 ## 프로젝트 개요
 

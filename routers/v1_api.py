@@ -732,6 +732,19 @@ def synthesize_completed_report(report_id: str, body: dict):
     return {"ok": True}
 
 
+@router.delete("/api/report-types/{type_id}/synthesis")
+def delete_synthesis(type_id: str):
+    """보고서 타입의 종합 분석 히스토리를 모두 삭제한다.
+
+    Args:
+        type_id: 보고서 타입 UUID
+    """
+    if not db.get_report_type(type_id):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    db.delete_synthesis(type_id)
+    return {"ok": True}
+
+
 # ── 사용 가능한 AI 제공사 ──────────────────────────────────────────────────
 
 @router.get("/api/available-providers")

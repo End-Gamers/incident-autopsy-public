@@ -785,12 +785,18 @@
 
       <!-- 종합 분석 (접기/펼치기) -->
       <div style="margin-bottom:20px;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
-        <button onclick="toggleSection('synthesisSection')"
-          style="width:100%;background:var(--surface-raised);color:var(--text-muted);font-size:13px;font-weight:600;padding:11px 16px;text-align:left;cursor:pointer;border:none;display:flex;align-items:center;gap:8px;">
-          <span id="synthesisArrow" style="transition:transform .2s;display:inline-block;">▶</span>
-          종합 분석
-          <span id="synthesisUpdatedAt" style="font-size:11px;color:var(--text-subtle);margin-left:4px;font-weight:normal;"></span>
-        </button>
+        <div style="background:var(--surface-raised);display:flex;align-items:center;">
+          <button onclick="toggleSection('synthesisSection')"
+            style="flex:1;background:transparent;color:var(--text-muted);font-size:13px;font-weight:600;padding:11px 16px;text-align:left;cursor:pointer;border:none;display:flex;align-items:center;gap:8px;">
+            <span id="synthesisArrow" style="transition:transform .2s;display:inline-block;">▶</span>
+            종합 분석
+            <span id="synthesisUpdatedAt" style="font-size:11px;color:var(--text-subtle);margin-left:4px;font-weight:normal;"></span>
+          </button>
+          <button id="deleteSynthesisBtn" onclick="confirmDeleteSynthesis()"
+            style="display:none;margin-right:10px;padding:4px 10px;font-size:12px;color:var(--danger,#ef4444);background:none;border:1px solid var(--danger,#ef4444);border-radius:6px;cursor:pointer;">
+            삭제
+          </button>
+        </div>
         <div id="synthesisSection" style="display:none;padding:16px;background:var(--surface);">
           <div id="synthesisBody"></div>
         </div>
@@ -1735,22 +1741,25 @@ async function generateReport(incidentId) {
   const btn = errEl.previousElementSibling.querySelector('button');
   if (btn) { btn.disabled = true; btn.textContent = '생성 중...'; }
 
-  const res = await fetch(`/api/reports/${incidentId}/generated`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ report_type_id: sel.value, ai_provider: aiSel.value }),
-  });
-
-  if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
-
-  if (res.ok) {
-    closeModal('detailOverlay');
-    await loadHistory();
-    openDetail(incidentId, 'completed');
-  } else {
-    const data = await res.json();
-    const errMsg = typeof data.detail === 'string' ? data.detail : '보고서 생성에 실패했습니다.';
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${errMsg}</div>`;
+  try {
+    const res = await fetch(`/api/reports/${incidentId}/generated`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ report_type_id: sel.value, ai_provider: aiSel.value }),
+    });
+    if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
+    if (res.ok) {
+      closeModal('detailOverlay');
+      await loadHistory();
+      openDetail(incidentId, 'completed');
+    } else {
+      const data = await res.json();
+      const errMsg = typeof data.detail === 'string' ? data.detail : '보고서 생성에 실패했습니다.';
+      errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${errMsg}</div>`;
+    }
+  } catch (_) {
+    if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
+    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">네트워크 오류가 발생했습니다.</div>`;
   }
 }
 
@@ -1770,24 +1779,30 @@ async function generateTemplateReport(incidentId) {
   btn.disabled = true;
   btn.textContent = '생성 중...';
 
-  const res = await fetch(`/api/reports/${incidentId}/generated`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ report_type_id: typeId, ai_provider: provider, use_template_file: true }),
-  });
-  btn.disabled = false;
-  btn.textContent = origText;
-
-  if (res.ok) {
-    showToast('양식 보고서가 생성되었습니다.');
-    closeModal('detailOverlay');
-    await loadHistory();
-    openDetail(incidentId, 'completed');
-  } else {
-    const data = await res.json();
-    const msg = typeof data.detail === 'string' ? data.detail : '생성에 실패했습니다.';
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${msg}</div>`;
-    showToast(msg, 'error');
+  try {
+    const res = await fetch(`/api/reports/${incidentId}/generated`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report_type_id: typeId, ai_provider: provider, use_template_file: true }),
+    });
+    btn.disabled = false;
+    btn.textContent = origText;
+    if (res.ok) {
+      showToast('양식 보고서가 생성되었습니다.');
+      closeModal('detailOverlay');
+      await loadHistory();
+      openDetail(incidentId, 'completed');
+    } else {
+      const data = await res.json();
+      const msg = typeof data.detail === 'string' ? data.detail : '생성에 실패했습니다.';
+      errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${msg}</div>`;
+      showToast(msg, 'error');
+    }
+  } catch (_) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">네트워크 오류가 발생했습니다.</div>`;
+    showToast('네트워크 오류가 발생했습니다.', 'error');
   }
 }
 
@@ -2076,6 +2091,23 @@ function renderSynthesisField(val) {
   }).join('<br>');
 }
 
+/** 종합 분석 삭제 확인 다이얼로그를 표시한다. */
+function confirmDeleteSynthesis() {
+  document.getElementById('deleteConfirmMsg').textContent = '종합 분석 히스토리를 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.';
+  const btn = document.getElementById('deleteConfirmBtn');
+  btn.onclick = async () => {
+    closeModal('deleteConfirmOverlay');
+    const res = await fetch(`/api/report-types/${currentTypeId}/synthesis`, { method: 'DELETE' });
+    if (res.ok) {
+      showToast('종합 분석이 삭제되었습니다.');
+      await openTypeDetail(currentTypeId);
+    } else {
+      showToast('삭제에 실패했습니다.', 'error');
+    }
+  };
+  document.getElementById('deleteConfirmOverlay').classList.add('open');
+}
+
 /** 종합 분석 섹션을 synthesisBody div에 렌더링한다.
  * @param {Object|null} latest - 최신 종합 분석
  * @param {Array} history - 히스토리
@@ -2085,11 +2117,14 @@ function renderSynthesis(latest, history) {
   const updatedEl = document.getElementById('synthesisUpdatedAt');
   const body = document.getElementById('synthesisBody');
 
+  const delBtn = document.getElementById('deleteSynthesisBtn');
   if (!latest) {
     if (updatedEl) updatedEl.textContent = '';
+    if (delBtn) delBtn.style.display = 'none';
     body.innerHTML = `<p style="color:var(--text-muted);font-size:13px;">완료 보고서의 종합 분석 반영 후 내용이 표시됩니다.</p>`;
     return;
   }
+  if (delBtn) delBtn.style.display = 'block';
 
   // 종합 분석 데이터 있을 때 섹션 자동 펼침
   const synthSection = document.getElementById('synthesisSection');
@@ -2280,8 +2315,11 @@ function renderCompletedReports(reports, typeId, providers) {
         ${fieldDiffSection}${futureReqSection}
         ${rc.title_naming_rule ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">제목 네이밍 룰</div>
           <div style="font-size:13px;margin-bottom:10px;">${escHtml(rc.title_naming_rule)}</div>` : ''}
-        ${rc.ai_reference ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">AI 참고 내용</div>
-          <div style="font-size:13px;margin-bottom:12px;">${escHtml(rc.ai_reference)}</div>` : ''}
+        ${rc.ai_reference ? `<div style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:4px;" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none';this.querySelector('.ai-ref-arrow').textContent=this.nextElementSibling.style.display==='none'?'▶':'▼';">
+            <span class="ai-ref-arrow" style="font-size:10px;color:var(--text-muted);">▶</span>
+            <span style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;">AI 참고 내용</span>
+          </div>
+          <div style="display:none;font-size:13px;margin-bottom:12px;padding:8px 12px;background:var(--surface-raised);border-radius:6px;white-space:pre-wrap;">${escHtml(rc.ai_reference)}</div>` : ''}
         ${synthControls}
       </div>
     </div>`;
@@ -2502,23 +2540,33 @@ async function submitCompletedReport() {
 
       // 분석 성공 시 종합 분석 반영 여부 확인
       const newReportId = data.id;
-      document.getElementById('synthConfirmBtn').onclick = async () => {
-        closeModal('synthConfirmOverlay');
-        // 타입 상세 뷰의 종합 분석 반영 버튼을 찾아 자동 클릭하는 대신 직접 API 호출
-        const res2 = await fetch(`/api/completed-reports/${newReportId}/synthesize`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ai_provider: aiProvider }),
-        });
-        const d2 = await res2.json();
-        if (res2.ok) {
-          showToast('종합 분석이 반영되었습니다.');
-          openTypeDetail(currentTypeId);
-          loadReportTypes();
-        } else {
-          const det = d2.detail;
-          const msg = typeof det === 'object' ? `${det.message}\n${det.error_type}: ${det.error}` : (det || '종합 분석 반영에 실패했습니다.');
-          alert(`종합 분석 반영 실패\n\n${msg}`);
+      const _scBtn = document.getElementById('synthConfirmBtn');
+      _scBtn.disabled = false;
+      _scBtn.textContent = '반영';
+      _scBtn.onclick = async () => {
+        const confirmBtn = document.getElementById('synthConfirmBtn');
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = '반영 중...';
+        try {
+          const res2 = await fetch(`/api/completed-reports/${newReportId}/synthesize`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ai_provider: aiProvider }),
+          });
+          const d2 = await res2.json();
+          closeModal('synthConfirmOverlay');
+          if (res2.ok) {
+            showToast('종합 분석이 반영되었습니다.');
+            await openTypeDetail(currentTypeId);
+            loadReportTypes();
+          } else {
+            const det = d2.detail;
+            const msg = typeof det === 'object' ? `${det.message}\n${det.error_type}: ${det.error}` : (det || '종합 분석 반영에 실패했습니다.');
+            showToast(msg, 'error');
+          }
+        } catch (_) {
+          closeModal('synthConfirmOverlay');
+          showToast('네트워크 오류가 발생했습니다.', 'error');
         }
       };
       document.getElementById('synthConfirmOverlay').classList.add('open');

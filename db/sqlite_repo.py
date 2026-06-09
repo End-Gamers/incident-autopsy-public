@@ -625,6 +625,16 @@ class SQLiteRepo(BaseDBRepo):
             result.append(d)
         return result
 
+    def delete_synthesis(self, type_id: str) -> None:
+        """보고서 타입의 종합 분석 히스토리를 모두 삭제한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+        """
+        with self._connect() as conn:
+            conn.execute("DELETE FROM synthesis_history WHERE type_id = ?", (type_id,))
+            conn.execute("UPDATE completed_reports SET is_synthesized = 0 WHERE type_id = ?", (type_id,))
+
     # ── generated_reports ──
 
     def create_generated_report(
