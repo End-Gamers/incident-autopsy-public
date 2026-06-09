@@ -109,7 +109,6 @@ AI_REFERENCE_PROMPT = """당신은 IT 장애 보고서 자동 생성 전문가�
 
 [오류 분석]
 원인: {cause}
-해결 방안: {solution}
 
 [보고서 내용 분석]
 제목 네이밍 룰: {title_naming_rule}
@@ -121,15 +120,17 @@ AI_REFERENCE_PROMPT = """당신은 IT 장애 보고서 자동 생성 전문가�
 
 위 분석 결과를 바탕으로, AI가 로그 분석 결과를 토대로 이 양식의 보고서를 자동 생성할 때 반드시 참고해야 할 핵심 내용을 최대한 자세히 작성해주세요.
 보고서 구조, 항목별 작성 기준, 날짜/숫자 형식, 표 작성 방법, 주의사항 등을 포함하여 구체적으로 기술하세요.
-평문 문자열로만 응답하세요. JSON이나 다른 포맷은 사용하지 마세요."""
+응답은 5,000자 이내의 평문 문자열로만 작성하세요. JSON이나 다른 포맷은 사용하지 마세요."""
 
 
-SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
-"{type_name}" 보고서 타입에 새 완료 보고서가 등록되었습니다 (현재까지 누적 {total_count}건). 종합 분석을 갱신해주세요.
+SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 보고서 자동 생성 전문가입니다.
+"{type_name}" 보고서 타입에 새 완료 보고서가 등록되었습니다 (누적 {total_count}건).
+이 종합 분석은 향후 AI가 로그 분석 결과를 토대로 이 양식의 보고서를 자동 생성할 때 직접 참조하는 지침입니다.
 
 [보고서 형식 분석]
 목적: {purpose}
-요구사항: {requirements}
+요구사항:
+{requirements}
 추가 분석: {notes}
 
 [기존 종합 분석 ({prev_count}건 기반)]
@@ -137,26 +138,24 @@ SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
 
 [신규 완료 보고서 분석]
 오류 유형: {error_type}
-원인: {cause}
-해결 방안: {solution}
 AI 참고: {ai_reference}
-추후 요구사항: {future_requirements}
-추가된 항목: {added_fields}
-삭제된 항목: {removed_fields}
 
-기존 종합 분석에 신규 완료 보고서 분석 내용을 통합하여 갱신된 종합 분석을 생성해주세요.
 아래 JSON 스키마를 엄격히 따르세요. 다른 텍스트나 추가 키는 포함하지 마세요.
+
+[ai_guidance 작성 방법]
+{ai_guidance_instruction}
 
 중요 타입 제약:
 - summary, common_patterns, ai_guidance 는 반드시 평문 문자열(string)이어야 합니다. 객체나 배열을 사용하지 마세요.
 - key_requirements 는 반드시 {{"field":"...", "description":"..."}} 객체의 배열이어야 합니다.
-- 각 문자열 필드는 500자 이내로 간결하게 작성하세요.
+- summary, common_patterns 는 500자 이내로 간결하게 작성하세요.
+- ai_guidance 는 5,000자 이내로 작성하세요.
 
 {{
-  "summary": "갱신된 종합 분석 요약 — 2~3문장, 누적 {total_count}건 기반임을 반영한 평문 문자열",
-  "common_patterns": "지금까지 등록된 완료 보고서들에서 발견된 공통 장애 패턴 — 평문 문자열",
-  "ai_guidance": "AI가 로그 분석 결과를 바탕으로 이 양식의 보고서를 생성할 때 따라야 할 구체적인 지침 — 평문 문자열",
-  "key_requirements": [{{"field": "항목명", "description": "이 항목에 필요한 정보와 작성 기준"}}]
+  "summary": "이 보고서 타입의 전반적인 특성과 주요 장애 유형을 2~3문장으로 요약 (누적 {total_count}건 기반)",
+  "common_patterns": "누적 완료 보고서에서 반복적으로 나타난 공통 장애 패턴·원인·영향 범위 — 보고서 자동 생성 시 유사 패턴 매칭에 활용",
+  "ai_guidance": "위 [ai_guidance 작성 방법]에 따라 작성 — 5,000자 이내 평문 문자열",
+  "key_requirements": [{{"field": "항목명", "description": "로그 분석 결과에서 이 항목을 채우기 위해 추출해야 할 정보와 입력 형식"}}]
 }}"""
 
 
@@ -228,13 +227,18 @@ class ReportTypeAnalyzer:
             "mismatch_reason": "",
         })
 
+        # [속도 개선 고려] ai_reference는 자유 텍스트이므로 Groq(llama-3.3-70b)으로 생성하면 Claude 대비 5~10배 빠름.
+        # groq_api_key가 등록된 경우 ai_reference 생성 시 Groq을 우선 사용하고, 없으면 원래 provider로 폴백.
+        # 구현 방법: analyze_completed_report()에 groq_api_key 파라미터 추가 후
+        #   ai_ref_provider = "groq" if groq_api_key else provider
+        #   ai_ref_key = groq_api_key if groq_api_key else api_key
+        # 로 분기하여 _call_ai() 호출.
         # 1차 분석 완료 후 report_content 를 토대로 ai_reference 별도 생성
         rc = result.get("report_content", {})
         ea = result.get("error_analysis", {})
         ai_ref_prompt = AI_REFERENCE_PROMPT.format(
             type_name=type_name,
             cause=ea.get("cause", ""),
-            solution=ea.get("solution", ""),
             title_naming_rule=rc.get("title_naming_rule", ""),
             requirements_filled=rc.get("requirements_filled", []),
             table_fill_patterns=rc.get("table_fill_patterns", []),
@@ -267,9 +271,13 @@ class ReportTypeAnalyzer:
             {"summary": str, "common_patterns": str, "key_requirements": [...], "ai_guidance": str}
         """
         reqs = template_analysis.get("requirements", [])
-        reqs_text = "\n".join(
-            f"- {r['field']}: {r.get('description', '')}" for r in reqs
-        ) or "없음"
+        reqs_lines = []
+        for r in reqs:
+            line = f"- {r['field']}: {r.get('description', '')} (입력형식: {r.get('input_format', '')})"
+            if r.get("is_table_cell"):
+                line += f" [표 셀 작성지침: {r.get('table_fill_guide', '')}]"
+            reqs_lines.append(line)
+        reqs_text = "\n".join(reqs_lines) or "없음"
 
         prev_count = total_count - 1
         if previous_synthesis:
@@ -288,20 +296,20 @@ class ReportTypeAnalyzer:
             prev_count = 0
 
         rc = new_analysis.get("report_content") or {}
-        ea = new_analysis.get("error_analysis") or {}
         sm = new_analysis.get("summary") or {}
 
-        future_text = ", ".join(
-            f['field'] for f in (rc.get("future_requirements") or [])
-        ) or "없음"
-        added_text = ", ".join(
-            f"{f['field']}({f.get('reason','')})"
-            for f in (rc.get("added_fields") or [])
-        ) or "없음"
-        removed_text = ", ".join(
-            f"{f['field']}({f.get('reason','')})"
-            for f in (rc.get("removed_fields") or [])
-        ) or "없음"
+        if previous_synthesis:
+            ai_guidance_instruction = (
+                "[보고서 형식 분석]을 기본 틀로 하여, [기존 종합 분석]의 ai_guidance를 기준으로 "
+                "[신규 완료 보고서 분석]의 AI 참고(ai_reference) 내용을 비교하세요. "
+                "기존과 같은 부분은 그대로 유지하고, 다르거나 새로 추가된 부분은 명확히 구분하여 기술하세요."
+            )
+        else:
+            ai_guidance_instruction = (
+                "[보고서 형식 분석]을 기본 틀로 하여, "
+                "[신규 완료 보고서 분석]의 AI 참고(ai_reference) 내용과 동일한 형식으로 "
+                "보고서 자동 생성 지침을 작성하세요."
+            )
 
         prompt = SYNTHESIS_INCREMENTAL_PROMPT.format(
             type_name=type_name,
@@ -312,12 +320,8 @@ class ReportTypeAnalyzer:
             notes=template_analysis.get("notes", ""),
             previous_synthesis=prev_text,
             error_type=sm.get("error_type", ""),
-            cause=ea.get("cause", ""),
-            solution=ea.get("solution", ""),
             ai_reference=rc.get("ai_reference", ""),
-            future_requirements=future_text,
-            added_fields=added_text,
-            removed_fields=removed_text,
+            ai_guidance_instruction=ai_guidance_instruction,
         )
         raw = self._call_ai(provider, api_key, prompt)
         return self._parse_json(raw, {
