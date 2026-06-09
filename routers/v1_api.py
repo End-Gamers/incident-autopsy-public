@@ -506,7 +506,11 @@ async def create_report_type(
     try:
         analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"보고서 분석 중 오류가 발생했습니다. ({e})")
+        raise HTTPException(status_code=500, detail={
+            "message": "보고서 분석 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
 
     if analysis.get("notes") == "분석 실패":
         raise HTTPException(status_code=500, detail="AI가 양식을 분석하지 못했습니다. 다시 시도해주세요.")
@@ -641,7 +645,11 @@ async def create_completed_report(
             has_template=has_template,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"완료 보고서 분석 중 오류가 발생했습니다. ({e})")
+        raise HTTPException(status_code=500, detail={
+            "message": "완료 보고서 분석 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
 
     is_mismatched = bool(analysis.get("is_mismatched", False))
     return db.create_completed_report(
@@ -731,7 +739,11 @@ def synthesize_completed_report(report_id: str, body: dict):
         )
     except Exception as e:
         import traceback; traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"종합 분석 중 오류가 발생했습니다: {e}")
+        raise HTTPException(status_code=500, detail={
+            "message": "종합 분석 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
 
     if synthesis.get("summary") == "종합 분석 실패":
         raise HTTPException(status_code=500, detail="AI가 유효한 종합 분석을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
@@ -784,7 +796,11 @@ def retry_synthesis(type_id: str, body: dict):
             report_type["name"], template_analysis, completed_analyses, ai_provider, api_key
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"종합 분석 중 오류가 발생했습니다. ({e})")
+        raise HTTPException(status_code=500, detail={
+            "message": "종합 분석 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
 
     return db.create_synthesis(type_id, synthesis, replace=True)
 
