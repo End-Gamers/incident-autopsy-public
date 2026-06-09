@@ -567,27 +567,6 @@ class SQLiteRepo(BaseDBRepo):
             for row in rows
         ]
 
-    def get_completed_analyses(self, type_id: str) -> list:
-        """보고서 타입의 완료 보고서 분석 결과 목록을 반환한다 (종합 분석용, 불일치 제외).
-
-        Args:
-            type_id: 보고서 타입 UUID
-        Returns:
-            분석 딕셔너리 리스트
-        """
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT analysis FROM completed_reports WHERE type_id = ? AND (is_mismatched IS NULL OR is_mismatched = 0) ORDER BY uploaded_at ASC",
-                (type_id,),
-            ).fetchall()
-        result = []
-        for row in rows:
-            try:
-                result.append(json.loads(row["analysis"]))
-            except Exception:
-                pass
-        return result
-
     def mark_completed_report_synthesized(self, report_id: str) -> None:
         """완료 보고서를 종합 분석 반영 완료 상태로 표시한다.
 

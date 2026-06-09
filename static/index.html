@@ -1606,6 +1606,7 @@ async function openDetail(incidentId, status) {
       }).join('')}</div>`
     : '<div class="empty-text">생성된 보고서가 없습니다.</div>';
 
+  const _genAutoOpt = _detailProviders.length === 1 ? '' : '<option value="">AI 선택</option>';
   const _genProvOpts = _detailProviders.map(p => `<option value="${p}">${providerLabel(p)}</option>`).join('');
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
@@ -1613,7 +1614,7 @@ async function openDetail(incidentId, status) {
     ${genListHTML}
     <div class="generate-row" id="generateRow-${incidentId}">
       <select id="reportTypeSelect-${incidentId}"><option value="">보고서 타입 선택</option></select>
-      <select id="generateAiSelect-${incidentId}"><option value="">AI 선택</option>${_genProvOpts}</select>
+      <select id="generateAiSelect-${incidentId}">${_genAutoOpt}${_genProvOpts}</select>
       <button class="btn-secondary" onclick="generateReport('${incidentId}')">PDF 보고서 생성</button>
       <button class="btn-primary" onclick="generateTemplateReport('${incidentId}')">양식 보고서 생성</button>
     </div>
@@ -2236,12 +2237,13 @@ function renderCompletedReports(reports, typeId, providers) {
         <tbody>${futureReqs}</tbody>
       </table></div>` : '';
 
+    const _synthAutoOpt = providers.length === 1 ? '' : '<option value="">AI 선택</option>';
     const provOpts = providers.map(p => `<option value="${p}">${providerLabel(p)}</option>`).join('');
     let synthControls = '';
     if (!r.is_mismatched && !r.is_synthesized) {
       synthControls = `<div style="display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
         <select id="synthAi_${r.id}" style="flex:1;padding:6px 10px;font-size:13px;">
-          <option value="">AI 선택</option>${provOpts}
+          ${_synthAutoOpt}${provOpts}
         </select>
         <button class="btn-primary"
           style="white-space:nowrap;padding:6px 14px;font-size:13px;"

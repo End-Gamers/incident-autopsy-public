@@ -140,31 +140,6 @@ AI 참고: {ai_reference}
 }}"""
 
 
-SYNTHESIS_FULL_PROMPT = """당신은 IT 장애 분석 전문가입니다.
-다음은 "{type_name}" 보고서 타입의 분석 정보입니다.
-
-[보고서 형식 분석]
-목적: {purpose}
-요구사항: {requirements}
-추가 분석: {notes}
-
-[완료 보고서 분석 목록 ({count}건)]
-{completed_analyses}
-
-위 내용을 종합하여 향후 AI가 로그 분석 결과를 토대로 이 양식에 맞는 보고서를 작성할 때 참고하고 가이드할 내용을 정리해주세요.
-아래 JSON 스키마를 엄격히 따르세요. 다른 텍스트나 추가 키는 포함하지 마세요.
-
-중요 타입 제약:
-- summary, common_patterns, ai_guidance 는 반드시 평문 문자열(string)이어야 합니다. 객체나 배열을 사용하지 마세요.
-- key_requirements 는 반드시 {{"field":"...", "description":"..."}} 객체의 배열이어야 합니다.
-- 각 문자열 필드는 500자 이내로 간결하게 작성하세요.
-
-{{
-  "summary": "종합 분석 요약 — 2~3문장 평문 문자열",
-  "common_patterns": "완료 보고서들에서 발견된 공통 장애 패턴 — 평문 문자열",
-  "ai_guidance": "AI가 로그 분석 결과를 바탕으로 이 양식의 보고서를 생성할 때 따라야 할 구체적인 지침 — 평문 문자열",
-  "key_requirements": [{{"field": "항목명", "description": "이 항목에 필요한 정보와 작성 기준"}}]
-}}"""
 
 
 class ReportTypeAnalyzer:
@@ -303,74 +278,6 @@ class ReportTypeAnalyzer:
             future_requirements=future_text,
             added_fields=added_text,
             removed_fields=removed_text,
-        )
-        raw = self._call_ai(provider, api_key, prompt)
-        return self._parse_json(raw, {
-            "summary": "종합 분석 실패",
-            "common_patterns": "",
-            "key_requirements": [],
-            "ai_guidance": "",
-        })
-
-    def synthesize(
-        self, type_name: str, template_analysis: dict,
-        completed_analyses: list[dict], provider: str, api_key: str
-    ) -> dict:
-        """전체 완료 보고서 분석을 처음부터 종합해 AI 보고서 생성 지침을 반환한다.
-        수동 재시도(retry) 시 사용한다.
-
-        Args:
-            type_name: 보고서 타입명
-            template_analysis: 형식 파일 분석 결과
-            completed_analyses: 완료 보고서 분석 결과 전체 리스트
-            provider: AI 제공사 식별자
-            api_key: API 키
-        Returns:
-            {"summary": str, "common_patterns": str, "key_requirements": [...], "ai_guidance": str}
-        """
-        def _fmt(i: int, a: dict) -> str:
-            rc = a.get("report_content") or {}
-            ea = a.get("error_analysis") or {}
-            sm = a.get("summary") or {}
-            lines = [
-                f"[{i+1}번 완료 보고서]",
-                f"오류 타입: {sm.get('error_type', '')}",
-                f"해결 방안: {ea.get('solution', '')}",
-                f"AI 참고: {rc.get('ai_reference', '')}",
-            ]
-            added = rc.get("added_fields") or []
-            removed = rc.get("removed_fields") or []
-            future = rc.get("future_requirements") or []
-            if added:
-                lines.append("추가된 항목: " + ", ".join(
-                    f"{f['field']}({f.get('reason','')})" for f in added
-                ))
-            if removed:
-                lines.append("삭제된 항목: " + ", ".join(
-                    f"{f['field']}({f.get('reason','')})" for f in removed
-                ))
-            if future:
-                lines.append("추후 요구사항: " + ", ".join(
-                    f['field'] for f in future
-                ))
-            return "\n".join(lines)
-
-        reqs = template_analysis.get("requirements", [])
-        reqs_text = "\n".join(
-            f"- {r['field']}: {r.get('description', '')}" for r in reqs
-        ) or "없음"
-
-        analyses_text = "\n\n".join(
-            _fmt(i, a) for i, a in enumerate(completed_analyses)
-        ) or "등록된 완료 보고서 없음"
-
-        prompt = SYNTHESIS_FULL_PROMPT.format(
-            type_name=type_name,
-            purpose=template_analysis.get("purpose", ""),
-            requirements=reqs_text,
-            notes=template_analysis.get("notes", ""),
-            count=len(completed_analyses),
-            completed_analyses=analyses_text,
         )
         raw = self._call_ai(provider, api_key, prompt)
         return self._parse_json(raw, {

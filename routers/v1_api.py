@@ -732,58 +732,6 @@ def synthesize_completed_report(report_id: str, body: dict):
     return {"ok": True}
 
 
-@router.get("/api/report-types/{type_id}/synthesis")
-def get_synthesis_history(type_id: str):
-    """보고서 타입의 종합 분석 히스토리를 반환한다.
-
-    Args:
-        type_id: 타입 UUID
-    """
-    if not db.get_report_type(type_id):
-        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    return db.get_synthesis_history(type_id)
-
-
-@router.post("/api/report-types/{type_id}/synthesis")
-def retry_synthesis(type_id: str, body: dict):
-    """종합 분석을 전체 재시도한다.
-
-    Args:
-        type_id: 보고서 타입 UUID
-        body: {"ai_provider": "..."}
-    """
-    report_type = db.get_report_type(type_id)
-    if not report_type:
-        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-
-    ai_provider = body.get("ai_provider", "")
-    if not ai_provider:
-        raise HTTPException(status_code=400, detail="AI 제공사를 선택해주세요.")
-    api_key = settings_service.get_api_key(ai_provider)
-    if not api_key:
-        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
-
-    completed_analyses = db.get_completed_analyses(type_id)
-    if not completed_analyses:
-        raise HTTPException(status_code=400, detail="등록된 완료 보고서가 없습니다.")
-
-    template = db.get_template_by_type(type_id)
-    template_analysis = template["analysis"] if template else {}
-
-    try:
-        synthesis = report_type_analyzer.synthesize(
-            report_type["name"], template_analysis, completed_analyses, ai_provider, api_key
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail={
-            "message": "종합 분석 중 오류가 발생했습니다.",
-            "error_type": type(e).__name__,
-            "error": str(e),
-        })
-
-    return db.create_synthesis(type_id, synthesis, replace=True)
-
-
 # ── 사용 가능한 AI 제공사 ──────────────────────────────────────────────────
 
 @router.get("/api/available-providers")
