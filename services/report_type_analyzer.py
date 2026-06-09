@@ -14,7 +14,10 @@ JSON 형식으로만 응답하세요. 다른 텍스트는 포함하지 마세요
   "requirements": [
     {{
       "field": "항목명",
-      "description": "이 항목을 채우기 위해 필요한 정보"
+      "description": "이 항목을 채우기 위해 필요한 정보 및 입력 형식. 플레이스홀더가 있다면 어떤 형식으로 입력해야 하는지 명시할 것",
+      "input_format": "입력 형식 힌트 (예: YYYYMMDD 날짜, 자유 텍스트, 선택값 등)",
+      "is_table_cell": false,
+      "table_fill_guide": "표 셀인 경우 어떤 내용을 어떻게 채워야 하는지 구체적인 작성 지침 (표 셀이 아니면 빈 문자열)"
     }}
   ],
   "notes": "추가 분석 내용 (없으면 빈 문자열)"
@@ -23,6 +26,22 @@ JSON 형식으로만 응답하세요. 다른 텍스트는 포함하지 마세요
 판단 기준:
 - 항목값이 대부분 비어있거나 예시/안내 문구만 있으면 is_blank_form: true
 - 실제 사건·날짜·이름 등 구체적인 내용이 작성되어 있으면 is_blank_form: false
+
+플레이스홀더 형식 인식 기준 (input_format 결정에 사용):
+- yyyymmdd, YYYYMMDD, yyyy-mm-dd, yyyy/mm/dd, yy.mm.dd 등 → "날짜 (YYYY-MM-DD 형식)"
+- yyyy-mm-dd hh:mm, yyyymmdd hhmm 등 날짜+시간 조합 → "날짜+시각 (YYYY-MM-DD HH:MM 형식)"
+- xxxx, XXXX, ______, ○○○○, [ ] 등 채우기를 암시하는 기호/반복 문자 → "자유 텍스트"
+- N명, N건, N개 등 숫자 자리 표시 → "숫자"
+- 홍길동, 담당자명, 성명 등 사람 이름을 암시하는 예시 → "담당자 이름"
+- 팀명, 부서명 등 조직 단위를 암시하는 예시 → "팀/부서명"
+- ①②③ 또는 번호가 매겨진 빈 항목 → "목록 항목 (번호 순으로 작성)"
+- 그 외 패턴은 문맥을 보고 가장 적합한 입력 형식을 추론하여 기술
+
+표(테이블) 셀 분석 기준 (is_table_cell, table_fill_guide):
+- 문서에 표가 포함된 경우 각 데이터 셀을 별도 requirements 항목으로 추출
+- is_table_cell: true로 표시하고, 해당 셀의 레이블(행·열 헤더)을 field에 기재
+- table_fill_guide: 이 셀에 어떤 데이터를 어떤 기준으로 채워야 하는지 구체적으로 기술 (예: "장애 발생 시각을 YYYY-MM-DD HH:MM 형식으로 입력", "영향받은 시스템 컴포넌트를 쉼표로 구분하여 나열")
+- 레이블(항목명) 셀은 requirements에 포함하지 않음
 
 [문서 내용]
 {content}"""

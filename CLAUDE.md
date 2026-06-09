@@ -75,10 +75,13 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py        ← 제니퍼 AMP 로그 파싱
-    ├── services/ai_dispatcher.py     ← Strategy Pattern으로 AI 선택·호출
-    ├── services/report_generator.py  ← AI 결과 → 보고서 포맷 생성
-    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위 처리)
+    ├── services/log_parser.py            ← 제니퍼 AMP 로그 파싱
+    ├── services/ai_dispatcher.py         ← Strategy Pattern으로 AI 선택·호출
+    ├── services/report_generator.py      ← AI 결과 → 보고서 포맷 생성
+    ├── services/report_parser.py         ← 업로드된 양식 파일(docx/xlsx/txt/md) 텍스트 추출
+    ├── services/report_type_analyzer.py  ← 양식·완료 보고서 AI 분석 및 종합 지침 생성
+    ├── services/report_file_generator.py ← AI 채움 결과 → docx/xlsx 이진 파일 변환
+    ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위 처리)
     │
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
     ├── ai/claude_client.py           ← Anthropic API 구현체
