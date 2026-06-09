@@ -905,6 +905,24 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
 /** HTML 특수문자를 이스케이프한다. @param {string} str @returns {string} */
 function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
+/** API 오류 응답(detail)을 받아 클릭 시 상세 내용이 펼쳐지는 오류 박스 HTML을 반환한다.
+ * @param {string|object} detail - HTTPException detail (문자열 또는 {message, error_type, error} 객체)
+ * @param {string} fallback - detail이 없을 때 표시할 기본 메시지
+ * @returns {string} error-box HTML 문자열
+ */
+function errorBoxHtml(detail, fallback = '오류가 발생했습니다.') {
+  if (detail && typeof detail === 'object' && detail.message) {
+    const id = 'err-' + Math.random().toString(36).slice(2, 8);
+    return `<div class="error-box">
+      <span>${escHtml(detail.message)}</span>
+      <span class="error-detail-toggle" onclick="document.getElementById('${id}').style.display=document.getElementById('${id}').style.display==='none'?'block':'none'" style="margin-left:8px;cursor:pointer;font-size:11px;opacity:.7;text-decoration:underline;">자세히 보기</span>
+      <div id="${id}" style="display:none;margin-top:6px;padding:6px 8px;background:rgba(0,0,0,.06);border-radius:4px;font-size:11px;font-family:var(--font-mono);white-space:pre-wrap;word-break:break-all;">${escHtml(detail.error_type + ': ' + detail.error)}</div>
+    </div>`;
+  }
+  const msg = typeof detail === 'string' ? detail : fallback;
+  return `<div class="error-box">${escHtml(msg)}</div>`;
+}
+
 /** AI 분석 결과를 9개 필드 행 그리드로 렌더링한다 (이슈 #34 방식).
  * runAnalyze()와 openDetail() 양쪽에서 사용한다.
  * @param {Object|string} ar - 분석 결과 딕셔너리 또는 JSON 문자열
@@ -2282,7 +2300,9 @@ async function synthesizeCompletedReport(reportId, btn) {
     });
     const data = await res.json();
     if (!res.ok) {
-      alert(`종합 분석 반영 실패\n\n${data.detail || '알 수 없는 오류'}`);
+      const d = data.detail;
+      const msg = typeof d === 'object' ? `${d.message}\n${d.error_type}: ${d.error}` : (d || '알 수 없는 오류');
+      alert(`종합 분석 반영 실패\n\n${msg}`);
       btn.disabled = false;
       btn.textContent = origText;
       return;
@@ -2370,10 +2390,11 @@ async function submitReportType() {
         document.getElementById('registerTypeOverlay').classList.add('open');
       }
     } else {
-      if (data.detail?.includes('타입명')) {
-        document.getElementById('typeNameError').textContent = data.detail;
+      const detailStr = typeof data.detail === 'string' ? data.detail : (data.detail?.message || '');
+      if (detailStr.includes('타입명')) {
+        document.getElementById('typeNameError').textContent = detailStr;
       } else {
-        errEl.innerHTML = `<div class="error-box" style="margin-bottom:12px;">${data.detail}</div>`;
+        errEl.innerHTML = `<div style="margin-bottom:12px;">${errorBoxHtml(data.detail)}</div>`;
       }
       btn.disabled = false;
       btn.textContent = '등록';
@@ -2445,7 +2466,7 @@ async function submitCompletedReport() {
       loadReportTypes();
     } else {
       document.getElementById('completedReportError').innerHTML =
-        `<div class="error-box" style="margin-bottom:12px;">${data.detail}</div>`;
+        `<div style="margin-bottom:12px;">${errorBoxHtml(data.detail)}</div>`;
       btn.disabled = false;
       btn.textContent = '등록 및 분석';
     }
