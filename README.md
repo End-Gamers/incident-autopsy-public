@@ -26,7 +26,7 @@
 
 | 기능 | 설명 |
 |------|------|
-| **멀티 AI 지원** | Claude · Groq · Gemini · OpenAI · AWS Bedrock 중 선택 |
+| **멀티 AI 지원** | Claude · Groq · AWS Bedrock 중 선택 |
 | **다중 소스 로그 분석** | Jennifer APM · Spring Boot · KB Framework · Log4j 로그 업로드 → AI 교차 분석 → 원인·증거·영향도·권고사항 구조화 반환 |
 | **보고서 관리** | PDF 보고서 생성 / 등록된 양식 파일(docx·xlsx)을 AI로 채운 양식 보고서 생성·저장·삭제 |
 | **오류 이력** | 전체 분석 이력, AI 제공사별 도넛 차트, 7일 추이 라인 차트 |
@@ -43,7 +43,7 @@
 - `DB_TYPE` 환경변수 하나로 SQLite(로컬) ↔ DynamoDB(AWS) 런타임 전환
 
 **AI**
-- Anthropic Claude · xAI Grok · Groq · Google Gemini · OpenAI · AWS Bedrock
+- Anthropic Claude · Groq · AWS Bedrock
 - v3 목표: Groq 1차 전처리 → Bedrock 2차 정밀 분석 (토큰 ~90% 절감)
 
 **Frontend**
@@ -72,7 +72,7 @@ app.py (FastAPI)
     ├── services/report_generator.py  ← 보고서 포맷 생성
     ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위)
     │
-    ├── ai/{claude,grok,groq,gemini,openai,bedrock}_client.py
+    ├── ai/{claude,groq,bedrock}_client.py
     │
     ├── db/sqlite_repo.py             ← 로컬
     └── db/dynamo_repo.py             ← AWS

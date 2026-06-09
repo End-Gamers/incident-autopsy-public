@@ -158,7 +158,7 @@ POST /api/reports → DB 저장
 **POST `/api/analyze` 요청:** `multipart/form-data`
 ```
 file:        <로그 파일>
-ai_provider: claude | grok | gemini | openai
+ai_provider: claude | groq | bedrock
 ```
 
 **POST `/api/analyze` 응답 (성공):**
@@ -359,12 +359,12 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 │  │ ••••••••                 │               │
 │  └──────────────────────────┘               │
 │                                              │
-│  Grok (xAI)                                  │
+│  Groq                                        │
 │  ┌──────────────────────────┐  [표시/숨김]   │
 │  │ (비어 있음)               │               │
 │  └──────────────────────────┘               │
 │                                              │
-│  ChatGPT (OpenAI)   🟢 사용가능              │
+│  Bedrock (AWS Claude Sonnet)  🟢 사용가능    │
 │  ┌──────────────────────────┐  [표시/숨김]   │
 │  │ ••••••••                 │               │
 │  └──────────────────────────┘               │
@@ -440,9 +440,8 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 ```json
 {
   "claude":  "sk-ant-••••••••",
-  "grok":    null,
-  "gemini":  null,
-  "openai":  "sk-••••••••••"
+  "groq":    null,
+  "bedrock": null
 }
 ```
 
@@ -450,7 +449,7 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 ```json
 {
   "claude": "sk-ant-...",
-  "openai": "sk-..."
+  "groq": "gsk_..."
 }
 ```
 

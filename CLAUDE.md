@@ -39,7 +39,7 @@ class AIDispatcher:
         """AI 제공사에 로그 분석 요청을 전달하고 결과를 반환한다.
 
         Args:
-            provider: AI 제공사 식별자 (claude/grok/gemini/openai)
+            provider: AI 제공사 식별자 (claude/groq/bedrock)
             log_content: 분석할 로그 텍스트
         Returns:
             분석 결과 딕셔너리 (cause, impact, recommendation)
@@ -85,10 +85,7 @@ app.py (FastAPI)
     │
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
     ├── ai/claude_client.py           ← Anthropic API 구현체
-    ├── ai/grok_client.py             ← xAI API 구현체
     ├── ai/groq_client.py             ← Groq API 구현체
-    ├── ai/gemini_client.py           ← Google API 구현체
-    ├── ai/openai_client.py           ← OpenAI API 구현체
     ├── ai/bedrock_client.py          ← AWS Bedrock (Claude Sonnet 4.6) 구현체
     │
     ├── db/base.py                    ← DB 레포지토리 공통 인터페이스
@@ -106,10 +103,7 @@ app.py (FastAPI)
 
 ```env
 ANTHROPIC_API_KEY=
-XAI_API_KEY=
 GROQ_API_KEY=
-GEMINI_API_KEY=
-OPENAI_API_KEY=
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_REGION=us-east-1
@@ -129,14 +123,15 @@ DB에 키 없음                       →  .env 환경변수 폴백
 
 ## AI 제공사 값 매핑
 
+관리화면(UI)에서 API 키를 등록하고 사용할 수 있는 제공사는 아래 3개이다.
+
 | `ai_provider` 값 | 환경변수 | 구현체 파일 |
 |-----------------|---------|------------|
 | `claude` | `ANTHROPIC_API_KEY` | `ai/claude_client.py` |
-| `grok` | `XAI_API_KEY` | `ai/grok_client.py` |
 | `groq` | `GROQ_API_KEY` | `ai/groq_client.py` |
-| `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
-| `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
 | `bedrock` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `ai/bedrock_client.py` |
+
+> `services/report_type_analyzer.py`의 `_call_ai()`도 동일하게 claude / groq / bedrock만 지원한다.
 
 ## MCP 레퍼런스 서버
 
