@@ -417,12 +417,6 @@ def validate_api_key(body: ValidateApiKeyBody):
         if body.provider == "claude":
             import anthropic
             anthropic.Anthropic(api_key=api_key).models.list()
-        elif body.provider == "openai":
-            from openai import OpenAI
-            OpenAI(api_key=api_key).models.list()
-        elif body.provider == "grok":
-            from openai import OpenAI
-            OpenAI(api_key=api_key, base_url="https://api.x.ai/v1").models.list()
         elif body.provider == "groq":
             from groq import Groq
             Groq(api_key=api_key).models.list()
@@ -442,10 +436,6 @@ def validate_api_key(body: ValidateApiKeyBody):
             else:
                 import boto3
                 boto3.client("bedrock", region_name=region).list_foundation_models()
-        elif body.provider == "gemini":
-            import google.generativeai as genai
-            genai.configure(api_key=api_key)
-            list(genai.list_models())
         else:
             return {"valid": False, "error": "지원하지 않는 제공사입니다."}
         return {"valid": True}
@@ -715,21 +705,12 @@ def synthesize_completed_report(report_id: str, body: dict):
     if not report_type:
         raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
 
-    ordered = db.get_non_mismatched_completed_reports_asc(type_id)
-    for prev in ordered:
-        if prev["id"] == report_id:
-            break
-        if not prev["is_synthesized"]:
-            raise HTTPException(
-                status_code=400,
-                detail=f"이전 완료 보고서 '{prev['filename']}'의 종합 분석이 먼저 반영되어야 합니다.",
-            )
-
     template = db.get_template_by_type(type_id)
     template_analysis = template["analysis"] if template else {}
     synthesis_list = db.get_synthesis_history(type_id)
     previous_synthesis = synthesis_list[0]["content"] if synthesis_list else None
-    already_synthesized = sum(1 for r in ordered if r["is_synthesized"])
+    all_reports = db.get_non_mismatched_completed_reports_asc(type_id)
+    already_synthesized = sum(1 for r in all_reports if r["is_synthesized"])
     total_count = already_synthesized + 1
 
     try:
