@@ -129,11 +129,22 @@ main {
   box-shadow: 0 1px 4px rgba(8,8,20,0.05);
   display: flex; flex-direction: column;
   min-height: 220px;
-  transition: border-color .2s, box-shadow .2s;
+  transition: border-color .2s, box-shadow .2s, opacity .25s, filter .25s;
 }
 .step-card:focus-within {
   border-color: rgba(91,33,182,0.35);
   box-shadow: 0 0 0 3px rgba(91,33,182,0.08);
+}
+/* 비활성 단계: 흐릿하게 표시하고 포인터 이벤트 차단 */
+.step-card.step-inactive {
+  opacity: 0.45;
+  filter: grayscale(0.3);
+  pointer-events: none;
+}
+/* 완료된 단계: 연한 초록 테두리 */
+.step-card.step-done {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(21,128,61,0.08);
 }
 .step-card-label {
   display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
@@ -143,11 +154,56 @@ main {
   color: var(--accent); background: var(--accent-dim);
   border-radius: 5px; padding: 3px 7px; flex-shrink: 0;
 }
+.step-card.step-done .step-num {
+  background: var(--green-dim); color: var(--green);
+}
 .step-card-title {
   font-size: 13px; font-weight: 700; color: var(--text); letter-spacing: -0.02em;
 }
 .step-hint {
   font-size: 11px; color: var(--text-subtle); margin-top: 8px; line-height: 1.6;
+}
+
+/* 입력 방식 토글 탭 (파일 업로드 / GUID 조회) */
+.input-mode-tabs {
+  display: flex; gap: 6px; margin-bottom: 14px;
+}
+.input-mode-tab {
+  flex: 1; padding: 7px 10px; border-radius: 8px;
+  border: 1.5px solid var(--border); background: var(--surface-raised);
+  font-size: 12px; font-weight: 600; color: var(--text-muted);
+  cursor: pointer; text-align: center; transition: all .18s;
+}
+.input-mode-tab:hover { border-color: var(--accent); color: var(--accent); }
+.input-mode-tab.active {
+  background: var(--accent-dim); border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* GUID 입력 영역 (Step 1 내부) */
+.guid-input-area {
+  display: flex; flex-direction: column; gap: 10px; flex: 1;
+}
+.guid-input-row {
+  display: flex; gap: 8px; align-items: center;
+}
+.guid-input-row input {
+  flex: 1; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--border); font-size: 13px;
+  font-family: 'Menlo','Monaco','Consolas',monospace;
+  background: var(--input-bg); color: var(--text);
+}
+.guid-input-row input:focus { outline: none; border-color: var(--accent); }
+.guid-input-row input::placeholder { color: var(--text-subtle); font-family: inherit; }
+.guid-log-preview {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  font-family: 'Menlo','Monaco','Consolas',monospace; font-size: 11.5px;
+  line-height: 1.65; color: var(--text); background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; flex: 1;
+}
+.guid-preview-meta {
+  font-size: 11px; color: var(--text-subtle);
 }
 
 /* 업로드 존 */
