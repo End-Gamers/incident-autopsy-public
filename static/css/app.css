@@ -173,108 +173,121 @@ main {
   font-size: 11px; color: var(--text-subtle); margin-top: 8px; line-height: 1.6;
 }
 
-/* ── 입력 방식 선택 카드 (Step 1 초기 화면) ── */
-.mode-select-grid {
-  display: grid; grid-template-columns: 1fr 1fr;
-  gap: 8px; flex: 1;
-}
-.mode-select-card {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 8px; padding: 18px 10px;
-  border: 1.5px solid var(--border); border-radius: 10px;
+/* ── 입력 방식 세그먼트 토글 (Step 1) ── */
+.mode-toggle {
+  display: flex; gap: 4px;
   background: var(--surface-raised);
-  cursor: pointer; transition: all .18s; text-align: center;
+  border: 1px solid var(--border-bright);
+  border-radius: 10px; padding: 4px;
+  margin-bottom: 14px;
 }
-.mode-select-card:hover {
-  border-color: var(--accent); background: var(--accent-dim);
-  transform: translateY(-1px); box-shadow: 0 4px 12px rgba(91,33,182,0.10);
+.mode-toggle-btn {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 10px; border-radius: 7px; border: none;
+  background: transparent;
+  font-size: 12px; font-weight: 600; color: var(--text-muted);
+  cursor: pointer; transition: all .18s;
 }
-.mode-select-card.selected {
-  border-color: var(--accent); background: var(--accent-dim);
-  box-shadow: 0 0 0 3px rgba(91,33,182,0.10);
+.mode-toggle-btn:hover { color: var(--text); background: rgba(255,255,255,0.40); }
+.mode-toggle-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 4px rgba(12,12,30,0.12), 0 0 0 1px var(--border-bright);
 }
-.mode-select-card-icon {
-  width: 36px; height: 36px; border-radius: 9px;
-  background: var(--surface); border: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: center;
-  color: var(--text-muted); transition: all .18s;
-}
-.mode-select-card:hover .mode-select-card-icon,
-.mode-select-card.selected .mode-select-card-icon {
-  background: var(--accent); border-color: var(--accent); color: #fff;
-}
-.mode-select-card-title {
-  font-size: 12px; font-weight: 700; color: var(--text);
-}
-.mode-select-card-desc {
-  font-size: 10px; color: var(--text-subtle); line-height: 1.4;
-}
+.mode-toggle-btn svg { flex-shrink: 0; }
 
-/* ── Step 1 입력 영역 (모드 선택 후 표시) ── */
+/* ── Step 1 입력 영역 (모드 선택 후 슬라이드 인) ── */
 .step1-input-area {
-  margin-top: 10px; animation: fadeInUp .22s cubic-bezier(0.16,1,0.3,1);
+  animation: slideDown .22s cubic-bezier(0.16,1,0.3,1);
 }
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(6px); }
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* GUID 입력 (Step 1 내부) */
+/* GUID 입력 행 (Step 1 내부) — 표준 input 스타일 활용 */
 .guid-input-row {
-  display: flex; gap: 8px; align-items: center;
+  display: flex; gap: 6px; align-items: center;
 }
 .guid-input-row input {
-  flex: 1; padding: 8px 10px; border-radius: 8px;
-  border: 1px solid var(--border); font-size: 13px;
+  flex: 1;
+  /* components.css input 스타일 재활용: bg/border/radius/padding */
+  background: var(--input-bg);
+  border: 1px solid var(--border-bright);
+  border-radius: 8px; padding: 8px 12px;
+  font-size: 12.5px; color: var(--text);
   font-family: 'Menlo','Monaco','Consolas',monospace;
-  background: var(--input-bg); color: var(--text);
+  transition: border-color .15s;
 }
 .guid-input-row input:focus { outline: none; border-color: var(--accent); }
 .guid-input-row input::placeholder { color: var(--text-subtle); font-family: inherit; }
+
+/* 조회 완료 뱃지 — badge-completed 패턴 활용 */
 .guid-queried-badge {
   display: inline-flex; align-items: center; gap: 6px;
-  margin-top: 8px; padding: 5px 10px; border-radius: 20px;
+  margin-top: 8px; padding: 4px 10px; border-radius: 6px;
   background: var(--green-dim); color: var(--green);
-  font-size: 11px; font-weight: 600;
+  font-size: 11px; font-weight: 700;
 }
+.guid-queried-badge button {
+  background: none; border: none; cursor: pointer;
+  color: var(--green); font-size: 13px; padding: 0; line-height: 1;
+  opacity: .6; transition: opacity .15s;
+}
+.guid-queried-badge button:hover { opacity: 1; }
 
-/* ── GUID 로그 풀화면 프리뷰 (steps 그리드 하단) ── */
+/* ── GUID 로그 프리뷰 카드 (steps 하단 전체 폭) ── */
+/* .card 패턴을 기반으로 동일한 shadow/radius/surface 사용 */
 .guid-fullwidth-preview {
-  margin-top: 10px; background: var(--surface);
-  border: 1px solid var(--border); border-radius: 14px;
-  padding: 18px 20px;
-  box-shadow: 0 1px 4px rgba(8,8,20,0.05);
-  animation: fadeInUp .25s cubic-bezier(0.16,1,0.3,1);
+  margin-top: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px 22px;
+  box-shadow: 0 2px 12px rgba(79,70,229,0.06);
+  animation: slideDown .25s cubic-bezier(0.16,1,0.3,1);
 }
 .guid-fullpreview-header {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
 }
 .guid-fullpreview-title {
   display: flex; align-items: center; gap: 7px;
-  font-size: 13px; font-weight: 700; color: var(--text);
+  font-size: 11px; font-weight: 700; color: var(--text-subtle);
+  text-transform: uppercase; letter-spacing: .07em;
+  /* section-label 패턴 */
 }
 .guid-fullpreview-meta {
-  font-size: 12px; color: var(--text-subtle); flex: 1;
+  font-size: 12px; color: var(--text-muted); flex: 1;
 }
+/* 태그 입력 — 표준 input 스타일 */
 .guid-fullpreview-tag {
-  padding: 6px 10px; border-radius: 7px;
-  border: 1px solid var(--border); font-size: 12px;
-  background: var(--input-bg); color: var(--text); width: 180px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-bright);
+  border-radius: 8px; padding: 7px 12px;
+  font-size: 13px; color: var(--text);
+  width: 200px; transition: border-color .15s;
 }
 .guid-fullpreview-tag:focus { outline: none; border-color: var(--accent); }
 .guid-fullpreview-tag::placeholder { color: var(--text-subtle); }
+/* 닫기 버튼 — modal-close 패턴 */
 .guid-fullpreview-close {
-  background: none; border: none; cursor: pointer; padding: 4px 6px;
-  color: var(--text-subtle); border-radius: 6px; font-size: 16px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 7px;
+  background: var(--surface-raised); border: 1px solid var(--border-bright);
+  color: var(--text-muted); cursor: pointer; flex-shrink: 0;
   transition: color .15s, background .15s;
 }
-.guid-fullpreview-close:hover { color: var(--red); background: var(--red-dim); }
+.guid-fullpreview-close:hover { color: var(--red); background: var(--red-dim); border-color: rgba(185,28,28,0.25); }
+.guid-fullpreview-close svg { width: 12px; height: 12px; }
+
+/* 로그 텍스트 영역 — resolution-textarea 패턴 */
 .guid-log-preview {
   width: 100%; box-sizing: border-box; resize: vertical;
-  font-family: 'Menlo','Monaco','Consolas',monospace; font-size: 12px;
-  line-height: 1.7; color: var(--text); background: var(--surface-raised);
+  background: var(--bg);
   border: 1px solid var(--border); border-radius: 8px;
-  padding: 14px 16px; min-height: 220px;
+  color: var(--text); padding: 14px 16px;
+  font-family: 'Menlo','Monaco','Consolas',monospace;
+  font-size: 12.5px; line-height: 1.75;
+  min-height: 240px;
 }
 
 /* 업로드 존 */
