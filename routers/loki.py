@@ -8,7 +8,6 @@ from __future__ import annotations
 import logging
 import os
 import time
-from datetime import datetime
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -36,6 +35,7 @@ class LokiAnalyzeRequest(BaseModel):
     log_text: str
     ai_provider: str
     guid: str = ""
+    tag: str = ""   # 저장명 태그 (저장 시 "{tag}({guid})" 형식으로 사용)
 
 
 # ── 내부 유틸 ───────────────────────────────────────────────────────────────
@@ -51,9 +51,7 @@ def _parse_loki_response(data: dict) -> list[str]:
     entries: list[tuple[int, str]] = []
     for stream in data.get("data", {}).get("result", []):
         for ns_str, line in stream.get("values", []):
-            ts_sec = int(ns_str) / 1e9
-            dt = datetime.fromtimestamp(ts_sec).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-            entries.append((int(ns_str), f"{dt}  {line}"))
+            entries.append((int(ns_str), line))
     entries.sort(key=lambda x: x[0])
     return [text for _, text in entries]
 
@@ -141,8 +139,9 @@ def loki_analyze(body: LokiAnalyzeRequest):
 
     analysis_result = AIDispatcher().dispatch(body.ai_provider, body.log_text, api_key)
 
-    guid_prefix = body.guid[:16] if body.guid else "query"
-    filename = f"loki_{guid_prefix}.log"
+    tag = body.tag.strip()
+    guid_label = body.guid if body.guid else "query"
+    filename = f"{tag}({guid_label})" if tag else f"loki({guid_label})"
     report_content = ReportGenerator().generate(analysis_result, filename, body.ai_provider)
 
     past_incidents = None
@@ -151,7 +150,7 @@ def loki_analyze(body: LokiAnalyzeRequest):
     except Exception as e:
         logger.debug("[Loki analyze] RAG 검색 스킵: %s", e)
 
-    logger.info("[Loki] analyze 완료: provider=%s guid=%s", body.ai_provider, guid_prefix)
+    logger.info("[Loki] analyze 완료: provider=%s guid=%s", body.ai_provider, body.guid[:16] or "query")
 
     return {
         "status":          "completed",
