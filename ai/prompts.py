@@ -1,11 +1,10 @@
 """AI 클라이언트 공통 프롬프트 모음.
 
-단순 클라이언트(Claude/Grok/OpenAI/Gemini)와
-Tool Use 클라이언트(Groq/Bedrock)의 프롬프트를 한 곳에서 관리한다.
+단순 클라이언트(Claude)와 Tool Use 클라이언트(Groq/Bedrock)의 프롬프트를 한 곳에서 관리한다.
 """
 from __future__ import annotations
 
-# ── 단순 클라이언트 (Claude / Grok / OpenAI / Gemini) ──────────────────────
+# ── 단순 클라이언트 (Claude) ─────────────────────────────────────────────────
 
 _SIMPLE_TEMPLATE = """\
 당신은 IT 시스템 장애 분석 전문가입니다.
@@ -20,7 +19,7 @@ _SIMPLE_TEMPLATE = """\
 
 
 def build_simple_prompt(log_content: str) -> str:
-    """Claude / Grok / OpenAI / Gemini 용 단일 프롬프트를 생성한다.
+    """Claude 용 단일 프롬프트를 생성한다.
     반환 필드 중 action_items는 이슈 #34(dev-dukesjc)의 priority_actions와 동일한 역할이며 이름만 다르다.
 
     Args:
