@@ -91,6 +91,42 @@
     .guid-fetch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .guid-fetch-status { font-size: 12px; color: rgba(8,8,20,0.52); flex-shrink: 0; }
 
+    /* Loki GUID 조회 카드 */
+    .loki-fetch-card {
+      background: #FFFFFF; border: 1px solid rgba(8,8,20,0.08);
+      border-radius: 12px; padding: 16px 18px; margin: 8px 0 0;
+      box-shadow: 0 1px 4px rgba(8,8,20,0.05);
+    }
+    .loki-fetch-row {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .loki-fetch-label {
+      font-size: 13px; font-weight: 700; color: #5B21B6; white-space: nowrap; flex-shrink: 0;
+    }
+    .loki-guid-input {
+      flex: 1; min-width: 180px;
+      padding: 7px 10px; border-radius: 8px;
+      border: 1px solid rgba(8,8,20,0.14); font-size: 13px;
+      font-family: 'Menlo','Monaco','Consolas',monospace;
+      background: #F0F0F4; color: #080814;
+    }
+    .loki-guid-input:focus { outline: none; border-color: #5B21B6; }
+    .loki-guid-input::placeholder { color: rgba(8,8,20,0.38); font-family: inherit; }
+    .loki-preview-meta {
+      font-size: 11px; color: rgba(8,8,20,0.52); margin: 12px 0 6px;
+    }
+    .loki-log-preview {
+      width: 100%; box-sizing: border-box; resize: vertical;
+      font-family: 'Menlo','Monaco','Consolas',monospace; font-size: 11.5px;
+      line-height: 1.65; color: #080814; background: #F7F7FA;
+      border: 1px solid rgba(8,8,20,0.08); border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .loki-preview-actions {
+      display: flex; align-items: center; gap: 10px; margin-top: 10px;
+    }
+    .loki-preview-status { font-size: 12px; color: rgba(8,8,20,0.52); }
+
     /* 대시보드 */
     .dash-kpi-row {
       display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px;
@@ -295,18 +331,24 @@
       </button>
     </div>
 
-    <!-- GUID 단건 조회 -->
-    <div class="guid-fetch-bar">
-      <span class="guid-fetch-label">GUID 조회</span>
-      <input type="text" class="guid-fetch-input" id="guidFetchInput" placeholder="Incident GUID를 입력하세요">
-      <select class="pull-provider-select" id="guidProviderSelect"></select>
-      <span class="guid-fetch-status" id="guidFetchStatus"></span>
-      <button class="guid-fetch-btn" id="guidFetchBtn" onclick="fetchByGuid()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        분석
-      </button>
+    <!-- GUID 조회 (Loki) -->
+    <div class="loki-fetch-card" id="lokiFetchCard">
+      <div class="loki-fetch-row">
+        <span class="loki-fetch-label">GUID 조회</span>
+        <input type="text" id="lokiGuidInput" class="loki-guid-input"
+          placeholder="Incident GUID를 입력하세요">
+        <select id="lokiProviderSelect" class="pull-provider-select"></select>
+        <button class="btn-secondary sm" id="lokiQueryBtn" onclick="lokiQuery()">로그 조회</button>
+      </div>
+      <div id="lokiPreviewSection" style="display:none">
+        <div class="loki-preview-meta" id="lokiPreviewMeta"></div>
+        <textarea id="lokiLogPreview" class="loki-log-preview" readonly rows="14"
+          spellcheck="false"></textarea>
+        <div class="loki-preview-actions">
+          <button class="btn-primary" id="lokiAnalyzeBtn" onclick="lokiAnalyze()">AI 분석 시작</button>
+          <span class="loki-preview-status" id="lokiAnalyzeStatus"></span>
+        </div>
+      </div>
     </div>
 
     <!-- 분석 결과 -->
@@ -1266,6 +1308,20 @@ async function loadAvailableProviders() {
       guidSel.appendChild(opt);
     });
     if (prev && providers.includes(prev)) guidSel.value = prev;
+  }
+
+  // Loki 조회 AI 셀렉터 채우기
+  const lokiSel = document.getElementById('lokiProviderSelect');
+  if (lokiSel) {
+    const prev = lokiSel.value;
+    lokiSel.innerHTML = '';
+    providers.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = providerLabel(p);
+      lokiSel.appendChild(opt);
+    });
+    if (prev && providers.includes(prev)) lokiSel.value = prev;
   }
 }
 
@@ -3089,6 +3145,76 @@ async function togglePull() {
     await refreshPullStatus();
   } finally {
     btn.disabled = false;
+  }
+}
+
+// ══ Loki GUID 조회 ══
+
+let _lokiLogText = '';
+let _lokiGuid    = '';
+
+/** Loki에서 GUID 로그를 조회하고 텍스트박스에 표시한다. */
+async function lokiQuery() {
+  const guid     = (document.getElementById('lokiGuidInput')?.value || '').trim();
+  const provider = document.getElementById('lokiProviderSelect')?.value || 'claude';
+  if (!guid) { showToast('GUID를 입력하세요.', 'error'); return; }
+
+  const btn = document.getElementById('lokiQueryBtn');
+  btn.disabled = true; btn.textContent = '조회 중...';
+  document.getElementById('lokiPreviewSection').style.display = 'none';
+
+  try {
+    const res  = await fetch('/api/loki/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guid, hours: 1 }),
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.detail || '조회 실패', 'error'); return; }
+
+    _lokiLogText = data.log_text;
+    _lokiGuid    = guid;
+
+    document.getElementById('lokiLogPreview').value  = data.log_text;
+    document.getElementById('lokiPreviewMeta').textContent =
+      `총 ${data.line_count.toLocaleString()}줄 · 스트림 ${data.stream_count}개`;
+    document.getElementById('lokiPreviewSection').style.display = 'block';
+    document.getElementById('lokiAnalyzeStatus').textContent = '';
+  } catch (e) {
+    showToast('네트워크 오류', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '로그 조회';
+  }
+}
+
+/** 조회된 Loki 로그를 AI로 분석하고 결과를 화면에 표시한다. */
+async function lokiAnalyze() {
+  if (!_lokiLogText) return;
+  const provider = document.getElementById('lokiProviderSelect')?.value || 'claude';
+  const btn    = document.getElementById('lokiAnalyzeBtn');
+  const status = document.getElementById('lokiAnalyzeStatus');
+  btn.disabled = true; status.textContent = '분석 중...';
+
+  try {
+    const res  = await fetch('/api/loki/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ log_text: _lokiLogText, ai_provider: provider, guid: _lokiGuid }),
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.detail || '분석 실패', 'error'); return; }
+
+    currentAnalysisData = data;
+    const ar = data.analysis_result || {};
+    document.getElementById('resultAnalysis').innerHTML =
+      renderAnalysisResult(ar) + renderPastIncidents(data.past_incidents);
+    document.getElementById('resultSection').style.display = 'block';
+    document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+    showToast('분석이 완료되었습니다.');
+  } catch (e) {
+    showToast('네트워크 오류', 'error');
+  } finally {
+    btn.disabled = false; status.textContent = '';
   }
 }
 
