@@ -645,6 +645,11 @@ async def create_completed_report(
             "error": str(e),
         })
 
+    # 폐기된 future_requirements 필드가 AI 응답에 잔류하는 경우 강제 제거
+    rc = analysis.get("report_content")
+    if isinstance(rc, dict):
+        rc.pop("future_requirements", None)
+
     is_mismatched = bool(analysis.get("is_mismatched", False))
     return db.create_completed_report(
         type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched

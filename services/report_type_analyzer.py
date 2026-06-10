@@ -14,13 +14,13 @@ JSON 형식으로만 응답하세요. 다른 텍스트는 포함하지 마세요
   "requirements": [
     {{
       "field": "항목명",
-      "description": "이 항목을 채우기 위해 필요한 정보 및 입력 형식. 플레이스홀더가 있다면 어떤 형식으로 입력해야 하는지 명시할 것",
+      "description": "이 항목을 채우기 위해 필요한 정보 및 입력 형식. 플레이스홀더·구조적 형식이 있다면 어떤 내용을 어떤 형식으로 입력해야 하는지 구체적으로 명시할 것 (번호 항목 수, 서브 불릿 여부, 고정 레이블 등 포함)",
       "input_format": "입력 형식 힌트 (예: YYYYMMDD 날짜, 자유 텍스트, 선택값 등)",
       "is_table_cell": false,
       "table_fill_guide": "표 셀인 경우 어떤 내용을 어떻게 채워야 하는지 구체적인 작성 지침 (표 셀이 아니면 빈 문자열)"
     }}
   ],
-  "notes": "추가 분석 내용 (없으면 빈 문자열)"
+  "notes": "구조적 작성 규칙 이외의 추가 분석 내용 (없으면 빈 문자열)"
 }}
 
 판단 기준:
@@ -37,17 +37,36 @@ JSON 형식으로만 응답하세요. 다른 텍스트는 포함하지 마세요
 - ①②③ 또는 번호가 매겨진 빈 항목 → "목록 항목 (번호 순으로 작성)"
 - 그 외 패턴은 문맥을 보고 가장 적합한 입력 형식을 추론하여 기술
 
+항목 구조 파악 기준 (description에 반드시 포함):
+- ★ 문서 제목이 별도 단락으로 존재하면 requirements의 첫 번째 항목으로 반드시 추출
+  field: "문서 제목", input_format: "자유 텍스트 (고정값)", description에 실제 제목 텍스트를 명시
+  (기관명·헤더·구분선은 제목이 아님 — 제목은 보고서 목적을 나타내는 단락)
+- '- 레이블: 값' 형태의 단락(예: '- 대상: xxxx', '- 영향: xxxx')은 레이블명을 description에 명시
+  (예: "'- 대상:' 레이블 뒤에 오류 대상 시스템·기능을 기재")
+- 번호 항목(1), 2) 등)이 있는 필드는 description에 총 항목 수를 명시
+  (예: "번호 항목 3개(1), 2), 3))로 구성")
+- 번호 항목 아래 '-' 서브 불릿이 있으면 description에 명시
+  (예: "각 번호 항목 아래 '-' 불릿으로 세부 내용 기술")
+- 번호 항목 앞에 번호 없는 intro 설명 단락이 있으면 description에 명시
+  (예: "첫 줄에 요약 설명 후 1), 2) 번호 항목으로 원인을 세분화")
+- 번호·레이블 항목 바로 아래에 텍스트 없이 비어있는 단락이 있으면 자유 텍스트 입력 슬롯으로 인식하여
+  description에 명시 (예: "1) 항목 레이블 아래 자유 텍스트 입력 슬롯 1개")
+
 표(테이블) 셀 분석 기준 (is_table_cell, table_fill_guide):
 - 문서에 표가 포함된 경우 각 데이터 셀을 별도 requirements 항목으로 추출
 - is_table_cell: true로 표시하고, 해당 셀의 레이블(행·열 헤더)을 field에 기재
-- table_fill_guide: 이 셀에 어떤 데이터를 어떤 기준으로 채워야 하는지 구체적으로 기술 (예: "장애 발생 시각을 YYYY-MM-DD HH:MM 형식으로 입력", "영향받은 시스템 컴포넌트를 쉼표로 구분하여 나열")
+- table_fill_guide: 이 셀에 어떤 데이터를 어떤 기준으로 채워야 하는지 구체적으로 기술
+  (예: "장애 발생 시각을 YYYY-MM-DD HH:MM 형식으로 입력", "영향받은 시스템 컴포넌트를 쉼표로 구분하여 나열")
 - 레이블(항목명) 셀은 requirements에 포함하지 않음
+- 동일 날짜·값이 반복되는 열에서 셀 병합이 감지되면(같은 날 여러 행 중 일부 행의 해당 셀이 비어있는 경우)
+  해당 열의 table_fill_guide에 반드시 명시: "동일 [열명] 연속 행은 첫 행에만 값을 입력하고 이후 행은 빈 값으로 출력"
+  (이 규칙은 notes가 아닌 table_fill_guide에 직접 기재)
 
 [문서 내용]
 {content}"""
 
 
-COMPLETED_REPORT_PROMPT = """당신은 IT 장애 보고서 분석 전문가입니다.
+COMPLETED_REPORT_SUMMARY_PROMPT = """당신은 IT 장애 보고서 분석 전문가입니다.
 다음은 "{type_name}" 보고서 타입의 완료 보고서입니다.
 
 [원본 양식 요구사항]
@@ -66,61 +85,86 @@ COMPLETED_REPORT_PROMPT = """당신은 IT 장애 보고서 분석 전문가입�
     "brief": "이 보고서가 다루는 오류와 조치 결과를 2~3문장으로 간략 요약"
   }},
   "error_analysis": {{
-    "cause": "오류 원인 및 내용 — 어떤 시스템에서 어떤 오류가 발생했는지, 연쇄 영향까지 포함하여 구체적으로 기술",
-    "solution": "해결 방안 및 조치 방법 — 【즉시 조치】와 【재발 방지】를 반드시 구분하여 기술"
-  }},
-  "report_content": {{
-    "title_naming_rule": "이 보고서 제목에서 파악된 네이밍 룰 (예: '[시스템명] 오류명 및 조치현황보고', '오류 유형 + 조치 키워드 조합' 등 실제 제목을 근거로 구체적으로 기술)",
-    "requirements_filled": [
-      {{"field": "항목명", "value": "보고서 원문을 최대한 그대로 인용한 실제 입력 내용"}}
-    ],
-    "table_fill_patterns": [
-      {{
-        "table_label": "표 식별 레이블 (예: '조치 현황', '오류 발생 이력' 등 표 제목 또는 위치 설명)",
-        "columns": ["열1 헤더", "열2 헤더"],
-        "fill_guide": "이 표의 각 행에 어떤 데이터를 어떤 순서와 형식으로 채워야 하는지 구체적으로 기술",
-        "example_row": "이 완료 보고서에서 실제로 입력된 대표 행 예시 (셀 값을 ' | ' 로 구분)"
-      }}
-    ],
-    "added_fields": [
-      {{"field": "추가된 항목명", "reason": "원본 양식 요구사항에 없었지만 이 보고서에 추가된 이유 추론"}}
-    ],
-    "removed_fields": [
-      {{"field": "삭제된 항목명", "reason": "원본 양식 요구사항에 있었지만 이 보고서에서 빠진 이유 추론"}}
-    ],
-    "future_requirements": [
-      {{"field": "항목명", "description": "추후 동일 유형 보고서 작성 시 이 항목에 필요한 정보와 작성 기준"}}
-    ]
+    "direct_cause": "직접 원인 — 어떤 컴포넌트·코드·설정에서 어떤 오류가 발생했는지 기술적 원인을 구체적으로 기술",
+    "root_cause": "근본 원인 — 직접 원인 배경의 구조적·환경적·프로세스적 원인 (왜 그 오류가 발생할 수 있었는지)",
+    "impact": "영향도 — 영향받은 시스템·서비스·사용자·데이터 범위와 지속 시간을 구체적으로 기술",
+    "immediate_action": "즉시 조치 — 오류 발생 후 즉시 수행한 긴급 복구·완화 조치 내용",
+    "prevention": "재발 방지 — 근본 원인 해소를 위한 기술적·프로세스적 중장기 개선 방안"
   }},
   "is_mismatched": false,
   "mismatch_reason": ""
 }}
 
 판단 기준:
-- is_mismatched: 이 문서가 위 보고서 타입 양식과 무관하다고 판단되면 true
+- is_mismatched: 이 문서가 위 보고서 타입 양식과 무관하다고 판단되면 true"""
+
+COMPLETED_REPORT_CONTENT_PROMPT = """당신은 IT 장애 보고서 작성 전문가입니다.
+이미 완료된 보고서를 분석하여, 당신이 다음에 동일 유형의 보고서를 자동 작성할 때 참조할 항목별 작성 내용·규칙을 도출해야 합니다.
+다음은 "{type_name}" 보고서 타입의 완료 보고서입니다.
+
+[원본 양식 요구사항]
+{requirements}
+
+[완료 보고서 내용]
+{content}
+
+아래 JSON 형식으로만 분석 결과를 응답해주세요. 다른 텍스트는 포함하지 마세요.
+
+{{
+  "report_content": {{
+    "title_naming_rule": "이 보고서 제목에서 도출된 네이밍 규칙 — 향후 동일 유형 보고서 제목 자동 작성 시 따라야 할 패턴 (예: '[시스템명] 오류명 및 조치현황보고', '오류 유형 + 조치 키워드 조합' 등 실제 제목을 근거로 구체적으로 기술)",
+    "field_writing_rules": [
+      {{
+        "field": "항목명",
+        "content": "이 완료 보고서에서 실제로 작성된 내용 (원문 그대로 인용. 불릿('-')·번호 기호·줄바꿈을 포함한 구조를 변경하지 말 것. 요약·재구성·번호 부여 절대 금지)",
+        "writing_rule": "향후 이 항목 자동 작성 시 따라야 할 규칙 — 어떤 정보를 어떤 형식·어조·상세 수준으로 기술해야 하는지"
+      }}
+    ],
+    "table_writing_guide": [
+      {{
+        "table_label": "표 식별 레이블 (예: '조치 현황', '오류 발생 이력' 등 표 제목 또는 위치 설명)",
+        "columns": ["열1 헤더", "열2 헤더"],
+        "fill_guide": "각 행에 어떤 데이터를 어떤 순서와 형식으로 채워야 하는지 구체적으로 기술",
+        "example_row": "이 완료 보고서에서 실제로 입력된 대표 행 예시 (셀 값을 ' | ' 로 구분)"
+      }}
+    ],
+    "added_fields": [
+      {{
+        "field": "추가된 항목명",
+        "reason": "원본 양식 요구사항에 없었지만 이 보고서에 추가된 이유 추론",
+        "description": "향후 동일 유형 보고서 자동 작성 시 이 항목에 포함해야 할 정보와 작성 기준"
+      }}
+    ],
+    "removed_fields": [
+      {{
+        "field": "삭제된 항목명",
+        "reason": "원본 양식 요구사항에 있었지만 이 보고서에서 빠진 이유 추론",
+        "description": "향후 이 항목이 다시 포함될 경우 작성해야 할 정보와 기준"
+      }}
+    ],
+    "writing_standards": [
+      {{
+        "aspect": "보고서 전체에 공통 적용되는 횡단 관점 (예: 어조·문체, 날짜·시각 표기 체계, 숫자·단위 표기, 태그 표기 규칙 등). 특정 항목에만 적용되는 규칙은 field_writing_rules.writing_rule에 기재하고 여기에는 포함하지 말 것",
+        "standard": "이 보고서 전체에서 파악된 공통 기준 — 향후 동일 유형 보고서 자동 작성 전반에 걸쳐 준수해야 할 규칙"
+      }}
+    ]
+  }}
+}}
+
+판단 기준:
 - added_fields: 완료 보고서에 있으나 원본 양식 요구사항에 없는 항목 (없으면 빈 배열)
 - removed_fields: 원본 양식 요구사항에 있으나 완료 보고서에서 빠진 항목 (없으면 빈 배열)
-- future_requirements: 이 보고서를 분석하여 향후 동일 유형 작성 시 반드시 포함해야 할 항목 (없으면 빈 배열)
-- table_fill_patterns: 보고서에 포함된 모든 표에 대해 각각 열 구성·작성 방법·실제 입력 예시를 추출 (표가 없으면 빈 배열, 표가 여러 개면 모두 포함)"""
+- field_writing_rules: 원본 양식의 모든 항목에 대해 실제 작성 내용과 향후 자동 작성 규칙을 함께 도출 (항목이 없으면 빈 배열)
+- table_writing_guide: 보고서에 포함된 모든 표에 대해 열 구성·작성 방법·실제 입력 예시를 추출 (표가 없으면 빈 배열, 표가 여러 개면 모두 포함)
+- writing_standards: 보고서 전체에 공통 적용되는 횡단 규칙을 기재. 아래 항목은 여러 섹션에 반복 등장하므로 반드시 포함:
+  · 날짜·시각 표기 체계: 보고서에서 사용된 모든 날짜/시각 형식을 빠짐없이 정리 (예: 표 내 날짜 'YY.MM.DD.', 본문 날짜 'mm.dd(요일)', 시각 'hh:mm.' 등)
+  · 어조·문체: 종결어미 규칙, 경어체 여부, 인용 표기 방식
+  · 수치·단위 표기: 건수 표기 방식, 완료 기준 시각 표기 패턴
+  · 식별자·번호 형식: SRM 번호, 화면 ID, 파일명 등 반복 등장하는 코드/번호 표기 형식
+  · 태그 표기 규칙: 대괄호 태그([전산반영], [최초인지], [내부/자동통보] 등) 사용 패턴
+  · 메뉴 경로 구분 기호: 계층 구분 방식 (예: ' > ')
+  각 aspect에 해당하는 내용이 보고서에 없으면 해당 항목은 생략 가능. (없으면 빈 배열)"""
 
-
-AI_REFERENCE_PROMPT = """당신은 IT 장애 보고서 자동 생성 전문가입니다.
-아래는 "{type_name}" 보고서 타입의 완료 보고서 분석 결과입니다.
-
-[오류 분석]
-원인: {cause}
-
-[보고서 내용 분석]
-제목 네이밍 룰: {title_naming_rule}
-작성된 항목: {requirements_filled}
-표 작성 패턴: {table_fill_patterns}
-추가된 항목: {added_fields}
-삭제된 항목: {removed_fields}
-추후 요구사항: {future_requirements}
-
-위 분석 결과를 바탕으로, AI가 로그 분석 결과를 토대로 이 양식의 보고서를 자동 생성할 때 반드시 참고해야 할 핵심 내용을 최대한 자세히 작성해주세요.
-보고서 구조, 항목별 작성 기준, 날짜/숫자 형식, 표 작성 방법, 주의사항 등을 포함하여 구체적으로 기술하세요.
-응답은 5,000자 이내의 평문 문자열로만 작성하세요. JSON이나 다른 포맷은 사용하지 마세요."""
 
 
 SYNTHESIS_INCREMENTAL_PROMPT = """당신은 IT 장애 보고서 자동 생성 전문가입니다.
@@ -201,55 +245,72 @@ class ReportTypeAnalyzer:
              "is_mismatched": bool, "mismatch_reason": str}
         """
         reqs = template_analysis.get("requirements", [])
-        reqs_text = "\n".join(
-            f"- {r['field']}: {r.get('description', '')}" for r in reqs
-        ) if has_template and reqs else "형식 파일 미등록 — 항목 비교 불가"
+        if has_template and reqs:
+            req_lines = []
+            for r in reqs:
+                parts = [f"- {r['field']}"]
+                if r.get("is_table_cell"):
+                    parts[0] += " [표 셀]"
+                desc = r.get("description", "")
+                if desc:
+                    parts.append(f"설명: {desc}")
+                fmt = r.get("input_format", "")
+                if fmt:
+                    parts.append(f"입력형식: {fmt}")
+                guide = r.get("table_fill_guide", "")
+                if guide:
+                    parts.append(f"표 작성 지침: {guide}")
+                req_lines.append(" / ".join(parts))
+            reqs_text = "\n".join(req_lines)
+        else:
+            reqs_text = "형식 파일 미등록 — 항목 비교 불가"
 
-        prompt = COMPLETED_REPORT_PROMPT.format(
-            type_name=type_name,
-            requirements=reqs_text,
-            content=content,
-        )
-        raw = self._call_ai(provider, api_key, prompt)
-        result = self._parse_json(raw, {
-            "summary": {"error_type": "", "incident_time": "", "report_date": "", "brief": "분석 실패"},
-            "error_analysis": {"cause": "", "solution": ""},
-            "report_content": {
-                "title_naming_rule": "",
-                "requirements_filled": [],
-                "table_fill_patterns": [],
-                "added_fields": [],
-                "removed_fields": [],
-                "future_requirements": [],
-                "ai_reference": "",
-            },
-            "is_mismatched": False,
-            "mismatch_reason": "",
-        })
+        fmt_args = dict(type_name=type_name, requirements=reqs_text, content=content)
+        summary_prompt = COMPLETED_REPORT_SUMMARY_PROMPT.format(**fmt_args)
+        content_prompt = COMPLETED_REPORT_CONTENT_PROMPT.format(**fmt_args)
 
-        # [속도 개선 고려] ai_reference는 자유 텍스트이므로 Groq(llama-3.3-70b)으로 생성하면 Claude 대비 5~10배 빠름.
-        # groq_api_key가 등록된 경우 ai_reference 생성 시 Groq을 우선 사용하고, 없으면 원래 provider로 폴백.
-        # 구현 방법: analyze_completed_report()에 groq_api_key 파라미터 추가 후
-        #   ai_ref_provider = "groq" if groq_api_key else provider
-        #   ai_ref_key = groq_api_key if groq_api_key else api_key
-        # 로 분기하여 _call_ai() 호출.
-        # 1차 분석 완료 후 report_content 를 토대로 ai_reference 별도 생성
-        rc = result.get("report_content", {})
-        ea = result.get("error_analysis", {})
-        ai_ref_prompt = AI_REFERENCE_PROMPT.format(
-            type_name=type_name,
-            cause=ea.get("cause", ""),
-            title_naming_rule=rc.get("title_naming_rule", ""),
-            requirements_filled=rc.get("requirements_filled", []),
-            table_fill_patterns=rc.get("table_fill_patterns", []),
-            added_fields=rc.get("added_fields", []),
-            removed_fields=rc.get("removed_fields", []),
-            future_requirements=rc.get("future_requirements", []),
-        )
-        ai_reference = self._call_ai(provider, api_key, ai_ref_prompt)
-        result["report_content"]["ai_reference"] = ai_reference.strip()
+        # summary/error_analysis 와 report_content 를 병렬 호출하여 분석 시간을 단축한다
+        from concurrent.futures import ThreadPoolExecutor
 
-        return result
+        def _call_summary():
+            raw = self._call_ai(provider, api_key, summary_prompt)
+            return self._parse_json(raw, {
+                "summary": {"error_type": "", "incident_time": "", "report_date": "", "brief": "분석 실패"},
+                "error_analysis": {"direct_cause": "", "root_cause": "", "impact": "", "immediate_action": "", "prevention": ""},
+                "is_mismatched": False,
+                "mismatch_reason": "",
+            })
+
+        def _call_content():
+            raw = self._call_ai(provider, api_key, content_prompt)
+            return self._parse_json(raw, {
+                "report_content": {
+                    "title_naming_rule": "",
+                    "field_writing_rules": [],
+                    "table_writing_guide": [],
+                    "added_fields": [],
+                    "removed_fields": [],
+                    "writing_standards": [],
+                },
+            })
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            f_summary = executor.submit(_call_summary)
+            f_content = executor.submit(_call_content)
+            summary_result = f_summary.result()
+            content_result = f_content.result()
+
+        rc = content_result.get("report_content", {})
+        if isinstance(rc, dict):
+            rc.pop("future_requirements", None)
+
+        return {
+            "summary": summary_result.get("summary", {"error_type": "", "incident_time": "", "report_date": "", "brief": ""}),
+            "error_analysis": summary_result.get("error_analysis", {"direct_cause": "", "root_cause": "", "impact": "", "immediate_action": "", "prevention": ""}),
+            "report_content": rc,
+            "is_mismatched": summary_result.get("is_mismatched", False),
+            "mismatch_reason": summary_result.get("mismatch_reason", ""),
+        }
 
     def synthesize_incremental(
         self, type_name: str, template_analysis: dict,

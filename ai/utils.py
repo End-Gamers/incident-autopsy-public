@@ -191,26 +191,43 @@ def build_fill_report_prompt(
         ref_lines = []
         if sa.get("error_type"):
             ref_lines.append(f"오류 타입: {sa['error_type']}")
-        if sa.get("solution"):
-            ref_lines.append(f"해결 방안: {sa['solution']}")
-        if sa.get("ai_reference"):
-            ref_lines.append(f"AI 참고: {sa['ai_reference']}")
-        filled = sa.get("requirements_filled") or []
+        ea = sa.get("error_analysis") or {}
+        if ea.get("direct_cause"):
+            ref_lines.append(f"직접 원인: {ea['direct_cause']}")
+        if ea.get("root_cause"):
+            ref_lines.append(f"근본 원인: {ea['root_cause']}")
+        if ea.get("immediate_action"):
+            ref_lines.append(f"즉시 조치: {ea['immediate_action']}")
+        if ea.get("prevention"):
+            ref_lines.append(f"재발 방지: {ea['prevention']}")
+        filled = sa.get("field_writing_rules") or []
         if filled:
-            ref_lines.append("항목별 작성 내용:")
+            ref_lines.append("항목별 작성 내용 및 규칙:")
             for f in filled:
-                ref_lines.append(f"  - {f['field']}: {f.get('value', '')}")
+                content = f.get("content", "")
+                rule = f.get("writing_rule", "")
+                ref_lines.append(f"  - {f['field']}: {content}")
+                if rule:
+                    ref_lines.append(f"    [작성 규칙] {rule}")
         # 추가/삭제 항목 반영 지침
         added = sa.get("added_fields") or []
         removed = sa.get("removed_fields") or []
         if added:
             ref_lines.append("유사 사례에서 추가된 항목 (이번 보고서에도 필요 시 추가):")
             for f in added:
+                desc = f.get("description", "")
                 ref_lines.append(f"  + {f['field']}: {f.get('reason', '')}")
+                if desc:
+                    ref_lines.append(f"    [작성 기준] {desc}")
         if removed:
             ref_lines.append("유사 사례에서 삭제된 항목 (이번 보고서에서도 생략 가능):")
             for f in removed:
                 ref_lines.append(f"  - {f['field']}: {f.get('reason', '')}")
+        standards = sa.get("writing_standards") or []
+        if standards:
+            ref_lines.append("작성 기준 (어조·형식·표기 규칙):")
+            for s in standards:
+                ref_lines.append(f"  [{s.get('aspect', '')}] {s.get('standard', '')}")
         report_text = similar_report.get("report_text", "")
         if report_text:
             ref_lines.append(f"\n[유사 사례 보고서 전문 ({similar_report.get('filename', '')})]\n{report_text}")
