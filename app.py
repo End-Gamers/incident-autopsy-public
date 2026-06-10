@@ -21,6 +21,7 @@ from starlette.responses import Response as StarletteResponse
 
 from db.sqlite_repo import SQLiteRepo
 from routers import incident, report, rca, improvement, dashboard, resolution, pull as pull_router
+from routers import loki as loki_router
 from routers.v1_api import router as v1_router
 
 load_dotenv()
@@ -88,6 +89,7 @@ app.include_router(improvement.router)
 app.include_router(resolution.router)
 app.include_router(dashboard.router)
 app.include_router(pull_router.router)
+app.include_router(loki_router.router)
 
 
 @app.get("/")
