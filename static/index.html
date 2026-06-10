@@ -2231,36 +2231,49 @@ function renderSynthesis(latest, history) {
   }).join('');
 
 
-  let histHtml = '';
-  if (history.length > 1) {
-    histHtml = '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px;"><div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;">히스토리</div>';
-    history.slice(1).forEach(h => {
-      const dt = new Date(h.created_at);
-      const ds = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-      histHtml += `<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:8px;overflow:hidden;">
-        <button onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'"
-          style="width:100%;background:var(--surface-raised);color:var(--text-muted);font-size:12px;padding:8px 12px;text-align:left;cursor:pointer;border:none;">▶ ${ds}</button>
-        <div style="display:none;padding:12px;font-size:13px;">
-          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">요약</div>
-          <div style="color:var(--text);margin-bottom:8px;">${escHtml(h.content.summary || '')}</div>
-          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">AI 지침</div>
-          <div style="color:var(--text);">${renderSynthesisField(h.content.ai_guidance)}</div>
-        </div>
-      </div>`;
-    });
-    histHtml += '</div>';
-  }
+  const fieldGuideHtml = (latest.field_guide || []).map(f => `
+    <tr>
+      <td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${escHtml(f.field||'')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;white-space:nowrap;">
+        <span style="font-size:11px;padding:2px 6px;border-radius:4px;background:${f.frequency==='필수'?'rgba(34,197,94,.15)':f.frequency==='권장'?'rgba(59,130,246,.15)':'rgba(100,116,139,.15)'};color:${f.frequency==='필수'?'var(--green)':f.frequency==='권장'?'var(--blue)':'var(--text-muted)'};">${escHtml(f.frequency||'')}</span>
+      </td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(f.writing_rule||'')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(f.add_condition||'-')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(f.omit_condition||'-')}</td>
+    </tr>`).join('');
+
+  const tableGuideHtml = (latest.table_guide || []).map(t => `
+    <div style="margin-bottom:8px;padding:8px 12px;background:var(--surface-raised);border-radius:6px;border:1px solid var(--border);">
+      <div style="font-weight:600;font-size:12px;margin-bottom:4px;">${escHtml(t.table_label||'')}</div>
+      <div style="font-size:12px;color:var(--text-muted);">${escHtml(t.format_rule||'')}</div>
+      ${t.row_expansion_rule ? `<div style="font-size:12px;color:var(--blue);margin-top:3px;">행 확장: ${escHtml(t.row_expansion_rule)}</div>` : ''}
+    </div>`).join('');
+
+  const wsHtml = (latest.writing_standards || []).map(s => `
+    <tr>
+      <td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${escHtml(s.aspect||'')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(s.standard||'')}</td>
+    </tr>`).join('');
 
   body.innerHTML = `
     <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">요약</div>
     <div style="font-size:13px;color:var(--text);margin-bottom:14px;line-height:1.6;">${escHtml(latest.summary || '')}</div>
     ${latest.common_patterns ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">공통 장애 패턴</div>
     <div style="font-size:13px;color:var(--text);margin-bottom:14px;">${renderSynthesisField(latest.common_patterns) || '-'}</div>` : ''}
+    ${fieldGuideHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">항목 작성 가이드</div>
+    <div style="overflow-x:auto;margin-bottom:14px;"><table>
+      <thead><tr><th>항목</th><th>필수도</th><th>작성 규칙</th><th>추가 조건</th><th>생략 조건</th></tr></thead>
+      <tbody>${fieldGuideHtml}</tbody>
+    </table></div>` : ''}
+    ${tableGuideHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">표 작성 가이드</div>
+    <div style="margin-bottom:14px;">${tableGuideHtml}</div>` : ''}
+    ${wsHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">작성 기준</div>
+    <div style="overflow-x:auto;margin-bottom:14px;"><table>
+      <thead><tr><th>관점</th><th>기준</th></tr></thead>
+      <tbody>${wsHtml}</tbody>
+    </div>` : ''}
     <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">핵심 요구사항</div>
-    <div style="margin-bottom:14px;">${chips || '<span style="color:var(--text-muted);font-size:13px;">없음</span>'}</div>
-    ${latest.ai_guidance ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">AI 보고서 생성 지침</div>
-    <div style="font-size:13px;color:var(--text);margin-bottom:14px;">${renderSynthesisField(latest.ai_guidance)}</div>` : ''}
-    ${histHtml}`;
+    <div style="margin-bottom:14px;">${chips || '<span style="color:var(--text-muted);font-size:13px;">없음</span>'}</div>`;
 }
 
 /** 완료 보고서 목록을 completedReportList div에 렌더링한다.

@@ -133,12 +133,12 @@ def build_fill_report_prompt(
     similar_report: dict | None = None,
 ) -> str:
     """보고서 양식과 분석 결과를 받아 AI 채우기 프롬프트를 생성한다.
-    종합 분석 전체(ai_guidance, common_patterns, key_requirements), 기추출 항목, 유사 완료 보고서를 함께 참조한다.
+    종합 분석(common_patterns, key_requirements), 기추출 항목, 유사 완료 보고서를 함께 참조한다.
 
     Args:
         template_text: 보고서 양식 텍스트
         analysis_result: 로그 분석 결과 딕셔너리
-        synthesis: 종합 분석 딕셔너리 (ai_guidance, common_patterns, key_requirements, summary 활용, 선택)
+        synthesis: 종합 분석 딕셔너리 (common_patterns, key_requirements, summary 활용, 선택)
         type_id: 생성 대상 보고서 타입 UUID (report_fields 필터링용, 선택)
         similar_report: 유사 완료 보고서 {"analysis": dict, "report_text": str, "filename": str} (선택)
     Returns:
@@ -160,8 +160,40 @@ def build_fill_report_prompt(
     guidance_section = ""
     if synthesis:
         parts = []
-        if synthesis.get("ai_guidance"):
-            parts.append(f"[보고서 작성 지침]\n{synthesis['ai_guidance']}")
+
+        field_guide = synthesis.get("field_guide") or []
+        if field_guide:
+            fg_lines = []
+            for f in field_guide:
+                if not isinstance(f, dict):
+                    continue
+                line = f"  - [{f['field']}] ({f.get('frequency','')})\n    작성규칙: {f.get('writing_rule','')}"
+                if f.get("add_condition"):
+                    line += f"\n    추가조건: {f['add_condition']}"
+                if f.get("omit_condition"):
+                    line += f"\n    생략조건: {f['omit_condition']}"
+                fg_lines.append(line)
+            if fg_lines:
+                parts.append("[항목별 작성 가이드]\n" + "\n".join(fg_lines))
+
+        table_guide = synthesis.get("table_guide") or []
+        if table_guide:
+            tg_lines = "\n".join(
+                f"  - [{t['table_label']}] {t.get('format_rule','')}\n    행확장: {t.get('row_expansion_rule','')}"
+                for t in table_guide if isinstance(t, dict)
+            )
+            if tg_lines:
+                parts.append(f"[표 작성 가이드]\n{tg_lines}")
+
+        ws = synthesis.get("writing_standards") or []
+        if ws:
+            ws_lines = "\n".join(
+                f"  [{s['aspect']}] {s.get('standard','')}"
+                for s in ws if isinstance(s, dict)
+            )
+            if ws_lines:
+                parts.append(f"[작성 기준 (횡단 규칙)]\n{ws_lines}")
+
         key_reqs = synthesis.get("key_requirements") or []
         if key_reqs:
             reqs_lines = "\n".join(
@@ -170,6 +202,7 @@ def build_fill_report_prompt(
             )
             if reqs_lines:
                 parts.append(f"[핵심 항목 작성 기준 — 로그에서 추출해야 할 정보]\n{reqs_lines}")
+
         if parts:
             guidance_section = "\n[종합 분석 기반 작성 지침 - 과거 사례 누적]\n" + "\n\n".join(parts) + "\n"
 
