@@ -221,49 +221,84 @@
     <div id="analyzeForm">
       <div class="analyze-steps">
 
-        <!-- Step 1: 업로드 -->
+        <!-- Step 1: 로그 입력 (파일 업로드 또는 GUID 조회) -->
         <div class="step-card" id="stepCard1">
           <div class="step-card-label">
             <span class="step-num">01</span>
-            <span class="step-card-title">로그 파일 업로드</span>
+            <span class="step-card-title">로그 입력</span>
           </div>
-          <div class="upload-area" id="uploadArea">
-            <input type="file" id="fileInput" accept=".log,.txt">
-            <div class="upload-icon-wrap">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+
+          <!-- 입력 방식 토글 -->
+          <div class="input-mode-tabs">
+            <button class="input-mode-tab active" id="modeTabFile" onclick="switchInputMode('file')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="17 8 12 3 7 8"/>
                 <line x1="12" y1="3" x2="12" y2="15"/>
               </svg>
-            </div>
-            <div class="upload-text" id="uploadText">
-              파일을 드래그하거나&nbsp;
-              <span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>
-            </div>
-            <div class="upload-hint">.log · .txt &nbsp;/&nbsp; 최대 10MB</div>
-          </div>
-          <!-- 파일 선택 후 미리보기 -->
-          <div class="file-preview" id="filePreview" style="display:none;">
-            <div class="file-preview-icon">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-              </svg>
-            </div>
-            <div class="file-preview-info">
-              <div class="file-preview-name" id="previewName"></div>
-              <div class="file-preview-meta" id="previewMeta"></div>
-            </div>
-            <button class="file-preview-remove" onclick="clearFile()" title="파일 제거">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <line x1="2" y1="2" x2="10" y2="10"/><line x1="10" y1="2" x2="2" y2="10"/>
-              </svg>
+              파일 업로드
             </button>
+            <button class="input-mode-tab" id="modeTabGuid" onclick="switchInputMode('guid')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              GUID 조회
+            </button>
+          </div>
+
+          <!-- 파일 업로드 영역 -->
+          <div id="inputModeFile" style="display:flex;flex-direction:column;flex:1;gap:0;">
+            <div class="upload-area" id="uploadArea">
+              <input type="file" id="fileInput" accept=".log,.txt">
+              <div class="upload-icon-wrap">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              </div>
+              <div class="upload-text" id="uploadText">
+                파일을 드래그하거나&nbsp;
+                <span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>
+              </div>
+              <div class="upload-hint">.log · .txt &nbsp;/&nbsp; 최대 10MB</div>
+            </div>
+            <!-- 파일 선택 후 미리보기 -->
+            <div class="file-preview" id="filePreview" style="display:none;">
+              <div class="file-preview-icon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                </svg>
+              </div>
+              <div class="file-preview-info">
+                <div class="file-preview-name" id="previewName"></div>
+                <div class="file-preview-meta" id="previewMeta"></div>
+              </div>
+              <button class="file-preview-remove" onclick="clearFile()" title="파일 제거">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <line x1="2" y1="2" x2="10" y2="10"/><line x1="10" y1="2" x2="2" y2="10"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- GUID 조회 영역 -->
+          <div id="inputModeGuid" class="guid-input-area" style="display:none;">
+            <div class="guid-input-row">
+              <input type="text" id="guidStepInput" placeholder="Incident GUID를 입력하세요">
+              <button class="btn-secondary sm" id="guidStepQueryBtn" onclick="guidStepQuery()">조회</button>
+            </div>
+            <div id="guidStepPreview" style="display:none;flex-direction:column;gap:6px;flex:1;">
+              <div class="guid-preview-meta" id="guidStepMeta"></div>
+              <textarea id="guidStepLogPreview" class="guid-log-preview" readonly rows="6" spellcheck="false"></textarea>
+              <input type="text" id="guidStepTagInput" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);font-size:12px;background:var(--input-bg);color:var(--text);" placeholder="태그명 (예: 트랜잭션오류)">
+            </div>
           </div>
         </div>
 
         <!-- Step 2: AI 선택 -->
-        <div class="step-card" id="stepCard2">
+        <div class="step-card step-inactive" id="stepCard2">
           <div class="step-card-label">
             <span class="step-num">02</span>
             <span class="step-card-title">분석 AI 선택</span>
@@ -275,7 +310,7 @@
         </div>
 
         <!-- Step 3: 실행 -->
-        <div class="step-card step-card-run" id="stepCard3">
+        <div class="step-card step-card-run step-inactive" id="stepCard3">
           <div class="step-card-label">
             <span class="step-num">03</span>
             <span class="step-card-title">분석 실행</span>
@@ -287,7 +322,7 @@
               <span class="autosave-text">완료 시 자동 저장</span>
             </label>
           </div>
-          <p class="step-hint">파일과 AI를 선택하면 분석을 시작할 수 있습니다. 평균 소요 시간은 20–60초입니다.</p>
+          <p class="step-hint" id="step3Hint">로그와 AI를 선택하면 분석을 시작할 수 있습니다. 평균 소요 시간은 20–60초입니다.</p>
           <div id="analyzeError"></div>
           <button class="btn-run" id="analyzeBtn" disabled onclick="runAnalyze()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -339,22 +374,16 @@
       </button>
     </div>
 
-    <!-- GUID 조회 (Loki) -->
-    <div class="loki-fetch-card" id="lokiFetchCard">
-      <div class="loki-fetch-row">
-        <span class="loki-fetch-label">GUID 조회</span>
-        <input type="text" id="lokiGuidInput" class="loki-guid-input"
-          placeholder="Incident GUID를 입력하세요">
-        <select id="lokiProviderSelect" class="pull-provider-select"></select>
-        <button class="btn-secondary sm" id="lokiQueryBtn" onclick="lokiQuery()">로그 조회</button>
-      </div>
-      <div id="lokiPreviewSection" style="display:none">
-        <div class="loki-preview-meta" id="lokiPreviewMeta"></div>
-        <textarea id="lokiLogPreview" class="loki-log-preview" readonly rows="14"
-          spellcheck="false"></textarea>
+    <!-- GUID 조회: Step 1에 통합됨 (레거시 호환용 숨김 요소) -->
+    <div id="lokiFetchCard" style="display:none;">
+      <input type="text" id="lokiGuidInput">
+      <select id="lokiProviderSelect"></select>
+      <div id="lokiPreviewSection">
+        <div id="lokiPreviewMeta"></div>
+        <textarea id="lokiLogPreview"></textarea>
         <div class="loki-preview-actions">
-          <input type="text" id="lokiTagInput" class="loki-tag-input" placeholder="태그명 (예: 트랜잭션오류)">
-          <span class="loki-preview-status" id="lokiAnalyzeStatus"></span>
+          <input type="text" id="lokiTagInput">
+          <span id="lokiAnalyzeStatus"></span>
         </div>
       </div>
     </div>
@@ -1342,6 +1371,24 @@ async function loadAvailableProviders() {
 const uploadArea = document.getElementById('uploadArea');
 const fileInput  = document.getElementById('fileInput');
 
+// 현재 입력 방식: 'file' 또는 'guid'
+let _inputMode = 'file';
+
+/** 입력 방식 탭을 전환하고 해당 영역을 표시한다.
+ * @param {'file'|'guid'} mode - 전환할 입력 방식
+ */
+function switchInputMode(mode) {
+  _inputMode = mode;
+  document.getElementById('modeTabFile').classList.toggle('active', mode === 'file');
+  document.getElementById('modeTabGuid').classList.toggle('active', mode === 'guid');
+  document.getElementById('inputModeFile').style.display = mode === 'file' ? 'flex' : 'none';
+  document.getElementById('inputModeGuid').style.display = mode === 'guid' ? 'flex' : 'none';
+  // 입력 방식 변경 시 step1 done 상태 리셋
+  document.getElementById('stepCard1').classList.remove('step-done');
+  setStep2Active(false);
+  checkReady();
+}
+
 uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('drag-over'); });
 uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('drag-over'));
 uploadArea.addEventListener('drop', e => {
@@ -1374,6 +1421,10 @@ function handleLogFile(file) {
   reader.readAsText(file);
   document.getElementById('previewMeta').textContent = sizeMB;
   preview.style.display = 'flex';
+
+  // Step 1 완료 상태로 변경
+  document.getElementById('stepCard1').classList.add('step-done');
+  setStep2Active(true);
   checkReady();
 }
 
@@ -1384,17 +1435,92 @@ function clearFile() {
   document.getElementById('uploadText').innerHTML =
     `파일을 드래그하거나&nbsp;<span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>`;
   document.getElementById('filePreview').style.display = 'none';
+  document.getElementById('stepCard1').classList.remove('step-done');
+  setStep2Active(false);
   checkReady();
 }
 
-document.getElementById('aiSelect').addEventListener('change', checkReady);
+/** Step 2(AI 선택) 카드를 활성화하거나 비활성화한다.
+ * @param {boolean} active - true면 활성화
+ */
+function setStep2Active(active) {
+  const card2 = document.getElementById('stepCard2');
+  const card3 = document.getElementById('stepCard3');
+  if (active) {
+    card2.classList.remove('step-inactive');
+  } else {
+    card2.classList.add('step-inactive');
+    card3.classList.add('step-inactive');
+    document.getElementById('aiSelect').value = '';
+    document.getElementById('stepCard2').classList.remove('step-done');
+  }
+}
+
+/** Step 3(분석 실행) 카드를 활성화하거나 비활성화한다.
+ * @param {boolean} active - true면 활성화
+ */
+function setStep3Active(active) {
+  const card3 = document.getElementById('stepCard3');
+  if (active) {
+    card3.classList.remove('step-inactive');
+  } else {
+    card3.classList.add('step-inactive');
+  }
+}
+
+document.getElementById('aiSelect').addEventListener('change', () => {
+  const hasAI = document.getElementById('aiSelect').value !== '';
+  document.getElementById('stepCard2').classList.toggle('step-done', hasAI);
+  setStep3Active(hasAI);
+  checkReady();
+});
 loadAvailableProviders();
 
-/** 파일 선택 및 AI 선택 여부를 확인하여 분석 시작 버튼을 활성화/비활성화한다. */
+/** 로그 입력 및 AI 선택 여부를 확인하여 분석 시작 버튼을 활성화/비활성화한다. */
 function checkReady() {
-  const hasFile = uploadArea.classList.contains('has-file');
+  const hasInput = _inputMode === 'file'
+    ? uploadArea.classList.contains('has-file')
+    : !!_lokiLogText;
   const hasAI = document.getElementById('aiSelect').value !== '';
-  document.getElementById('analyzeBtn').disabled = !(hasFile && hasAI);
+  document.getElementById('analyzeBtn').disabled = !(hasInput && hasAI);
+}
+
+/** Step 1 GUID 입력 영역에서 Loki 로그를 조회한다. */
+async function guidStepQuery() {
+  const guid = (document.getElementById('guidStepInput')?.value || '').trim();
+  if (!guid) { showToast('GUID를 입력하세요.', 'error'); return; }
+
+  const btn = document.getElementById('guidStepQueryBtn');
+  btn.disabled = true; btn.textContent = '조회 중...';
+  document.getElementById('guidStepPreview').style.display = 'none';
+
+  try {
+    const res = await fetch('/api/loki/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guid }),
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.detail || '조회 실패', 'error'); return; }
+
+    _lokiLogText = data.log_text;
+    _lokiGuid    = guid;
+
+    document.getElementById('guidStepLogPreview').value = data.log_text;
+    document.getElementById('guidStepMeta').textContent =
+      `총 ${data.line_count.toLocaleString()}줄 · 스트림 ${data.stream_count}개`;
+    document.getElementById('guidStepPreview').style.display = 'flex';
+
+    // Step 1 완료 상태로 변경
+    document.getElementById('stepCard1').classList.add('step-done');
+    setStep2Active(true);
+    checkReady();
+    showToast('로그 조회 완료. AI를 선택해 분석을 시작하세요.', 'info');
+  } catch (e) {
+    showToast('네트워크 오류', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '조회';
+  }
 }
 
 /** 로그 분석 API를 호출하고 결과를 화면에 렌더링한다. */
@@ -1487,26 +1613,44 @@ async function saveIncident() {
 
 /** 로그 분석 화면의 모든 상태를 초기화하여 새 분석이 가능한 상태로 되돌린다. */
 function resetAnalyze() {
+  // 파일 업로드 초기화
   uploadArea.classList.remove('has-file');
   document.getElementById('uploadText').innerHTML =
     `파일을 드래그하거나&nbsp;<span class="upload-link" onclick="document.getElementById('fileInput').click()">파일 선택</span>`;
   fileInput.value = '';
   document.getElementById('filePreview').style.display = 'none';
+
+  // GUID 입력 초기화
+  _lokiLogText = '';
+  _lokiGuid = '';
+  const guidInput = document.getElementById('guidStepInput');
+  if (guidInput) guidInput.value = '';
+  const guidPreview = document.getElementById('guidStepPreview');
+  if (guidPreview) guidPreview.style.display = 'none';
+  const guidTag = document.getElementById('guidStepTagInput');
+  if (guidTag) guidTag.value = '';
+
+  // 입력 방식을 파일 모드로 초기화
+  _inputMode = 'file';
+  document.getElementById('modeTabFile').classList.add('active');
+  document.getElementById('modeTabGuid').classList.remove('active');
+  document.getElementById('inputModeFile').style.display = 'flex';
+  document.getElementById('inputModeGuid').style.display = 'none';
+
+  // Step 카드 상태 초기화
+  document.getElementById('stepCard1').classList.remove('step-done');
+  document.getElementById('stepCard2').classList.remove('step-done');
+  document.getElementById('stepCard2').classList.add('step-inactive');
+  document.getElementById('stepCard3').classList.add('step-inactive');
+
   document.getElementById('aiSelect').value = '';
   document.getElementById('analyzeForm').style.display = 'block';
   document.getElementById('analyzingBox').style.display = 'none';
   document.getElementById('resultSection').style.display = 'none';
   document.getElementById('analyzeFailBox').style.display = 'none';
-  _lokiLogText = '';
-  _lokiGuid = '';
-  const lokiPreview = document.getElementById('lokiPreviewSection');
-  if (lokiPreview) lokiPreview.style.display = 'none';
-  const lokiStatus = document.getElementById('lokiAnalyzeStatus');
-  if (lokiStatus) lokiStatus.textContent = '';
   document.getElementById('analyzeBtn').disabled = true;
   document.getElementById('saveBtn').disabled = false;
   document.getElementById('saveBtn').textContent = '이력에 저장';
-  document.getElementById('copyReportBtn').textContent = '복사';
   document.getElementById('saveError').innerHTML = '';
   currentAnalysisData = null;
 }
@@ -3321,11 +3465,17 @@ async function lokiQuery() {
 /** 조회된 Loki 로그를 AI로 분석하고 결과를 화면에 표시한다. */
 async function lokiAnalyze() {
   if (!_lokiLogText) return;
-  const provider = document.getElementById('lokiProviderSelect')?.value || 'claude';
-  const tag      = (document.getElementById('lokiTagInput')?.value || '').trim();
-  const btn    = document.getElementById('analyzeBtn');
-  const status = document.getElementById('lokiAnalyzeStatus');
-  btn.disabled = true; status.textContent = '분석 중...';
+  // Step 2의 통합 AI 셀렉터에서 제공사를 가져온다
+  const provider = document.getElementById('aiSelect')?.value || 'claude';
+  const tag      = (document.getElementById('guidStepTagInput')?.value || '').trim();
+
+  document.getElementById('analyzeForm').style.display = 'none';
+  document.getElementById('analyzingBox').style.display = 'block';
+  document.getElementById('resultSection').style.display = 'none';
+  document.getElementById('analyzeFailBox').style.display = 'none';
+  startLoadingSteps();
+
+  const startTime = Date.now();
 
   try {
     const res  = await fetch('/api/loki/analyze', {
@@ -3334,25 +3484,40 @@ async function lokiAnalyze() {
       body: JSON.stringify({ log_text: _lokiLogText, ai_provider: provider, guid: _lokiGuid, tag }),
     });
     const data = await res.json();
-    if (!res.ok) { showToast(data.detail || '분석 실패', 'error'); return; }
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+
+    finishLoadingSteps();
+    document.getElementById('analyzingBox').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('analyzeFailBox').style.display = 'block';
+      document.getElementById('analyzeFailMsg').textContent = data.detail || '분석 중 오류가 발생했습니다.';
+      return;
+    }
 
     currentAnalysisData = data;
     document.getElementById('resultAnalysis').innerHTML =
       renderAnalysisGrid(data.analysis_result) + renderPastIncidents(data.past_incidents);
     document.getElementById('resultMeta').textContent =
-      `${data.log_filename}  ·  ${providerLabel(provider)}`;
+      `${data.log_filename}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
     document.getElementById('saveBtn').disabled = false;
     document.getElementById('saveBtn').textContent = '이력에 저장';
     document.getElementById('saveError').innerHTML = '';
     document.getElementById('resultSection').style.display = 'block';
     document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
     showToast('분석이 완료되었습니다.');
+
+    if (document.getElementById('autoSaveCheck')?.checked) {
+      await saveIncident();
+    }
   } catch (e) {
-    showToast('네트워크 오류', 'error');
+    finishLoadingSteps();
+    document.getElementById('analyzingBox').style.display = 'none';
+    document.getElementById('analyzeFailBox').style.display = 'block';
+    document.getElementById('analyzeFailMsg').textContent = '네트워크 오류가 발생했습니다.';
   } finally {
     _lokiLogText = '';
     _lokiGuid = '';
-    status.textContent = '';
     checkReady();
   }
 }
