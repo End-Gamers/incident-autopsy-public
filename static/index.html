@@ -347,6 +347,8 @@
             </svg>
           </button>
         </div>
+        <div class="log-viewer" id="guidLogViewer"></div>
+        <!-- JS가 내부적으로 읽는 숨김 저장소 -->
         <textarea id="guidStepLogPreview" class="guid-log-preview" readonly spellcheck="false"></textarea>
       </div>
     </div>
@@ -1481,6 +1483,8 @@ function clearGuidInput() {
   if (guidInput) guidInput.value = '';
   document.getElementById('guidQueriedBadge').style.display = 'none';
   document.getElementById('guidFullPreview').style.display = 'none';
+  const viewer = document.getElementById('guidLogViewer');
+  if (viewer) viewer.innerHTML = '';
   document.getElementById('stepCard1').classList.remove('step-done');
   setStep2Active(false);
   checkReady();
@@ -1532,6 +1536,21 @@ function checkReady() {
   document.getElementById('analyzeBtn').disabled = !(hasInput && hasAI);
 }
 
+/** 로그 텍스트를 줄번호 뷰어 div에 렌더링한다.
+ * @param {string} text - 렌더링할 로그 텍스트
+ */
+function renderLogViewer(text) {
+  const viewer = document.getElementById('guidLogViewer');
+  if (!viewer) return;
+  const lines = text.split('\n');
+  viewer.innerHTML = lines.map((line, i) =>
+    `<div class="log-viewer-row">` +
+    `<span class="log-viewer-num">${i + 1}</span>` +
+    `<span class="log-viewer-line">${escHtml(line)}</span>` +
+    `</div>`
+  ).join('');
+}
+
 /** Step 1 GUID 입력에서 Loki 로그를 조회하고 하단 전체 폭 프리뷰에 표시한다. */
 async function guidStepQuery() {
   const guid = (document.getElementById('guidStepInput')?.value || '').trim();
@@ -1561,6 +1580,7 @@ async function guidStepQuery() {
     document.getElementById('guidStepLogPreview').value = data.log_text;
     document.getElementById('guidFullMeta').textContent =
       `총 ${data.line_count.toLocaleString()}줄 · 스트림 ${data.stream_count}개 · GUID: ${guid}`;
+    renderLogViewer(data.log_text);
     document.getElementById('guidFullPreview').style.display = 'block';
 
     // Step 1 완료 → Step 2 활성화
