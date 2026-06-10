@@ -10,7 +10,6 @@ import uuid as _uuid
 logger = logging.getLogger(__name__)
 
 import docx
-import openpyxl
 
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
@@ -74,7 +73,6 @@ aws_cred_service = AwsCredentialsService()
 
 MIME_MAP = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".md": "text/plain; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
 }
@@ -276,6 +274,10 @@ def generate_report(report_id: str, body: GenerateReportBody):
     ai_provider = body.ai_provider or incident.get("ai_provider", "")
     api_key = settings_service.get_api_key(ai_provider) if ai_provider else None
 
+    # 종합 분석 조회 — 보고서 작성 지침·공통 패턴·핵심 항목 기준으로 활용
+    synthesis_list = db.get_synthesis_history(body.report_type_id)
+    synthesis = synthesis_list[0]["content"] if synthesis_list else None
+
     # 양식 파일 기반 생성 시 실제 파일 바이트를 파싱해서 사용
     if body.use_template_file:
         tpl_data = db.get_template_bytes(body.report_type_id)
@@ -285,9 +287,10 @@ def generate_report(report_id: str, body: GenerateReportBody):
         if not ai_provider or not api_key:
             raise HTTPException(status_code=422, detail="양식 보고서 생성에는 AI 선택이 필요합니다.")
         content = ai_dispatcher.dispatch_fill_report(
-            ai_provider, template_text, analysis_result, api_key
+            ai_provider, template_text, analysis_result, api_key,
+            synthesis=synthesis, type_id=body.report_type_id,
         )
-        # 실제 파일 포맷(docx/xlsx)으로 변환
+        # 실제 파일 포맷(docx)으로 변환
         file_mime = tpl_data["file_mime"]
         file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
         file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
@@ -305,7 +308,8 @@ def generate_report(report_id: str, body: GenerateReportBody):
         if ai_provider and api_key and template_text:
             try:
                 content = ai_dispatcher.dispatch_fill_report(
-                    ai_provider, template_text, analysis_result, api_key
+                    ai_provider, template_text, analysis_result, api_key,
+                    synthesis=synthesis, type_id=body.report_type_id,
                 )
             except Exception:
                 content = report_generator.generate(
@@ -469,7 +473,7 @@ async def create_report_type(
 
     Args:
         name: 보고서 타입명
-        file: 빈 양식 파일 (.md, .txt, .docx, .xlsx)
+        file: 빈 양식 파일 (.md, .txt, .docx)
         ai_provider: 분석에 사용할 AI 제공사 식별자
     """
     name = name.strip()
@@ -641,6 +645,11 @@ async def create_completed_report(
             "error": str(e),
         })
 
+    # 폐기된 future_requirements 필드가 AI 응답에 잔류하는 경우 강제 제거
+    rc = analysis.get("report_content")
+    if isinstance(rc, dict):
+        rc.pop("future_requirements", None)
+
     is_mismatched = bool(analysis.get("is_mismatched", False))
     return db.create_completed_report(
         type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched
@@ -734,56 +743,17 @@ def synthesize_completed_report(report_id: str, body: dict):
     return {"ok": True}
 
 
-@router.get("/api/report-types/{type_id}/synthesis")
-def get_synthesis_history(type_id: str):
-    """보고서 타입의 종합 분석 히스토리를 반환한다.
-
-    Args:
-        type_id: 타입 UUID
-    """
-    if not db.get_report_type(type_id):
-        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    return db.get_synthesis_history(type_id)
-
-
-@router.post("/api/report-types/{type_id}/synthesis")
-def retry_synthesis(type_id: str, body: dict):
-    """종합 분석을 전체 재시도한다.
+@router.delete("/api/report-types/{type_id}/synthesis")
+def delete_synthesis(type_id: str):
+    """보고서 타입의 종합 분석 히스토리를 모두 삭제한다.
 
     Args:
         type_id: 보고서 타입 UUID
-        body: {"ai_provider": "..."}
     """
-    report_type = db.get_report_type(type_id)
-    if not report_type:
+    if not db.get_report_type(type_id):
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-
-    ai_provider = body.get("ai_provider", "")
-    if not ai_provider:
-        raise HTTPException(status_code=400, detail="AI 제공사를 선택해주세요.")
-    api_key = settings_service.get_api_key(ai_provider)
-    if not api_key:
-        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
-
-    completed_analyses = db.get_completed_analyses(type_id)
-    if not completed_analyses:
-        raise HTTPException(status_code=400, detail="등록된 완료 보고서가 없습니다.")
-
-    template = db.get_template_by_type(type_id)
-    template_analysis = template["analysis"] if template else {}
-
-    try:
-        synthesis = report_type_analyzer.synthesize(
-            report_type["name"], template_analysis, completed_analyses, ai_provider, api_key
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail={
-            "message": "종합 분석 중 오류가 발생했습니다.",
-            "error_type": type(e).__name__,
-            "error": str(e),
-        })
-
-    return db.create_synthesis(type_id, synthesis, replace=True)
+    db.delete_synthesis(type_id)
+    return {"ok": True}
 
 
 # ── 사용 가능한 AI 제공사 ──────────────────────────────────────────────────

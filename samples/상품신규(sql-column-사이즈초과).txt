@@ -1,0 +1,271 @@
+2026-05-18 20:45:40.288[INFO ][][][][c.k.c.g.c.impl.CommonContextImpl] CommonContextImpl 생성자 Current HttpServletRequest
+2026-05-18 20:45:40.289[INFO ][][][][c.k.c.g.c.impl.CommonContextImpl] request scope bean create uuid = 828cbe5a-389f-4175-891c-113d387f56d1
+2026-05-18 20:45:40.289[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.i.ContextInterceptor] ==================== START ====================
+2026-05-18 20:45:40.289[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.i.ContextInterceptor]  Request URI /ProductDirectory/Register: 
+2026-05-18 20:45:40.289[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.i.ContextInterceptor]  commonContext 828cbe5a-389f-4175-891c-113d387f56d1
+2026-05-18 20:45:40.289[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.i.LoggerInterceptor] [preHandle][com.kb.common.global.filter.CachedBodyRequestWrapper@1a5b163][POST]/ProductDirectory/Register?&_psip=127.0.0.1
+2026-05-18 20:45:40.289[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.s.g.interceptor.LogInterceptor] @@ Received HTTP request with URL:http://localhost:8080/ProductDirectory/Register
+2026-05-18 20:45:40.289[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.s.g.interceptor.LogInterceptor] @@ Request Body: {
+  "productInstanceReference": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "productName": "저축성계좌",
+  "productNameEng": "Savings Account",
+  "minimumDepositAmount": 0,
+  "maximumDepositAmount": 0,
+  "baseInterestRate": "0",
+  "earlyWithdrawalRate": "0",
+  "minMaturityMonths": 0,
+  "maxMaturityMonths": 0,
+  "salesStartYmd": "string",
+  "salesEndDate": "string",
+  "productStatusCode": "00"
+}
+2026-05-18 20:45:40.293[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.sample.global.aop.LoggingAspect] ＞＞＞＞＞＞＞＞＞＞＞＞＞ Start : RegisterProductResponse com.kbstar.sample.api.productDirectory.v1.service.ProductDirectoryProvider.register(RegisterProductRequest)
+2026-05-18 20:45:40.293[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.sample.global.aop.LoggingAspect] ＞＞＞＞＞＞＞＞＞＞＞＞＞ Start : RegisterProductResponse com.kbstar.sample.application.productDirectory.RegisterProductUseCase.execute(RegisterProductRequest)
+2026-05-18 20:45:40.296[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.sample.global.aop.LoggingAspect] ＞＞＞＞＞＞＞＞＞＞＞＞＞ Start : Object org.springframework.data.repository.CrudRepository.save(Object)
+2026-05-18 20:45:40.297[DEBUG][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.SQL] 
+    /* insert for
+        com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert 
+    into
+        product_directory (base_interest_rate, early_withdrawal_rate, max_maturity_months, maximum_deposit_amount, min_maturity_months, minimum_deposit_amount, product_instance_reference, product_name, product_name_eng, product_status_code, sales_end_ymd, sales_start_ymd, id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, default)
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (1:VARCHAR) <- [0]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (2:VARCHAR) <- [0]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (3:INTEGER) <- [0]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (4:BIGINT) <- [0]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (5:INTEGER) <- [0]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (6:BIGINT) <- [0]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (7:VARCHAR) <- [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (8:VARCHAR) <- [저축성계좌]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (9:VARCHAR) <- [Savings Account]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (10:VARCHAR) <- [00]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (11:VARCHAR) <- [string]
+2026-05-18 20:45:40.297[TRACE][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][org.hibernate.orm.jdbc.bind] binding parameter (12:VARCHAR) <- [string]
+2026-05-18 20:45:40.299[WARN ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][o.h.e.jdbc.spi.SqlExceptionHelper] SQL Error: 22001, SQLState: 22001
+2026-05-18 20:45:40.299[ERROR][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][o.h.e.jdbc.spi.SqlExceptionHelper] Value too long for column "PRODUCT_INSTANCE_REFERENCE CHARACTER VARYING(255)": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... (300)"; SQL statement:
+/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_st [22001-224]
+2026-05-18 20:45:40.305[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.sample.global.aop.LoggingAspect] <<<<<<<<<<<<<<<<<< Finish : Object org.springframework.data.repository.CrudRepository.save(Object)
+2026-05-18 20:45:40.305[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.sample.global.aop.LoggingAspect] <<<<<<<<<<<<<<<<<< Finish : RegisterProductResponse com.kbstar.sample.application.productDirectory.RegisterProductUseCase.execute(RegisterProductRequest)
+2026-05-18 20:45:40.306[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.sample.global.aop.LoggingAspect] <<<<<<<<<<<<<<<<<< Finish : RegisterProductResponse com.kbstar.sample.api.productDirectory.v1.service.ProductDirectoryProvider.register(RegisterProductRequest)
+2026-05-18 20:45:40.306[ERROR][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.a.GlobalExceptionHandler] ERROR - Exception could not execute statement [Value too long for column "PRODUCT_INSTANCE_REFERENCE CHARACTER VARYING(255)": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... (300)"; SQL statement:
+/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_st [22001-224]] [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]; SQL [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]
+org.springframework.dao.DataIntegrityViolationException: could not execute statement [Value too long for column "PRODUCT_INSTANCE_REFERENCE CHARACTER VARYING(255)": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... (300)"; SQL statement:
+/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_st [22001-224]] [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]; SQL [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]
+	at org.springframework.orm.jpa.vendor.HibernateJpaDialect.convertHibernateAccessException(HibernateJpaDialect.java:293)
+	at org.springframework.orm.jpa.vendor.HibernateJpaDialect.translateExceptionIfPossible(HibernateJpaDialect.java:241)
+	at org.springframework.orm.jpa.AbstractEntityManagerFactoryBean.translateExceptionIfPossible(AbstractEntityManagerFactoryBean.java:550)
+	at org.springframework.dao.support.ChainedPersistenceExceptionTranslator.translateExceptionIfPossible(ChainedPersistenceExceptionTranslator.java:61)
+	at org.springframework.dao.support.DataAccessUtils.translateIfNecessary(DataAccessUtils.java:335)
+	at org.springframework.dao.support.PersistenceExceptionTranslationInterceptor.invoke(PersistenceExceptionTranslationInterceptor.java:160)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.data.jpa.repository.support.CrudMethodMetadataPostProcessor$CrudMethodMetadataPopulatingMethodInterceptor.invoke(CrudMethodMetadataPostProcessor.java:165)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.interceptor.ExposeInvocationInterceptor.invoke(ExposeInvocationInterceptor.java:97)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.JdkDynamicAopProxy.invoke(JdkDynamicAopProxy.java:223)
+	at jdk.proxy4/jdk.proxy4.$Proxy167.save(Unknown Source)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.aop.support.AopUtils.invokeJoinpointUsingReflection(AopUtils.java:355)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.invokeJoinpoint(ReflectiveMethodInvocation.java:196)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:163)
+	at org.springframework.aop.aspectj.AspectJAfterAdvice.invoke(AspectJAfterAdvice.java:49)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.adapter.MethodBeforeAdviceInterceptor.invoke(MethodBeforeAdviceInterceptor.java:58)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.interceptor.ExposeInvocationInterceptor.invoke(ExposeInvocationInterceptor.java:97)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.JdkDynamicAopProxy.invoke(JdkDynamicAopProxy.java:223)
+	at jdk.proxy4/jdk.proxy4.$Proxy167.save(Unknown Source)
+	at com.kbstar.sample.application.productDirectory.RegisterProductUseCase.execute(RegisterProductUseCase.java:23)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.aop.support.AopUtils.invokeJoinpointUsingReflection(AopUtils.java:355)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.invokeJoinpoint(ReflectiveMethodInvocation.java:196)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:163)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.aspectj.AspectJAfterAdvice.invoke(AspectJAfterAdvice.java:49)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.framework.adapter.MethodBeforeAdviceInterceptor.invoke(MethodBeforeAdviceInterceptor.java:58)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.interceptor.ExposeInvocationInterceptor.invoke(ExposeInvocationInterceptor.java:97)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.framework.CglibAopProxy$DynamicAdvisedInterceptor.intercept(CglibAopProxy.java:721)
+	at com.kbstar.sample.application.productDirectory.RegisterProductUseCase$$SpringCGLIB$$0.execute(<generated>)
+	at com.kbstar.sample.api.productDirectory.v1.service.ProductDirectoryProvider.register(ProductDirectoryProvider.java:21)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.aop.support.AopUtils.invokeJoinpointUsingReflection(AopUtils.java:355)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.invokeJoinpoint(ReflectiveMethodInvocation.java:196)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:163)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.aspectj.AspectJAfterAdvice.invoke(AspectJAfterAdvice.java:49)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.framework.adapter.MethodBeforeAdviceInterceptor.invoke(MethodBeforeAdviceInterceptor.java:58)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.interceptor.ExposeInvocationInterceptor.invoke(ExposeInvocationInterceptor.java:97)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.aop.framework.CglibAopProxy$CglibMethodInvocation.proceed(CglibAopProxy.java:769)
+	at org.springframework.aop.framework.CglibAopProxy$DynamicAdvisedInterceptor.intercept(CglibAopProxy.java:721)
+	at com.kbstar.sample.api.productDirectory.v1.service.ProductDirectoryProvider$$SpringCGLIB$$0.register(<generated>)
+	at com.kbstar.sample.api.productDirectory.v1.controller.ProductDirectoryController.register(ProductDirectoryController.java:26)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:255)
+	at org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:188)
+	at org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:118)
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:926)
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:831)
+	at org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:87)
+	at org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)
+	at org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:979)
+	at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1014)
+	at org.springframework.web.servlet.FrameworkServlet.doPost(FrameworkServlet.java:914)
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:590)
+	at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:885)
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:658)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:195)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at org.apache.tomcat.websocket.server.WsFilter.doFilter(WsFilter.java:51)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at com.kb.common.global.filter.ContentCachingFilter.doFilterInternal(ContentCachingFilter.java:27)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:113)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:201)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)
+	at org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)
+	at org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:167)
+	at org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:90)
+	at org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:483)
+	at org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:116)
+	at org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:93)
+	at org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:74)
+	at org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:344)
+	at org.apache.coyote.http11.Http11Processor.service(Http11Processor.java:398)
+	at org.apache.coyote.AbstractProcessorLight.process(AbstractProcessorLight.java:63)
+	at org.apache.coyote.AbstractProtocol$ConnectionHandler.process(AbstractProtocol.java:903)
+	at org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun(NioEndpoint.java:1740)
+	at org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:52)
+	at org.apache.tomcat.util.threads.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1189)
+	at org.apache.tomcat.util.threads.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:658)
+	at org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:63)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: org.hibernate.exception.DataException: could not execute statement [Value too long for column "PRODUCT_INSTANCE_REFERENCE CHARACTER VARYING(255)": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... (300)"; SQL statement:
+/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_st [22001-224]] [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]
+	at org.hibernate.exception.internal.SQLExceptionTypeDelegate.convert(SQLExceptionTypeDelegate.java:55)
+	at org.hibernate.exception.internal.StandardSQLExceptionConverter.convert(StandardSQLExceptionConverter.java:58)
+	at org.hibernate.engine.jdbc.spi.SqlExceptionHelper.convert(SqlExceptionHelper.java:108)
+	at org.hibernate.engine.jdbc.internal.ResultSetReturnImpl.executeUpdate(ResultSetReturnImpl.java:197)
+	at org.hibernate.id.insert.GetGeneratedKeysDelegate.performMutation(GetGeneratedKeysDelegate.java:116)
+	at org.hibernate.engine.jdbc.mutation.internal.MutationExecutorSingleNonBatched.performNonBatchedOperations(MutationExecutorSingleNonBatched.java:47)
+	at org.hibernate.engine.jdbc.mutation.internal.AbstractMutationExecutor.execute(AbstractMutationExecutor.java:55)
+	at org.hibernate.persister.entity.mutation.InsertCoordinatorStandard.doStaticInserts(InsertCoordinatorStandard.java:194)
+	at org.hibernate.persister.entity.mutation.InsertCoordinatorStandard.coordinateInsert(InsertCoordinatorStandard.java:132)
+	at org.hibernate.persister.entity.mutation.InsertCoordinatorStandard.insert(InsertCoordinatorStandard.java:95)
+	at org.hibernate.action.internal.EntityIdentityInsertAction.execute(EntityIdentityInsertAction.java:85)
+	at org.hibernate.engine.spi.ActionQueue.execute(ActionQueue.java:671)
+	at org.hibernate.engine.spi.ActionQueue.addResolvedEntityInsertAction(ActionQueue.java:292)
+	at org.hibernate.engine.spi.ActionQueue.addInsertAction(ActionQueue.java:273)
+	at org.hibernate.engine.spi.ActionQueue.addAction(ActionQueue.java:323)
+	at org.hibernate.event.internal.AbstractSaveEventListener.addInsertAction(AbstractSaveEventListener.java:391)
+	at org.hibernate.event.internal.AbstractSaveEventListener.performSaveOrReplicate(AbstractSaveEventListener.java:305)
+	at org.hibernate.event.internal.AbstractSaveEventListener.performSave(AbstractSaveEventListener.java:224)
+	at org.hibernate.event.internal.AbstractSaveEventListener.saveWithGeneratedId(AbstractSaveEventListener.java:137)
+	at org.hibernate.event.internal.DefaultPersistEventListener.entityIsTransient(DefaultPersistEventListener.java:175)
+	at org.hibernate.event.internal.DefaultPersistEventListener.persist(DefaultPersistEventListener.java:93)
+	at org.hibernate.event.internal.DefaultPersistEventListener.onPersist(DefaultPersistEventListener.java:77)
+	at org.hibernate.event.internal.DefaultPersistEventListener.onPersist(DefaultPersistEventListener.java:54)
+	at org.hibernate.event.service.internal.EventListenerGroupImpl.fireEventOnEachListener(EventListenerGroupImpl.java:127)
+	at org.hibernate.internal.SessionImpl.firePersist(SessionImpl.java:757)
+	at org.hibernate.internal.SessionImpl.persist(SessionImpl.java:741)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.orm.jpa.ExtendedEntityManagerCreator$ExtendedEntityManagerInvocationHandler.invoke(ExtendedEntityManagerCreator.java:364)
+	at jdk.proxy4/jdk.proxy4.$Proxy158.persist(Unknown Source)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.orm.jpa.SharedEntityManagerCreator$SharedEntityManagerInvocationHandler.invoke(SharedEntityManagerCreator.java:319)
+	at jdk.proxy4/jdk.proxy4.$Proxy158.persist(Unknown Source)
+	at org.springframework.data.jpa.repository.support.SimpleJpaRepository.save(SimpleJpaRepository.java:636)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.springframework.aop.support.AopUtils.invokeJoinpointUsingReflection(AopUtils.java:355)
+	at org.springframework.data.repository.core.support.RepositoryMethodInvoker$RepositoryFragmentMethodInvoker.lambda$new$0(RepositoryMethodInvoker.java:277)
+	at org.springframework.data.repository.core.support.RepositoryMethodInvoker.doInvoke(RepositoryMethodInvoker.java:170)
+	at org.springframework.data.repository.core.support.RepositoryMethodInvoker.invoke(RepositoryMethodInvoker.java:158)
+	at org.springframework.data.repository.core.support.RepositoryComposition$RepositoryFragments.invoke(RepositoryComposition.java:516)
+	at org.springframework.data.repository.core.support.RepositoryComposition.invoke(RepositoryComposition.java:285)
+	at org.springframework.data.repository.core.support.RepositoryFactorySupport$ImplementationMethodExecutionInterceptor.invoke(RepositoryFactorySupport.java:628)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.data.repository.core.support.QueryExecutorMethodInterceptor.doInvoke(QueryExecutorMethodInterceptor.java:173)
+	at org.springframework.data.repository.core.support.QueryExecutorMethodInterceptor.invoke(QueryExecutorMethodInterceptor.java:148)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.data.projection.DefaultMethodInvokingMethodInterceptor.invoke(DefaultMethodInvokingMethodInterceptor.java:70)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:379)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:119)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:184)
+	at org.springframework.dao.support.PersistenceExceptionTranslationInterceptor.invoke(PersistenceExceptionTranslationInterceptor.java:138)
+	... 121 common frames omitted
+Caused by: org.h2.jdbc.JdbcSQLDataException: Value too long for column "PRODUCT_INSTANCE_REFERENCE CHARACTER VARYING(255)": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... (300)"; SQL statement:
+/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_st [22001-224]
+	at org.h2.message.DbException.getJdbcSQLException(DbException.java:518)
+	at org.h2.message.DbException.getJdbcSQLException(DbException.java:489)
+	at org.h2.message.DbException.get(DbException.java:223)
+	at org.h2.message.DbException.getValueTooLongException(DbException.java:334)
+	at org.h2.value.Value.getValueTooLongException(Value.java:2594)
+	at org.h2.value.Value.convertToVarchar(Value.java:1282)
+	at org.h2.value.Value.convertTo(Value.java:1138)
+	at org.h2.value.Value.convertForAssignTo(Value.java:1113)
+	at org.h2.table.Column.validateConvertUpdateSequence(Column.java:369)
+	at org.h2.table.Table.convertInsertRow(Table.java:936)
+	at org.h2.command.dml.Insert.insertRows(Insert.java:167)
+	at org.h2.command.dml.Insert.update(Insert.java:135)
+	at org.h2.command.CommandContainer.executeUpdateWithGeneratedKeys(CommandContainer.java:242)
+	at org.h2.command.CommandContainer.update(CommandContainer.java:163)
+	at org.h2.command.Command.executeUpdate(Command.java:256)
+	at org.h2.jdbc.JdbcPreparedStatement.executeUpdateInternal(JdbcPreparedStatement.java:216)
+	at org.h2.jdbc.JdbcPreparedStatement.executeUpdate(JdbcPreparedStatement.java:174)
+	at com.zaxxer.hikari.pool.ProxyPreparedStatement.executeUpdate(ProxyPreparedStatement.java:61)
+	at com.zaxxer.hikari.pool.HikariProxyPreparedStatement.executeUpdate(HikariProxyPreparedStatement.java)
+	at org.hibernate.engine.jdbc.internal.ResultSetReturnImpl.executeUpdate(ResultSetReturnImpl.java:194)
+	... 177 common frames omitted
+2026-05-18 20:45:40.309[WARN ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][o.s.w.s.m.m.a.ExceptionHandlerExceptionResolver] Resolved [org.springframework.dao.DataIntegrityViolationException: could not execute statement [Value too long for column "PRODUCT_INSTANCE_REFERENCE CHARACTER VARYING(255)": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... (300)"; SQL statement:<EOL>/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_st [22001-224]] [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]; SQL [/* insert for com.kbstar.sample.domain.productDirectory.entity.CRProductDirectory */insert into product_directory (base_interest_rate,early_withdrawal_rate,max_maturity_months,maximum_deposit_amount,min_maturity_months,minimum_deposit_amount,product_instance_reference,product_name,product_name_eng,product_status_code,sales_end_ymd,sales_start_ymd,id) values (?,?,?,?,?,?,?,?,?,?,?,?,default)]]
+2026-05-18 20:45:40.309[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.s.g.interceptor.LogInterceptor] ==================== END ====================afterCompletion
+2026-05-18 20:45:40.309[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.i.LoggerInterceptor] [afterCompletion][com.kb.common.global.filter.CachedBodyRequestWrapper@1a5b163][org.apache.catalina.connector.ResponseFacade@10d7165e][exception: null]
+2026-05-18 20:45:40.309[INFO ][828cbe5a-389f-4175-891c-113d387f56d1][X026005][/ProductDirectory/Register][c.k.c.g.i.ContextInterceptor] ==================== END ====================afterCompletion
+2026-05-18 20:45:40.309[INFO ][][][][c.k.c.g.c.impl.CommonContextImpl] request scope bean destroy uuid = 828cbe5a-389f-4175-891c-113d387f56d1

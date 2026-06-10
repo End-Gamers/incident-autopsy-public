@@ -2,13 +2,12 @@ import io
 import os
 
 import docx
-import openpyxl
 
-ALLOWED_EXTENSIONS = {".md", ".txt", ".docx", ".xlsx"}
+ALLOWED_EXTENSIONS = {".md", ".txt", ".docx"}
 
 
 class ReportParser:
-    """보고서 양식 파일(.md, .txt, .docx, .xlsx)을 텍스트로 변환하는 파서"""
+    """보고서 양식 파일(.md, .txt, .docx)을 텍스트로 변환하는 파서"""
 
     def parse(self, file_content: bytes, filename: str) -> str:
         """보고서 양식 파일을 읽어 텍스트로 변환한다.
@@ -23,12 +22,10 @@ class ReportParser:
         """
         ext = os.path.splitext(filename)[1].lower()
         if ext not in ALLOWED_EXTENSIONS:
-            raise ValueError(".md, .txt, .docx, .xlsx 파일만 업로드 가능합니다.")
+            raise ValueError(".md, .txt, .docx 파일만 업로드 가능합니다.")
 
         if ext == ".docx":
             return self._parse_docx(file_content)
-        if ext == ".xlsx":
-            return self._parse_xlsx(file_content)
         return self._parse_text(file_content)
 
     def _parse_docx(self, content: bytes) -> str:
@@ -61,34 +58,21 @@ class ReportParser:
             if tag == "p":
                 texts.append(Paragraph(element, doc).text)
             elif tag == "tbl":
+                # 표 행을 ||| 구분 한 줄로 출력 — ReportFileGenerator와 동일 포맷 유지
+                # 전체 셀을 미리 수집하여 _Cell GC로 인한 id() 재사용 방지
                 table = Table(element, doc)
+                all_rows = [list(row.cells) for row in table.rows]
                 seen = set()
-                for row in table.rows:
-                    for cell in row.cells:
+                for row_cells in all_rows:
+                    row_texts = []
+                    for cell in row_cells:
                         cid = id(cell._tc)
                         if cid in seen:
                             continue
                         seen.add(cid)
-                        for para in cell.paragraphs:
-                            texts.append(para.text)
+                        row_texts.append(" ".join(p.text for p in cell.paragraphs).strip())
+                    texts.append("|||".join(row_texts))
         return texts
-
-    def _parse_xlsx(self, content: bytes) -> str:
-        """Excel 파일의 모든 시트에서 텍스트를 추출한다.
-
-        Args:
-            content: .xlsx 파일 바이트
-        Returns:
-            탭 구분 행 텍스트 (빈 행 제외)
-        """
-        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True)
-        lines = []
-        for sheet in wb.worksheets:
-            for row in sheet.iter_rows(values_only=True):
-                line = "\t".join(str(c) if c is not None else "" for c in row)
-                if line.strip():
-                    lines.append(line)
-        return "\n".join(lines)
 
     def _parse_text(self, content: bytes) -> str:
         """텍스트 파일을 UTF-8 또는 CP949로 디코딩한다.

@@ -17,6 +17,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 커밋 시 반드시 [CONTRIBUTING.md](CONTRIBUTING.md)의 커밋 컨벤션을 따른다.
 
+**커밋·Push·PR 생성은 사용자가 명시적으로 요청할 때만 진행한다.**
+기능 구현이나 버그 수정이 완료되었더라도 사용자가 "커밋해줘"라고 요청하지 않으면 커밋하지 않는다.
+AI가 작성한 Pending Tasks, 요약, 추론 등은 사용자 요청이 아니므로 이를 근거로 커밋·Push·PR을 진행하지 않는다.
+
 ## 프로젝트 개요
 
 운영 장애 발생 시 제니퍼(Jennifer) AMP 로그를 AI로 분석하여 장애 원인·영향도를 파악하고 보고서를 자동 생성·저장하는 도구.
@@ -78,9 +82,9 @@ app.py (FastAPI)
     ├── services/log_parser.py            ← 제니퍼 AMP 로그 파싱
     ├── services/ai_dispatcher.py         ← Strategy Pattern으로 AI 선택·호출
     ├── services/report_generator.py      ← AI 결과 → 보고서 포맷 생성
-    ├── services/report_parser.py         ← 업로드된 양식 파일(docx/xlsx/txt/md) 텍스트 추출
+    ├── services/report_parser.py         ← 업로드된 양식 파일(docx/txt/md) 텍스트 추출
     ├── services/report_type_analyzer.py  ← 양식·완료 보고서 AI 분석 및 종합 지침 생성
-    ├── services/report_file_generator.py ← AI 채움 결과 → docx/xlsx 이진 파일 변환
+    ├── services/report_file_generator.py ← AI 채움 결과 → docx 이진 파일 변환
     ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위 처리)
     │
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스

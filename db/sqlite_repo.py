@@ -567,27 +567,6 @@ class SQLiteRepo(BaseDBRepo):
             for row in rows
         ]
 
-    def get_completed_analyses(self, type_id: str) -> list:
-        """보고서 타입의 완료 보고서 분석 결과 목록을 반환한다 (종합 분석용, 불일치 제외).
-
-        Args:
-            type_id: 보고서 타입 UUID
-        Returns:
-            분석 딕셔너리 리스트
-        """
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT analysis FROM completed_reports WHERE type_id = ? AND (is_mismatched IS NULL OR is_mismatched = 0) ORDER BY uploaded_at ASC",
-                (type_id,),
-            ).fetchall()
-        result = []
-        for row in rows:
-            try:
-                result.append(json.loads(row["analysis"]))
-            except Exception:
-                pass
-        return result
-
     def mark_completed_report_synthesized(self, report_id: str) -> None:
         """완료 보고서를 종합 분석 반영 완료 상태로 표시한다.
 
@@ -646,6 +625,16 @@ class SQLiteRepo(BaseDBRepo):
             result.append(d)
         return result
 
+    def delete_synthesis(self, type_id: str) -> None:
+        """보고서 타입의 종합 분석 히스토리를 모두 삭제한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+        """
+        with self._connect() as conn:
+            conn.execute("DELETE FROM synthesis_history WHERE type_id = ?", (type_id,))
+            conn.execute("UPDATE completed_reports SET is_synthesized = 0 WHERE type_id = ?", (type_id,))
+
     # ── generated_reports ──
 
     def create_generated_report(
@@ -660,7 +649,7 @@ class SQLiteRepo(BaseDBRepo):
             type_name: 보고서 타입명 스냅샷
             content: 보고서 전문 텍스트
             display_name: 목록에 표시할 파일명 (없으면 type_name 사용)
-            file_bytes: 실제 파일 바이트 (docx/xlsx, 없으면 None)
+            file_bytes: 실제 파일 바이트 (docx, 없으면 None)
             file_mime: 파일 MIME 타입
         Returns:
             저장된 보고서 딕셔너리

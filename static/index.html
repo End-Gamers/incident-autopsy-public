@@ -778,10 +778,10 @@
       <div id="typeNameError" style="font-size:12px;color:var(--red,#ef4444);margin-top:4px;"></div>
     </div>
     <div class="upload-area-sm" id="typeUploadArea" onclick="document.getElementById('typeFileInput').click()">
-      <input type="file" id="typeFileInput" accept=".md,.txt,.docx,.xlsx">
+      <input type="file" id="typeFileInput" accept=".md,.txt,.docx">
       <div id="typeUploadText" class="section-label">빈 양식 파일을 드래그하거나 클릭하여 선택하세요</div>
     </div>
-    <div class="format-hint" style="margin-bottom:14px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div class="format-hint" style="margin-bottom:14px;">지원 형식: .md, .txt, .docx</div>
     <div style="margin-bottom:16px;">
       <label style="font-size:12px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px;">분석 AI</label>
       <select id="typeAiSelect" style="width:100%;box-sizing:border-box;" onchange="checkRegisterTypeReady()">
@@ -835,12 +835,18 @@
 
       <!-- 종합 분석 (접기/펼치기) -->
       <div style="margin-bottom:20px;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
-        <button onclick="toggleSection('synthesisSection')"
-          style="width:100%;background:var(--surface-raised);color:var(--text-muted);font-size:13px;font-weight:600;padding:11px 16px;text-align:left;cursor:pointer;border:none;display:flex;align-items:center;gap:8px;">
-          <span id="synthesisArrow" style="transition:transform .2s;display:inline-block;">▶</span>
-          종합 분석
-          <span id="synthesisUpdatedAt" style="font-size:11px;color:var(--text-subtle);margin-left:4px;font-weight:normal;"></span>
-        </button>
+        <div style="background:var(--surface-raised);display:flex;align-items:center;">
+          <button onclick="toggleSection('synthesisSection')"
+            style="flex:1;background:transparent;color:var(--text-muted);font-size:13px;font-weight:600;padding:11px 16px;text-align:left;cursor:pointer;border:none;display:flex;align-items:center;gap:8px;">
+            <span id="synthesisArrow" style="transition:transform .2s;display:inline-block;">▶</span>
+            종합 분석
+            <span id="synthesisUpdatedAt" style="font-size:11px;color:var(--text-subtle);margin-left:4px;font-weight:normal;"></span>
+          </button>
+          <button id="deleteSynthesisBtn" onclick="confirmDeleteSynthesis()"
+            style="display:none;margin-right:10px;padding:4px 10px;font-size:12px;color:var(--danger,#ef4444);background:none;border:1px solid var(--danger,#ef4444);border-radius:6px;cursor:pointer;">
+            삭제
+          </button>
+        </div>
         <div id="synthesisSection" style="display:none;padding:16px;background:var(--surface);">
           <div id="synthesisBody"></div>
         </div>
@@ -871,10 +877,10 @@
       </button>
     </div>
     <div class="upload-area-sm" id="crUploadArea" onclick="document.getElementById('crFileInput').click()">
-      <input type="file" id="crFileInput" accept=".md,.txt,.docx,.xlsx">
+      <input type="file" id="crFileInput" accept=".md,.txt,.docx">
       <div id="crUploadText" class="section-label">작성된 보고서 파일을 드래그하거나 클릭하여 선택하세요</div>
     </div>
-    <div class="format-hint" style="margin-bottom:14px;">지원 형식: .md, .txt, .docx, .xlsx</div>
+    <div class="format-hint" style="margin-bottom:14px;">지원 형식: .md, .txt, .docx</div>
     <div style="margin-bottom:16px;">
       <label style="font-size:12px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px;">분석 AI</label>
       <select id="crAiSelect" style="width:100%;box-sizing:border-box;">
@@ -1677,6 +1683,7 @@ async function openDetail(incidentId, status) {
       }).join('')}</div>`
     : '<div class="empty-text">생성된 보고서가 없습니다.</div>';
 
+  const _genAutoOpt = _detailProviders.length === 1 ? '' : '<option value="">AI 선택</option>';
   const _genProvOpts = _detailProviders.map(p => `<option value="${p}">${providerLabel(p)}</option>`).join('');
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
@@ -1684,7 +1691,7 @@ async function openDetail(incidentId, status) {
     ${genListHTML}
     <div class="generate-row" id="generateRow-${incidentId}">
       <select id="reportTypeSelect-${incidentId}"><option value="">보고서 타입 선택</option></select>
-      <select id="generateAiSelect-${incidentId}"><option value="">AI 선택</option>${_genProvOpts}</select>
+      <select id="generateAiSelect-${incidentId}">${_genAutoOpt}${_genProvOpts}</select>
       <button class="btn-secondary" onclick="generateReport('${incidentId}')">PDF 보고서 생성</button>
       <button class="btn-primary" onclick="generateTemplateReport('${incidentId}')">양식 보고서 생성</button>
     </div>
@@ -1805,22 +1812,25 @@ async function generateReport(incidentId) {
   const btn = errEl.previousElementSibling.querySelector('button');
   if (btn) { btn.disabled = true; btn.textContent = '생성 중...'; }
 
-  const res = await fetch(`/api/reports/${incidentId}/generated`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ report_type_id: sel.value, ai_provider: aiSel.value }),
-  });
-
-  if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
-
-  if (res.ok) {
-    closeModal('detailOverlay');
-    await loadHistory();
-    openDetail(incidentId, 'completed');
-  } else {
-    const data = await res.json();
-    const errMsg = typeof data.detail === 'string' ? data.detail : '보고서 생성에 실패했습니다.';
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${errMsg}</div>`;
+  try {
+    const res = await fetch(`/api/reports/${incidentId}/generated`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ report_type_id: sel.value, ai_provider: aiSel.value }),
+    });
+    if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
+    if (res.ok) {
+      closeModal('detailOverlay');
+      await loadHistory();
+      openDetail(incidentId, 'completed');
+    } else {
+      const data = await res.json();
+      const errMsg = typeof data.detail === 'string' ? data.detail : '보고서 생성에 실패했습니다.';
+      errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${errMsg}</div>`;
+    }
+  } catch (_) {
+    if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
+    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">네트워크 오류가 발생했습니다.</div>`;
   }
 }
 
@@ -1840,24 +1850,30 @@ async function generateTemplateReport(incidentId) {
   btn.disabled = true;
   btn.textContent = '생성 중...';
 
-  const res = await fetch(`/api/reports/${incidentId}/generated`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ report_type_id: typeId, ai_provider: provider, use_template_file: true }),
-  });
-  btn.disabled = false;
-  btn.textContent = origText;
-
-  if (res.ok) {
-    showToast('양식 보고서가 생성되었습니다.');
-    closeModal('detailOverlay');
-    await loadHistory();
-    openDetail(incidentId, 'completed');
-  } else {
-    const data = await res.json();
-    const msg = typeof data.detail === 'string' ? data.detail : '생성에 실패했습니다.';
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${msg}</div>`;
-    showToast(msg, 'error');
+  try {
+    const res = await fetch(`/api/reports/${incidentId}/generated`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report_type_id: typeId, ai_provider: provider, use_template_file: true }),
+    });
+    btn.disabled = false;
+    btn.textContent = origText;
+    if (res.ok) {
+      showToast('양식 보고서가 생성되었습니다.');
+      closeModal('detailOverlay');
+      await loadHistory();
+      openDetail(incidentId, 'completed');
+    } else {
+      const data = await res.json();
+      const msg = typeof data.detail === 'string' ? data.detail : '생성에 실패했습니다.';
+      errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${msg}</div>`;
+      showToast(msg, 'error');
+    }
+  } catch (_) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">네트워크 오류가 발생했습니다.</div>`;
+    showToast('네트워크 오류가 발생했습니다.', 'error');
   }
 }
 
@@ -2110,19 +2126,35 @@ function renderTemplateAnalysis(template) {
     return;
   }
   const a = template.analysis;
-  const reqs = (a.requirements || []).map(r =>
-    `<tr><td style="font-weight:500;padding:8px 12px;border-bottom:1px solid var(--border);">${escHtml(r.field)}</td>
-     <td style="color:var(--text-muted);padding:8px 12px;border-bottom:1px solid var(--border);">${escHtml(r.description || '')}</td></tr>`
-  ).join('');
+  const hasTableCell = (a.requirements || []).some(r => r.is_table_cell);
+  const reqs = (a.requirements || []).map(r => {
+    const tableTag = r.is_table_cell
+      ? `<span style="font-size:10px;background:rgba(99,102,241,.12);color:var(--accent);border:1px solid rgba(99,102,241,.3);border-radius:3px;padding:1px 5px;margin-left:5px;vertical-align:middle;">표</span>`
+      : '';
+    const fmtTag = r.input_format
+      ? `<div style="margin-top:4px;"><span style="font-size:11px;background:var(--surface-raised);border:1px solid var(--border);border-radius:3px;padding:1px 6px;color:var(--text-muted);">${escHtml(r.input_format)}</span></div>`
+      : '';
+    const guide = r.is_table_cell && r.table_fill_guide
+      ? `<div style="margin-top:6px;font-size:12px;color:var(--text-muted);padding:6px 8px;background:var(--surface-raised);border-left:2px solid var(--accent);border-radius:0 4px 4px 0;">${escHtml(r.table_fill_guide)}</div>`
+      : '';
+    return `<tr>
+      <td style="font-weight:500;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap;vertical-align:top;">
+        ${escHtml(r.field)}${tableTag}${fmtTag}
+      </td>
+      <td style="color:var(--text-muted);padding:8px 12px;border-bottom:1px solid var(--border);vertical-align:top;">
+        ${escHtml(r.description || '')}${guide}
+      </td>
+    </tr>`;
+  }).join('');
   body.innerHTML = `
-    ${a.purpose ? `<div class="analysis-value" style="margin-bottom:12px;">${escHtml(a.purpose)}</div>` : ''}
+    ${a.purpose ? `<div style="font-size:13px;color:var(--text);margin-bottom:12px;padding:8px 12px;background:var(--surface-raised);border-radius:6px;">${escHtml(a.purpose)}</div>` : ''}
     <div style="overflow-x:auto;">
       <table>
-        <thead><tr><th>항목</th><th>설명</th></tr></thead>
+        <thead><tr><th>항목 / 입력 형식</th><th>설명${hasTableCell ? ' / 표 작성 지침' : ''}</th></tr></thead>
         <tbody>${reqs || '<tr><td colspan="2" class="empty-state">추출된 항목이 없습니다.</td></tr>'}</tbody>
       </table>
     </div>
-    ${a.notes ? `<div style="margin-top:12px;font-size:13px;color:var(--text-muted);">${escHtml(a.notes)}</div>` : ''}`;
+    ${a.notes ? `<div style="margin-top:12px;font-size:12px;color:var(--text-muted);padding:8px 10px;border:1px solid var(--border);border-radius:6px;">${escHtml(a.notes)}</div>` : ''}`;
 }
 
 /** 종합 분석 문자열·배열·객체 필드를 읽기 좋은 HTML로 변환한다.
@@ -2146,6 +2178,23 @@ function renderSynthesisField(val) {
   }).join('<br>');
 }
 
+/** 종합 분석 삭제 확인 다이얼로그를 표시한다. */
+function confirmDeleteSynthesis() {
+  document.getElementById('deleteConfirmMsg').textContent = '종합 분석 히스토리를 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.';
+  const btn = document.getElementById('deleteConfirmBtn');
+  btn.onclick = async () => {
+    closeModal('deleteConfirmOverlay');
+    const res = await fetch(`/api/report-types/${currentTypeId}/synthesis`, { method: 'DELETE' });
+    if (res.ok) {
+      showToast('종합 분석이 삭제되었습니다.');
+      await openTypeDetail(currentTypeId);
+    } else {
+      showToast('삭제에 실패했습니다.', 'error');
+    }
+  };
+  document.getElementById('deleteConfirmOverlay').classList.add('open');
+}
+
 /** 종합 분석 섹션을 synthesisBody div에 렌더링한다.
  * @param {Object|null} latest - 최신 종합 분석
  * @param {Array} history - 히스토리
@@ -2155,11 +2204,14 @@ function renderSynthesis(latest, history) {
   const updatedEl = document.getElementById('synthesisUpdatedAt');
   const body = document.getElementById('synthesisBody');
 
+  const delBtn = document.getElementById('deleteSynthesisBtn');
   if (!latest) {
     if (updatedEl) updatedEl.textContent = '';
+    if (delBtn) delBtn.style.display = 'none';
     body.innerHTML = `<p style="color:var(--text-muted);font-size:13px;">완료 보고서의 종합 분석 반영 후 내용이 표시됩니다.</p>`;
     return;
   }
+  if (delBtn) delBtn.style.display = 'block';
 
   // 종합 분석 데이터 있을 때 섹션 자동 펼침
   const synthSection = document.getElementById('synthesisSection');
@@ -2179,36 +2231,49 @@ function renderSynthesis(latest, history) {
   }).join('');
 
 
-  let histHtml = '';
-  if (history.length > 1) {
-    histHtml = '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px;"><div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;">히스토리</div>';
-    history.slice(1).forEach(h => {
-      const dt = new Date(h.created_at);
-      const ds = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-      histHtml += `<div style="margin-bottom:8px;border:1px solid var(--border);border-radius:8px;overflow:hidden;">
-        <button onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'"
-          style="width:100%;background:var(--surface-raised);color:var(--text-muted);font-size:12px;padding:8px 12px;text-align:left;cursor:pointer;border:none;">▶ ${ds}</button>
-        <div style="display:none;padding:12px;font-size:13px;">
-          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">요약</div>
-          <div style="color:var(--text);margin-bottom:8px;">${escHtml(h.content.summary || '')}</div>
-          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">AI 지침</div>
-          <div style="color:var(--text);">${renderSynthesisField(h.content.ai_guidance)}</div>
-        </div>
-      </div>`;
-    });
-    histHtml += '</div>';
-  }
+  const fieldGuideHtml = (latest.field_guide || []).map(f => `
+    <tr>
+      <td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${escHtml(f.field||'')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);text-align:center;white-space:nowrap;">
+        <span style="font-size:11px;padding:2px 6px;border-radius:4px;background:${f.frequency==='필수'?'rgba(34,197,94,.15)':f.frequency==='권장'?'rgba(59,130,246,.15)':'rgba(100,116,139,.15)'};color:${f.frequency==='필수'?'var(--green)':f.frequency==='권장'?'var(--blue)':'var(--text-muted)'};">${escHtml(f.frequency||'')}</span>
+      </td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(f.writing_rule||'')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(f.add_condition||'-')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(f.omit_condition||'-')}</td>
+    </tr>`).join('');
+
+  const tableGuideHtml = (latest.table_guide || []).map(t => `
+    <div style="margin-bottom:8px;padding:8px 12px;background:var(--surface-raised);border-radius:6px;border:1px solid var(--border);">
+      <div style="font-weight:600;font-size:12px;margin-bottom:4px;">${escHtml(t.table_label||'')}</div>
+      <div style="font-size:12px;color:var(--text-muted);">${escHtml(t.format_rule||'')}</div>
+      ${t.row_expansion_rule ? `<div style="font-size:12px;color:var(--blue);margin-top:3px;">행 확장: ${escHtml(t.row_expansion_rule)}</div>` : ''}
+    </div>`).join('');
+
+  const wsHtml = (latest.writing_standards || []).map(s => `
+    <tr>
+      <td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${escHtml(s.aspect||'')}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text-muted);font-size:12px;">${escHtml(s.standard||'')}</td>
+    </tr>`).join('');
 
   body.innerHTML = `
     <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">요약</div>
     <div style="font-size:13px;color:var(--text);margin-bottom:14px;line-height:1.6;">${escHtml(latest.summary || '')}</div>
     ${latest.common_patterns ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">공통 장애 패턴</div>
     <div style="font-size:13px;color:var(--text);margin-bottom:14px;">${renderSynthesisField(latest.common_patterns) || '-'}</div>` : ''}
+    ${fieldGuideHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">항목 작성 가이드</div>
+    <div style="overflow-x:auto;margin-bottom:14px;"><table>
+      <thead><tr><th>항목</th><th>필수도</th><th>작성 규칙</th><th>추가 조건</th><th>생략 조건</th></tr></thead>
+      <tbody>${fieldGuideHtml}</tbody>
+    </table></div>` : ''}
+    ${tableGuideHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">표 작성 가이드</div>
+    <div style="margin-bottom:14px;">${tableGuideHtml}</div>` : ''}
+    ${wsHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">작성 기준</div>
+    <div style="overflow-x:auto;margin-bottom:14px;"><table>
+      <thead><tr><th>관점</th><th>기준</th></tr></thead>
+      <tbody>${wsHtml}</tbody>
+    </div>` : ''}
     <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">핵심 요구사항</div>
-    <div style="margin-bottom:14px;">${chips || '<span style="color:var(--text-muted);font-size:13px;">없음</span>'}</div>
-    ${latest.ai_guidance ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">AI 보고서 생성 지침</div>
-    <div style="font-size:13px;color:var(--text);margin-bottom:14px;">${renderSynthesisField(latest.ai_guidance)}</div>` : ''}
-    ${histHtml}`;
+    <div style="margin-bottom:14px;">${chips || '<span style="color:var(--text-muted);font-size:13px;">없음</span>'}</div>`;
 }
 
 /** 완료 보고서 목록을 completedReportList div에 렌더링한다.
@@ -2241,12 +2306,15 @@ function renderCompletedReports(reports, typeId, providers) {
       ? `<span style="background:var(--green-dim);border:1px solid rgba(21,128,61,.3);color:var(--green);font-size:11px;padding:2px 7px;border-radius:4px;">종합 분석 완료</span>`
       : (!r.is_mismatched ? `<span style="background:rgba(234,179,8,.1);border:1px solid rgba(234,179,8,.4);color:#b45309;font-size:11px;padding:2px 7px;border-radius:4px;">종합 분석 반영 필요</span>` : '');
 
-    const reqsFilled = (rc.requirements_filled || []).map(f =>
-      `<tr><td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
-       <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.value || '미입력')}</td></tr>`
+    const fieldWritingRules = (rc.field_writing_rules || []).map(f =>
+      `<tr>
+        <td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${escHtml(f.field)}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.content || '-')}</td>
+        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);font-size:12px;">${escHtml(f.writing_rule || '-')}</td>
+      </tr>`
     ).join('');
 
-    const tablePatternsHtml = (rc.table_fill_patterns || []).map(t =>
+    const tableWritingGuide = (rc.table_writing_guide || []).map(t =>
       `<div style="border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin-bottom:8px;">
         <div style="font-size:12px;font-weight:600;margin-bottom:4px;">${escHtml(t.table_label || '')}</div>
         ${t.columns?.length ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">열: ${t.columns.map(c => escHtml(c)).join(' | ')}</div>` : ''}
@@ -2256,18 +2324,26 @@ function renderCompletedReports(reports, typeId, providers) {
     ).join('');
 
     const addedFields = (rc.added_fields || []).map(f =>
-      `<tr><td style="font-weight:500;color:var(--accent);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
-       <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.reason || '')}</td></tr>`
+      `<tr>
+        <td style="font-weight:500;color:var(--accent);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
+        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.reason || '')}</td>
+        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);font-size:12px;">${escHtml(f.description || '')}</td>
+      </tr>`
     ).join('');
 
     const removedFields = (rc.removed_fields || []).map(f =>
-      `<tr><td style="font-weight:500;color:var(--amber);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
-       <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.reason || '')}</td></tr>`
+      `<tr>
+        <td style="font-weight:500;color:var(--amber);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
+        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.reason || '')}</td>
+        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);font-size:12px;">${escHtml(f.description || '')}</td>
+      </tr>`
     ).join('');
 
-    const futureReqs = (rc.future_requirements || []).map(f =>
-      `<tr><td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.field)}</td>
-       <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(f.description || '')}</td></tr>`
+    const writingStandards = (rc.writing_standards || []).map(s =>
+      `<tr>
+        <td style="font-weight:500;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${escHtml(s.aspect || '')}</td>
+        <td style="color:var(--text-muted);padding:6px 10px;border-bottom:1px solid var(--border);">${escHtml(s.standard || '')}</td>
+      </tr>`
     ).join('');
 
     const mismatchNote = r.is_mismatched
@@ -2276,43 +2352,82 @@ function renderCompletedReports(reports, typeId, providers) {
           ${a.mismatch_reason ? `<div style="color:var(--red);font-size:12px;margin-top:4px;">${escHtml(a.mismatch_reason)}</div>` : ''}
         </div>` : '';
 
-    const summarySection = (sm.brief || sm.incident_time || sm.report_date) ? `
-      <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">개요</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-        <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">오류 유형</div><div style="font-size:13px;">${escHtml(sm.error_type || '-')}</div></div>
-        <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">오류 발생 시각</div><div style="font-size:13px;">${escHtml(sm.incident_time || '-')}</div></div>
-        <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">보고일</div><div style="font-size:13px;">${escHtml(sm.report_date || '-')}</div></div>
-      </div>
-      ${sm.brief ? `<div style="font-size:13px;color:var(--text-muted);margin-bottom:12px;padding:8px 12px;background:var(--surface-raised);border-radius:6px;">${escHtml(sm.brief)}</div>` : ''}` : '';
+    const summarySection = (sm.brief || sm.incident_time || sm.report_date || sm.error_type) ? `
+      <div style="margin-bottom:12px;">
+        <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;">개요</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">오류 유형</div><div style="font-size:13px;">${escHtml(sm.error_type || '-')}</div></div>
+          <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">오류 발생 시각</div><div style="font-size:13px;">${escHtml(sm.incident_time || '-')}</div></div>
+          <div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">보고일</div><div style="font-size:13px;">${escHtml(sm.report_date || '-')}</div></div>
+        </div>
+        ${sm.brief ? `<div style="font-size:13px;color:var(--text-muted);padding:8px 12px;background:var(--surface-raised);border-radius:6px;">${escHtml(sm.brief)}</div>` : ''}
+      </div>` : '';
 
-    const errorAnalysisSection = (ea.cause || ea.solution) ? `
-      <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 6px;">오류 분석</div>
-      ${ea.cause ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">원인 및 내용</div><div style="font-size:13px;margin-bottom:8px;">${escHtml(ea.cause)}</div>` : ''}
-      ${ea.solution ? `<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">해결 방안 및 조치</div><div style="font-size:13px;margin-bottom:10px;">${escHtml(ea.solution)}</div>` : ''}` : '';
+    const hasEa = ea.direct_cause || ea.root_cause || ea.impact || ea.immediate_action || ea.prevention;
+    const errorAnalysisSection = hasEa ? `
+      <div style="border:1px solid var(--border);border-radius:8px;margin-bottom:10px;overflow:hidden;">
+        <div onclick="const b=this.nextElementSibling;const open=b.style.display!=='none';b.style.display=open?'none':'block';this.querySelector('.sa').textContent=open?'▶':'▼';"
+          style="display:flex;align-items:center;gap:6px;padding:9px 12px;cursor:pointer;background:var(--surface-raised);">
+          <span class="sa" style="font-size:10px;color:var(--text-muted);">▼</span>
+          <span style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em;">오류 분석</span>
+        </div>
+        <div style="padding:12px;">
+          ${ea.direct_cause ? `<div style="margin-bottom:10px;"><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">직접 원인</div><div style="font-size:13px;">${escHtml(ea.direct_cause)}</div></div>` : ''}
+          ${ea.root_cause ? `<div style="margin-bottom:10px;"><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">근본 원인</div><div style="font-size:13px;">${escHtml(ea.root_cause)}</div></div>` : ''}
+          ${ea.impact ? `<div style="margin-bottom:10px;"><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">영향도</div><div style="font-size:13px;">${escHtml(ea.impact)}</div></div>` : ''}
+          ${ea.immediate_action ? `<div style="margin-bottom:10px;"><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">즉시 조치</div><div style="font-size:13px;">${escHtml(ea.immediate_action)}</div></div>` : ''}
+          ${ea.prevention ? `<div><div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">재발 방지</div><div style="font-size:13px;">${escHtml(ea.prevention)}</div></div>` : ''}
+        </div>
+      </div>` : '';
 
-    const fieldDiffSection = (addedFields || removedFields) ? `
-      <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">항목 변경 내역</div>
-      <div style="overflow-x:auto;margin-bottom:10px;"><table>
-        <thead><tr><th>항목</th><th>추론 이유</th></tr></thead>
-        <tbody>
-          ${addedFields ? `<tr><td colspan="2" style="color:var(--accent);font-size:11px;padding:4px 8px;background:var(--surface-raised);">▲ 추가된 항목</td></tr>${addedFields}` : ''}
-          ${removedFields ? `<tr><td colspan="2" style="color:var(--amber);font-size:11px;padding:4px 8px;background:var(--surface-raised);">▼ 삭제된 항목</td></tr>${removedFields}` : ''}
-        </tbody>
-      </table></div>` : '';
+    const hasRc = rc.title_naming_rule || fieldWritingRules || tableWritingGuide || addedFields || removedFields || writingStandards;
+    const reportContentSection = hasRc ? `
+      <div style="border:1px solid var(--border);border-radius:8px;margin-bottom:10px;overflow:hidden;">
+        <div onclick="const b=this.nextElementSibling;const open=b.style.display!=='none';b.style.display=open?'none':'block';this.querySelector('.sa').textContent=open?'▶':'▼';"
+          style="display:flex;align-items:center;gap:6px;padding:9px 12px;cursor:pointer;background:var(--surface-raised);">
+          <span class="sa" style="font-size:10px;color:var(--text-muted);">▶</span>
+          <span style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em;">보고서 내용</span>
+        </div>
+        <div style="display:none;padding:12px;">
+          ${rc.title_naming_rule ? `<div style="margin-bottom:12px;"><div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:4px;">제목 네이밍 규칙</div><div style="font-size:13px;">${escHtml(rc.title_naming_rule)}</div></div>` : ''}
+          ${fieldWritingRules ? `<div style="margin-bottom:12px;">
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:6px;">항목별 작성 규칙</div>
+            <div style="overflow-x:auto;"><table>
+              <thead><tr><th>항목</th><th>실제 작성 내용</th><th>작성 규칙</th></tr></thead>
+              <tbody>${fieldWritingRules}</tbody>
+            </table></div>
+          </div>` : ''}
+          ${tableWritingGuide ? `<div style="margin-bottom:12px;">
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:6px;">표 작성 가이드</div>
+            ${tableWritingGuide}
+          </div>` : ''}
+          ${(addedFields || removedFields) ? `<div style="margin-bottom:12px;">
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:6px;">항목 변경 내역</div>
+            <div style="overflow-x:auto;"><table>
+              <thead><tr><th>항목</th><th>이유</th><th>작성 기준</th></tr></thead>
+              <tbody>
+                ${addedFields ? `<tr><td colspan="3" style="color:var(--accent);font-size:11px;padding:4px 8px;background:var(--surface-raised);">▲ 추가된 항목</td></tr>${addedFields}` : ''}
+                ${removedFields ? `<tr><td colspan="3" style="color:var(--amber);font-size:11px;padding:4px 8px;background:var(--surface-raised);">▼ 삭제된 항목</td></tr>${removedFields}` : ''}
+              </tbody>
+            </table></div>
+          </div>` : ''}
+          ${writingStandards ? `<div>
+            <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-bottom:6px;">작성 기준</div>
+            <div style="overflow-x:auto;"><table>
+              <thead><tr><th>관점</th><th>기준</th></tr></thead>
+              <tbody>${writingStandards}</tbody>
+            </table></div>
+          </div>` : ''}
+        </div>
+      </div>` : '';
 
-    const futureReqSection = futureReqs ? `
-      <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">추후 보고서 작성 요구사항</div>
-      <div style="overflow-x:auto;margin-bottom:10px;"><table>
-        <thead><tr><th>항목</th><th>작성 기준</th></tr></thead>
-        <tbody>${futureReqs}</tbody>
-      </table></div>` : '';
-
+    const _synthAutoOpt = providers.length === 1 ? '' : '<option value="">AI 선택</option>';
     const provOpts = providers.map(p => `<option value="${p}">${providerLabel(p)}</option>`).join('');
     let synthControls = '';
     if (!r.is_mismatched && !r.is_synthesized) {
       synthControls = `<div style="display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
         <select id="synthAi_${r.id}" style="flex:1;padding:6px 10px;font-size:13px;">
-          <option value="">AI 선택</option>${provOpts}
+          ${_synthAutoOpt}${provOpts}
         </select>
         <button class="btn-primary"
           style="white-space:nowrap;padding:6px 14px;font-size:13px;"
@@ -2340,17 +2455,7 @@ function renderCompletedReports(reports, typeId, providers) {
         ${mismatchNote}
         ${summarySection}
         ${errorAnalysisSection}
-        ${reqsFilled ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">작성된 항목</div>
-          <div style="overflow-x:auto;margin-bottom:10px;"><table>
-            <thead><tr><th>항목</th><th>내용</th></tr></thead>
-            <tbody>${reqsFilled}</tbody>
-          </table></div>` : ''}
-        ${tablePatternsHtml ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 4px;">표 작성 패턴</div>${tablePatternsHtml}` : ''}
-        ${fieldDiffSection}${futureReqSection}
-        ${rc.title_naming_rule ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">제목 네이밍 룰</div>
-          <div style="font-size:13px;margin-bottom:10px;">${escHtml(rc.title_naming_rule)}</div>` : ''}
-        ${rc.ai_reference ? `<div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;">AI 참고 내용</div>
-          <div style="font-size:13px;margin-bottom:12px;">${escHtml(rc.ai_reference)}</div>` : ''}
+        ${reportContentSection}
         ${synthControls}
       </div>
     </div>`;
@@ -2571,23 +2676,33 @@ async function submitCompletedReport() {
 
       // 분석 성공 시 종합 분석 반영 여부 확인
       const newReportId = data.id;
-      document.getElementById('synthConfirmBtn').onclick = async () => {
-        closeModal('synthConfirmOverlay');
-        // 타입 상세 뷰의 종합 분석 반영 버튼을 찾아 자동 클릭하는 대신 직접 API 호출
-        const res2 = await fetch(`/api/completed-reports/${newReportId}/synthesize`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ai_provider: aiProvider }),
-        });
-        const d2 = await res2.json();
-        if (res2.ok) {
-          showToast('종합 분석이 반영되었습니다.');
-          openTypeDetail(currentTypeId);
-          loadReportTypes();
-        } else {
-          const det = d2.detail;
-          const msg = typeof det === 'object' ? `${det.message}\n${det.error_type}: ${det.error}` : (det || '종합 분석 반영에 실패했습니다.');
-          alert(`종합 분석 반영 실패\n\n${msg}`);
+      const _scBtn = document.getElementById('synthConfirmBtn');
+      _scBtn.disabled = false;
+      _scBtn.textContent = '반영';
+      _scBtn.onclick = async () => {
+        const confirmBtn = document.getElementById('synthConfirmBtn');
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = '반영 중...';
+        try {
+          const res2 = await fetch(`/api/completed-reports/${newReportId}/synthesize`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ai_provider: aiProvider }),
+          });
+          const d2 = await res2.json();
+          closeModal('synthConfirmOverlay');
+          if (res2.ok) {
+            showToast('종합 분석이 반영되었습니다.');
+            await openTypeDetail(currentTypeId);
+            loadReportTypes();
+          } else {
+            const det = d2.detail;
+            const msg = typeof det === 'object' ? `${det.message}\n${det.error_type}: ${det.error}` : (det || '종합 분석 반영에 실패했습니다.');
+            showToast(msg, 'error');
+          }
+        } catch (_) {
+          closeModal('synthConfirmOverlay');
+          showToast('네트워크 오류가 발생했습니다.', 'error');
         }
       };
       document.getElementById('synthConfirmOverlay').classList.add('open');

@@ -5,7 +5,6 @@ python-multipart==0.0.29
 anthropic==0.102.0
 groq==0.25.0
 python-docx==1.2.0
-openpyxl==3.1.5
 # v2 추가
 boto3==1.43.9
 cryptography>=46.0.7
