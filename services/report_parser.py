@@ -58,16 +58,20 @@ class ReportParser:
             if tag == "p":
                 texts.append(Paragraph(element, doc).text)
             elif tag == "tbl":
+                # 표 행을 ||| 구분 한 줄로 출력 — ReportFileGenerator와 동일 포맷 유지
+                # 전체 셀을 미리 수집하여 _Cell GC로 인한 id() 재사용 방지
                 table = Table(element, doc)
+                all_rows = [list(row.cells) for row in table.rows]
                 seen = set()
-                for row in table.rows:
-                    for cell in row.cells:
+                for row_cells in all_rows:
+                    row_texts = []
+                    for cell in row_cells:
                         cid = id(cell._tc)
                         if cid in seen:
                             continue
                         seen.add(cid)
-                        for para in cell.paragraphs:
-                            texts.append(para.text)
+                        row_texts.append(" ".join(p.text for p in cell.paragraphs).strip())
+                    texts.append("|||".join(row_texts))
         return texts
 
     def _parse_text(self, content: bytes) -> str:

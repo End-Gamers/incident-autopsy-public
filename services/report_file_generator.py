@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import io
+import re
+
+# 표 행에서 날짜·시간 포맷 플레이스홀더 패턴 (AI가 재생성하는 원본 포맷 문자열)
+_CELL_PLACEHOLDER_RE = re.compile(r"'YY\.MM\.DD\.|hh:mm\.")
 
 
 class ReportFileGenerator:
@@ -30,6 +34,7 @@ class ReportFileGenerator:
 
     def _fill_docx_template(self, template_bytes: bytes, content: str) -> bytes:
         """원본 .docx 템플릿의 단락 서식을 유지하면서 텍스트를 교체한다.
+        멀티컬럼 표에서 데이터 행이 템플릿 행보다 많으면 행을 자동으로 추가한다.
 
         Args:
             template_bytes: 원본 양식 .docx 파일 바이트
@@ -37,56 +42,130 @@ class ReportFileGenerator:
         Returns:
             서식 보존된 .docx 파일 바이트
         """
+        import copy
         from docx import Document
         from docx.text.paragraph import Paragraph
         from docx.table import Table
 
         doc = Document(io.BytesIO(template_bytes))
-        filled_lines = iter(content.split("\n"))
+        # peek-ahead를 위해 리스트+인덱스 방식 사용
+        lines = content.split("\n")
+        pos = 0
+
+        def _next():
+            nonlocal pos
+            val = lines[pos] if pos < len(lines) else None
+            pos += 1
+            return val
+
+        def _peek():
+            return lines[pos] if pos < len(lines) else None
+
+        def _is_real_data_line(line):
+            """||| 포함이고 플레이스홀더가 없는 실제 데이터 행인지 확인한다."""
+            return line is not None and "|||" in line and not _CELL_PLACEHOLDER_RE.search(line)
+
+        def _is_bullet_line(text: str) -> bool:
+            """'- '로 시작하는 불릿 항목 줄인지 확인한다."""
+            s = text.lstrip()
+            return s.startswith("- ") or s == "-"
+
+        def _is_separator_line(text: str) -> bool:
+            """━─= 등 구분 문자로만 이루어진 구분선 줄인지 확인한다."""
+            s = text.strip()
+            return len(s) > 5 and all(c in "━─=─" for c in s)
+
+        def _fill_row_cells(row_cells, line, seen):
+            """셀 목록과 ||| 구분 행으로 셀 텍스트를 채운다."""
+            cell_values = line.split("|||") if "|||" in line else [line]
+            unique = []
+            for cell in row_cells:
+                cid = id(cell._tc)
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                unique.append(cell)
+            for i, cell in enumerate(unique):
+                value = cell_values[i] if i < len(cell_values) else ""
+                for j, para in enumerate(cell.paragraphs):
+                    self._replace_para_text(para, value if j == 0 else "")
+
         body = doc.element.body
+        # 가장 최근 처리된 '- ' 불릿 단락 요소 (슬롯 부족 시 복제용)
+        prev_bullet_elem = None
 
         for element in list(body):
             tag = element.tag.split("}")[-1] if "}" in element.tag else element.tag
             if tag == "p":
                 para = Paragraph(element, doc)
-                line = next(filled_lines, None)
+                tmpl_text = para.text
+                is_tmpl_bullet = _is_bullet_line(tmpl_text)
+                line = _next()
+
+                # 템플릿 단락이 불릿이 아닌데 AI 줄이 불릿이면:
+                # 이전 불릿 단락을 복제하여 오버플로우 항목을 삽입한다
+                if not is_tmpl_bullet and prev_bullet_elem is not None:
+                    while line is not None and _is_bullet_line(line):
+                        new_elem = copy.deepcopy(prev_bullet_elem)
+                        element.addprevious(new_elem)
+                        self._replace_para_text(Paragraph(new_elem, doc), line)
+                        line = _next()
+
+                # 템플릿 단락에 내용이 있는데 AI 줄이 비어 있으면:
+                # AI가 섹션 사이에 삽입한 빈 줄을 건너뛰고 실제 내용 줄을 찾는다
+                if line is not None and line.strip() == '' and tmpl_text.strip() != '':
+                    while line is not None and line.strip() == '':
+                        line = _next()
+
+                # 템플릿이 구분선이 아닌데 AI 줄이 구분선이면 건너뜀
+                # (AI가 양식에 없는 섹션 구분선을 추가 삽입하는 경우)
+                if (
+                    line is not None
+                    and _is_separator_line(line)
+                    and not _is_separator_line(tmpl_text)
+                ):
+                    while line is not None and _is_separator_line(line):
+                        line = _next()
+
+                # 템플릿이 불릿인 경우 복제 기준 요소로 기록
+                if is_tmpl_bullet:
+                    prev_bullet_elem = element
+
                 if line is not None:
                     self._replace_para_text(para, line)
             elif tag == "tbl":
+                # ||| 구분 행 단위로 셀을 채운다 — report_parser와 동일 포맷
+                # 전체 셀을 미리 수집하여 _Cell GC로 인한 id() 재사용 방지
                 table = Table(element, doc)
+                all_rows = [list(row.cells) for row in table.rows]
+                is_multi_col = (
+                    len({id(c._tc) for c in all_rows[0]}) > 1
+                    if all_rows else False
+                )
                 seen = set()
-                row_texts = []
-
-                for row in table.rows:
-                    unique_cells = []
-                    for cell in row.cells:
-                        cid = id(cell._tc)
-                        if cid in seen:
-                            continue
-                        seen.add(cid)
-                        unique_cells.append(cell)
-
-                    cell_texts = []
-                    for cell in unique_cells:
-                        parts = []
-                        for _ in cell.paragraphs:
-                            line = next(filled_lines, None)
-                            if line is not None:
-                                parts.append(line)
-                        cell_texts.append(" ".join(p for p in parts if p.strip()))
-
-                    non_empty = [t for t in cell_texts if t.strip()]
-                    if not non_empty:
-                        continue
-                    if len(non_empty) == 1:
-                        row_texts.append(non_empty[0])
+                for row_cells in all_rows:
+                    if is_multi_col:
+                        # 멀티컬럼 표: ||| 없는 줄과 플레이스홀더 포함 줄을 건너뛰고 실제 데이터 행 사용
+                        line = _next()
+                        while line is not None and not _is_real_data_line(line):
+                            line = _next()
                     else:
-                        row_texts.append(f"{non_empty[0]}: {' '.join(non_empty[1:])}")
+                        line = _next()
+                    if line is None:
+                        break
+                    _fill_row_cells(row_cells, line, seen)
 
-                idx = list(body).index(element)
-                body.remove(element)
-                for i, text in enumerate(row_texts):
-                    body.insert(idx + i, self._make_plain_para(text))
+                # 표 행보다 이벤트가 많으면 행을 추가하여 채운다
+                if is_multi_col:
+                    while _is_real_data_line(_peek()):
+                        line = _next()
+                        new_row = table.add_row()
+                        new_row_cells = list(new_row.cells)
+                        cell_values = line.split("|||")
+                        for i, cell in enumerate(new_row_cells):
+                            value = cell_values[i] if i < len(cell_values) else ""
+                            for j, para in enumerate(cell.paragraphs):
+                                self._replace_para_text(para, value if j == 0 else "")
 
         buf = io.BytesIO()
         doc.save(buf)

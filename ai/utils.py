@@ -89,18 +89,56 @@ def build_analyze_prompt(log_content: str, all_type_requirements: list | None) -
     return base
 
 
+def _preprocess_template_for_ai(template_text: str) -> str:
+    """표 셀 플레이스홀더를 AI가 명확히 채울 수 있도록 변환한다.
+    날짜(`'YY.MM.DD.`), 시간(`hh:mm.`) 플레이스홀더가 있는 행만 변환하며,
+    빈 셀에는 [내용] 표시를 추가하여 AI가 채워야 함을 명시한다.
+
+    Args:
+        template_text: 보고서 양식 텍스트 (||| 구분 형식 포함)
+    Returns:
+        AI 프롬프트용 변환된 템플릿 텍스트
+    """
+    lines = []
+    for line in template_text.split("\n"):
+        if "|||" not in line:
+            lines.append(line)
+            continue
+        cells = line.split("|||")
+        has_placeholder = any(
+            re.match(r"'YY\.MM\.DD\.", c.strip()) or re.match(r"hh:mm\.", c.strip())
+            for c in cells
+        )
+        if not has_placeholder:
+            lines.append(line)
+            continue
+        new_cells = []
+        for cell in cells:
+            s = cell.strip()
+            if re.match(r"'YY\.MM\.DD\.", s):
+                new_cells.append("[날짜입력]")
+            elif re.match(r"hh:mm\.", s):
+                new_cells.append("[시간입력]")
+            elif not s:
+                new_cells.append("[경과내용입력]")
+            else:
+                new_cells.append(cell)
+        lines.append("|||".join(new_cells))
+    return "\n".join(lines)
+
+
 def build_fill_report_prompt(
     template_text: str, analysis_result: dict,
-    ai_guidance: str = "", type_id: str = "",
+    synthesis: dict | None = None, type_id: str = "",
     similar_report: dict | None = None,
 ) -> str:
     """보고서 양식과 분석 결과를 받아 AI 채우기 프롬프트를 생성한다.
-    종합 분석 지침, 기추출 항목, 유사 완료 보고서를 함께 참조한다.
+    종합 분석 전체(ai_guidance, common_patterns, key_requirements), 기추출 항목, 유사 완료 보고서를 함께 참조한다.
 
     Args:
         template_text: 보고서 양식 텍스트
         analysis_result: 로그 분석 결과 딕셔너리
-        ai_guidance: 종합 분석에서 추출한 보고서 작성 지침 (선택)
+        synthesis: 종합 분석 딕셔너리 (ai_guidance, common_patterns, key_requirements, summary 활용, 선택)
         type_id: 생성 대상 보고서 타입 UUID (report_fields 필터링용, 선택)
         similar_report: 유사 완료 보고서 {"analysis": dict, "report_text": str, "filename": str} (선택)
     Returns:
@@ -118,10 +156,22 @@ def build_fill_report_prompt(
     components = ar.get("affected_components") or []
     components_text = ", ".join(components) if isinstance(components, list) else str(components)
 
-    guidance_section = f"""
-[보고서 작성 지침 - 과거 사례 종합 분석 기반]
-{ai_guidance}
-""" if ai_guidance else ""
+    # 종합 분석의 모든 필드를 활용해 작성 지침 섹션 구성
+    guidance_section = ""
+    if synthesis:
+        parts = []
+        if synthesis.get("ai_guidance"):
+            parts.append(f"[보고서 작성 지침]\n{synthesis['ai_guidance']}")
+        key_reqs = synthesis.get("key_requirements") or []
+        if key_reqs:
+            reqs_lines = "\n".join(
+                f"  - {r['field']}: {r.get('description', '')}"
+                for r in key_reqs if isinstance(r, dict)
+            )
+            if reqs_lines:
+                parts.append(f"[핵심 항목 작성 기준 — 로그에서 추출해야 할 정보]\n{reqs_lines}")
+        if parts:
+            guidance_section = "\n[종합 분석 기반 작성 지침 - 과거 사례 누적]\n" + "\n\n".join(parts) + "\n"
 
     # 로그 분석 시 기추출된 해당 타입의 report_fields
     pre_filled = [
@@ -167,6 +217,15 @@ def build_fill_report_prompt(
         if ref_lines:
             similar_section = "\n[유사 완료 보고서 참조 - 동일/유사 오류 타입의 가장 최근 사례]\n" + "\n".join(ref_lines) + "\n"
 
+    # 분석 결과의 발생 시각에서 날짜 예시 추출 (YYYY-MM-DD HH:MM 형식 가정)
+    incident_time_str = ar.get('incident_time') or ''
+    date_example = "26.MM.DD."
+    time_example = "HH:MM"
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})\s*(\d{2}:\d{2})?", incident_time_str)
+    if m:
+        date_example = f"{m.group(1)[2:]}.{m.group(2)}.{m.group(3)}."
+        time_example = m.group(4) or "HH:MM"
+
     return f"""당신은 IT 장애 분석 보고서 작성 전문가입니다.
 아래 AI 분석 결과를 바탕으로 보고서 양식의 각 항목을 채워 완성된 보고서를 작성해주세요.
 보고서 작성(보고) 날짜는 오늘({today})로 넣어주세요.
@@ -184,29 +243,38 @@ def build_fill_report_prompt(
 영향 컴포넌트: {components_text or '-'}
 재발 방지 권고: {ar.get('recommendation') or '-'}
 {pre_filled_section}{similar_section}
+★ 양식 단락 순서·슬롯 수 엄수 (최우선 규칙):
+양식의 각 줄(슬롯)과 출력 줄은 반드시 1:1 대응해야 합니다.
+
+[순서 규칙] 양식의 위→아래 순서를 절대 바꾸지 마세요.
+  예: 양식에 `1) `, `2) `, `① `, `② ` 순이면 출력도 반드시 이 순서:
+  올바름)  1) [요약A]  /  2) [요약B]  /  ① [요약C]  /  ② [요약D]
+  금지)    1) [요약A]  /  ① [하위항목]  /  ② [하위항목]  /  2) [요약B]  ← 계층화 금지
+
+[슬롯 수 규칙] 양식에 `- ` 슬롯이 1개이면 출력도 1줄만. 내용이 많으면 한 줄에 요약.
+  예: `- ` 슬롯 1개 → `- 원인1, 원인2, 원인3 (요약)` 처럼 한 줄로.
+  금지) `- ` 줄을 여러 개 출력하는 것 ← 슬롯 수를 절대 초과하지 마세요.
+
+[추가 줄 금지] 양식에 없는 빈 줄·구분선(━─)을 섹션 사이에 삽입하지 마세요.
+
+★ 표 작성 규칙 — 아래 양식 처리 전 반드시 적용:
+1. 양식에서 `|||`로 구분된 줄은 표의 행(row)입니다. 출력 시 `|||` 구분자를 반드시 유지하세요.
+2. 표 행 앞에 설명 줄을 절대 삽입하지 마세요.
+3. `[날짜입력]`·`[시간입력]`·`[경과내용입력]` 은 반드시 실제 값으로 교체하세요. 플레이스홀더 텍스트를 그대로 출력하지 마세요.
+   - `[날짜입력]` → {date_example} 형식의 실제 날짜
+   - `[시간입력]` → {time_example} 형식의 실제 시간
+   - `[경과내용입력]` → 해당 시점의 이벤트 내용
+   - 예: `[날짜입력]|||[시간입력]|||[경과내용입력]` → `{date_example}|||{time_example}|||[오류발생] JdbcSQL 오류 발생`
+4. 데이터가 행 수보다 많으면 마지막 행에 요약하세요. 행을 절대 추가하지 마세요.
+
 [보고서 양식]
-{template_text}
+{_preprocess_template_for_ai(template_text)}
 
 위 양식의 각 항목을 분석 결과를 근거로 최대한 채워 완성된 보고서만 반환해주세요.
 
-★ 구조 규칙 (최우선, 반드시 준수):
-- 양식 텍스트의 각 줄은 문서의 단락 또는 표 셀 단락에 1:1 대응됩니다. 줄 수와 순서를 절대 변경하지 마세요.
-- 표(테이블) 데이터를 마크다운 표 형식(| 기호로 열 구분)으로 절대 변환하지 마세요. 각 셀의 내용은 독립된 줄로 그대로 반환하세요.
-- 표 구조: 각 행에서 첫 번째 셀은 항목 레이블(예: "담당자", "조치일시")이고, 두 번째 셀부터 해당 항목의 데이터를 채웁니다. 레이블 텍스트는 절대 수정하지 마세요.
-- 표의 데이터 셀에 이미 내용이 있는 경우(예: "홍길동", "YYYY-MM-DD HH:MM", "팀장") 이는 입력 형식 참조용 예시입니다. 동일한 형식으로 실제 분석 결과 데이터를 채워 넣으세요. 채울 실제 데이터가 없으면 빈 줄로 두세요. 예시 텍스트를 그대로 남기지 마세요.
-- 채울 수 있는 데이터가 없는 표 행의 데이터 셀은 빈 줄로 두세요. 억측하여 임의로 채우지 마세요.
-- 공백·들여쓰기·줄 간격 등 기존 텍스트의 형식을 그대로 유지하세요.
+★ 절대 금지:
+- AI 분석 과정·방법론에 대한 설명, 괄호 주석, 부연 설명을 보고서에 포함하지 마세요.
+- 마크다운 표 형식(| 기호)으로 절대 변환하지 마세요.
+- 확인되지 않은 내용은 해당 칸을 빈 상태로 두세요.
 
-★ 절대 금지 (보고서 내용 오염 방지):
-- AI 분석 과정·방법론에 대한 설명을 보고서에 절대 포함하지 마세요.
-- 날짜 불일치, 데이터 부재 등에 대한 괄호 주석이나 부연 설명을 추가하지 마세요. 예: "(보고 날짜가 장애 발생일과 상이하나...)", "(로그에서 확인 불가)", "(AI 분석 기준)"
-- 확인되지 않은 내용은 해당 칸을 빈 상태로 두세요. 설명 문장을 채워 넣지 마세요.
-
-반드시 아래 규칙도 따르세요:
-1. 양식의 구조, 형식, 레이아웃을 최대한 그대로 유지하세요. 항목 제목이나 표 구조를 임의로 변경하지 마세요.
-2. 보고서에 제목 항목이 있다면 이번 장애의 구체적인 시스템명과 오류 내용을 담은 짧은 제목을 생성하세요. 날짜·연도·기간은 절대 포함하지 마세요. "오류 경과 보고", "장애 보고서" 같은 일반적인 표현은 사용하지 마세요. [] 괄호는 사용하지 마세요. 예: "결제 서비스 카드 승인 타임아웃", "공통 UC 모듈 전기차 보험료 과다산출"
-2-1. 보고서 양식에 "제목"이라는 플레이스홀더 텍스트가 있다면(예: 셀에 "제목" 한 단어만 있는 경우), 그 텍스트를 생성된 실제 제목으로 교체하세요.
-3. 분석 결과에서 확인할 수 없는 항목은 해당 칸을 빈 상태로 두세요. "-"나 임의의 내용을 채워넣지 마세요.
-4. 유사 사례에서 추가된 항목이 있으면, 이번 보고서 내용과 관련이 있을 경우 동일하게 추가하세요.
-5. 유사 사례에서 삭제된 항목이 있으면, 이번 보고서에서도 불필요하다고 판단될 경우 생략하세요.
-6. 설명이나 추가 텍스트 없이 완성된 보고서 텍스트만 반환하세요."""
+설명이나 추가 텍스트 없이 완성된 보고서 텍스트만 반환하세요."""

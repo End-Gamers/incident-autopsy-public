@@ -274,6 +274,10 @@ def generate_report(report_id: str, body: GenerateReportBody):
     ai_provider = body.ai_provider or incident.get("ai_provider", "")
     api_key = settings_service.get_api_key(ai_provider) if ai_provider else None
 
+    # 종합 분석 조회 — 보고서 작성 지침·공통 패턴·핵심 항목 기준으로 활용
+    synthesis_list = db.get_synthesis_history(body.report_type_id)
+    synthesis = synthesis_list[0]["content"] if synthesis_list else None
+
     # 양식 파일 기반 생성 시 실제 파일 바이트를 파싱해서 사용
     if body.use_template_file:
         tpl_data = db.get_template_bytes(body.report_type_id)
@@ -283,7 +287,8 @@ def generate_report(report_id: str, body: GenerateReportBody):
         if not ai_provider or not api_key:
             raise HTTPException(status_code=422, detail="양식 보고서 생성에는 AI 선택이 필요합니다.")
         content = ai_dispatcher.dispatch_fill_report(
-            ai_provider, template_text, analysis_result, api_key
+            ai_provider, template_text, analysis_result, api_key,
+            synthesis=synthesis, type_id=body.report_type_id,
         )
         # 실제 파일 포맷(docx)으로 변환
         file_mime = tpl_data["file_mime"]
@@ -303,7 +308,8 @@ def generate_report(report_id: str, body: GenerateReportBody):
         if ai_provider and api_key and template_text:
             try:
                 content = ai_dispatcher.dispatch_fill_report(
-                    ai_provider, template_text, analysis_result, api_key
+                    ai_provider, template_text, analysis_result, api_key,
+                    synthesis=synthesis, type_id=body.report_type_id,
                 )
             except Exception:
                 content = report_generator.generate(
