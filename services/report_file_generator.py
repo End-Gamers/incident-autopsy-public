@@ -214,7 +214,6 @@ class ReportFileGenerator:
 
         r0 = para.runs[0]
         r0.text = new_text
-        r0.font.size = None
         if is_new_content:
             r0.font.bold = False
         for run in para.runs[1:]:
