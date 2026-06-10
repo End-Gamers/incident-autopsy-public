@@ -147,7 +147,8 @@ def build_fill_report_prompt(
     today = datetime.now().strftime("%Y-%m-%d")
     ar = analysis_result
 
-    action_items = ar.get("action_items") or []
+    # action_items(구형) → priority_actions(신형) 폴백
+    action_items = ar.get("action_items") or ar.get("priority_actions") or []
     if isinstance(action_items, list):
         action_items_text = "\n".join(f"  {i+1}. {item}" for i, item in enumerate(action_items))
     else:
@@ -168,10 +169,14 @@ def build_fill_report_prompt(
                 if not isinstance(f, dict):
                     continue
                 line = f"  - [{f['field']}] ({f.get('frequency','')})\n    작성규칙: {f.get('writing_rule','')}"
-                if f.get("add_condition"):
-                    line += f"\n    추가조건: {f['add_condition']}"
-                if f.get("omit_condition"):
-                    line += f"\n    생략조건: {f['omit_condition']}"
+                ac = f.get("add_condition")
+                if ac:
+                    ac_text = " / ".join(ac) if isinstance(ac, list) else str(ac)
+                    line += f"\n    추가조건: {ac_text}"
+                oc = f.get("omit_condition")
+                if oc:
+                    oc_text = " / ".join(oc) if isinstance(oc, list) else str(oc)
+                    line += f"\n    생략조건: {oc_text}"
                 fg_lines.append(line)
             if fg_lines:
                 parts.append("[항목별 작성 가이드]\n" + "\n".join(fg_lines))
@@ -267,11 +272,17 @@ def build_fill_report_prompt(
         if ref_lines:
             similar_section = "\n[유사 완료 보고서 참조 - 동일/유사 오류 타입의 가장 최근 사례]\n" + "\n".join(ref_lines) + "\n"
 
-    # 분석 결과의 발생 시각에서 날짜 예시 추출 (YYYY-MM-DD HH:MM 형식 가정)
+    # 발생 시각 추출 — incident_time(구형) 우선, 없으면 evidence/cause에서 타임스탬프 패턴 검색
     incident_time_str = ar.get('incident_time') or ''
+    if not incident_time_str:
+        for _field in ('evidence', 'cause'):
+            _m = re.search(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}", ar.get(_field) or '')
+            if _m:
+                incident_time_str = _m.group(0)
+                break
     date_example = "26.MM.DD."
     time_example = "HH:MM"
-    m = re.match(r"(\d{4})-(\d{2})-(\d{2})\s*(\d{2}:\d{2})?", incident_time_str)
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})[\sT](\d{2}:\d{2})?", incident_time_str)
     if m:
         date_example = f"{m.group(1)[2:]}.{m.group(2)}.{m.group(3)}."
         time_example = m.group(4) or "HH:MM"
@@ -280,11 +291,14 @@ def build_fill_report_prompt(
 아래 AI 분석 결과를 바탕으로 보고서 양식의 각 항목을 채워 완성된 보고서를 작성해주세요.
 보고서 작성(보고) 날짜는 오늘({today})로 넣어주세요.
 {guidance_section}
+[작성 지침]
+- 보고서 제목은 기술 용어 없이 비개발자도 이해할 수 있는 평이한 언어로 작성하세요.
+- 사실(로그·분석 결과에 명시된 정보)과 추론을 절대 혼용하지 마세요. AI 분석 결과에 없는 정보(건수·시각·경위·처리 결과 등)는 추측으로 채우지 말고 해당 칸을 비워두세요.
 [AI 분석 결과]
-오류 케이스: {ar.get('error_type') or '-'}
+제목: {ar.get('title') or ar.get('error_type') or '-'}
+요약: {ar.get('summary') or '-'}
 심각도: {ar.get('severity') or '-'}
-발생 위치: {ar.get('error_location') or '-'}
-추정 발생 시각: {ar.get('incident_time') or '-'}
+추정 발생 시각: {incident_time_str or '-'}
 장애 원인: {ar.get('cause') or '-'}
 원인 근거: {ar.get('evidence') or '-'}
 즉시 조치 사항:
@@ -292,7 +306,6 @@ def build_fill_report_prompt(
 영향 범위: {ar.get('impact') or '-'}
 영향 컴포넌트: {components_text or '-'}
 재발 방지 권고: {ar.get('recommendation') or '-'}
-{pre_filled_section}{similar_section}
 ★ 양식 단락 순서·슬롯 수 엄수 (최우선 규칙):
 양식의 각 줄(슬롯)과 출력 줄은 반드시 1:1 대응해야 합니다.
 
@@ -325,6 +338,7 @@ def build_fill_report_prompt(
 ★ 절대 금지:
 - AI 분석 과정·방법론에 대한 설명, 괄호 주석, 부연 설명을 보고서에 포함하지 마세요.
 - 마크다운 표 형식(| 기호)으로 절대 변환하지 마세요.
-- 확인되지 않은 내용은 해당 칸을 빈 상태로 두세요.
+- 분석 결과에 없는 정보를 추론·가정으로 채우지 마세요. 해당 항목은 공란으로 두세요.
+- 건수·시각·경위·처리 결과 등 수치·사실 항목은 분석 결과에 명시된 경우에만 기재하세요.
 
 설명이나 추가 텍스트 없이 완성된 보고서 텍스트만 반환하세요."""
