@@ -242,3 +242,25 @@ class BedrockClient(BaseAIClient):
                 messages.append({"role": "user", "content": tool_results})
 
         return extract_json(raw)
+
+    def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
+        """Bedrock Converse API로 보고서 양식을 채워 완성 보고서를 반환한다.
+
+        Args:
+            template_text: 보고서 양식 텍스트
+            analysis_result: 로그 분석 결과 딕셔너리
+            synthesis: 종합 분석 딕셔너리 (선택)
+            type_id: 보고서 타입 UUID (선택)
+            similar_report: 유사 완료 보고서 정보 (선택)
+        Returns:
+            AI가 채운 완성 보고서 텍스트
+        """
+        from ai.utils import build_fill_report_prompt
+        prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+        converse_kwargs = {
+            "modelId": _MODEL_ID,
+            "inferenceConfig": {"maxTokens": 4096},
+        }
+        messages = [{"role": "user", "content": [{"text": prompt}]}]
+        response = self._call_converse(converse_kwargs, messages)
+        return response["output"]["message"]["content"][0]["text"].strip()

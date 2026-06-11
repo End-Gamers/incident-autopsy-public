@@ -274,18 +274,19 @@ SYNTHESIS_PROMPT_PART3 = _SYNTHESIS_CONTEXT + """
 class ReportTypeAnalyzer:
     """보고서 형식 파일·완료 보고서·종합 분석을 AI로 수행하는 서비스"""
 
-    def analyze_template(self, content: str, provider: str, api_key: str) -> dict:
+    def analyze_template(self, content: str, provider: str, api_key: str, aws_credentials: dict | None = None) -> dict:
         """빈 양식 파일을 분석해 목적·요구사항·추론 내용을 반환한다.
 
         Args:
             content: 파싱된 보고서 텍스트
             provider: AI 제공사 식별자
             api_key: API 키
+            aws_credentials: Bedrock MFA 임시 자격증명 딕셔너리 (선택)
         Returns:
             {"is_blank_form": bool, "purpose": str, "requirements": [...], "notes": str}
         """
         prompt = TEMPLATE_ANALYSIS_PROMPT.format(content=content)
-        raw = self._call_ai(provider, api_key, prompt)
+        raw = self._call_ai(provider, api_key, prompt, aws_credentials=aws_credentials)
         return self._parse_json(raw, {
             "is_blank_form": True,
             "purpose": "",
@@ -296,6 +297,7 @@ class ReportTypeAnalyzer:
     def analyze_completed_report(
         self, content: str, type_name: str, template_analysis: dict,
         provider: str, api_key: str, has_template: bool = True,
+        aws_credentials: dict | None = None,
     ) -> dict:
         """완료 보고서를 분석해 항목 채움·추가/삭제 이유·추후 요구사항·AI 참고 내용을 반환한다.
 
@@ -306,6 +308,7 @@ class ReportTypeAnalyzer:
             provider: AI 제공사 식별자
             api_key: API 키
             has_template: 형식 파일 분석이 존재하는지 여부 (False면 항목 비교 분석 생략)
+            aws_credentials: Bedrock MFA 임시 자격증명 딕셔너리 (선택)
         Returns:
             {"summary": {...}, "error_analysis": {...}, "report_content": {...},
              "is_mismatched": bool, "mismatch_reason": str}
@@ -339,7 +342,7 @@ class ReportTypeAnalyzer:
         from concurrent.futures import ThreadPoolExecutor
 
         def _call_summary():
-            raw = self._call_ai(provider, api_key, summary_prompt)
+            raw = self._call_ai(provider, api_key, summary_prompt, aws_credentials=aws_credentials)
             return self._parse_json(raw, {
                 "summary": {"error_type": "", "incident_time": "", "report_date": "", "brief": "분석 실패"},
                 "error_analysis": {"direct_cause": "", "root_cause": "", "impact": "", "immediate_action": "", "prevention": ""},
@@ -402,7 +405,7 @@ class ReportTypeAnalyzer:
             return repaired
 
         def _call_content():
-            raw = self._call_ai(provider, api_key, content_prompt)
+            raw = self._call_ai(provider, api_key, content_prompt, aws_credentials=aws_credentials)
             result = self._parse_json(raw, {
                 "report_content": {
                     "title_naming_rule": "",
@@ -445,6 +448,7 @@ class ReportTypeAnalyzer:
         self, type_name: str, template_analysis: dict,
         new_analysis: dict, previous_synthesis: dict | None,
         total_count: int, provider: str, api_key: str,
+        aws_credentials: dict | None = None,
     ) -> dict:
         """완료 보고서 분석 1건과 이전 종합 분석을 합쳐 갱신된 종합 분석을 반환한다.
         완료 보고서 등록 후 자동 갱신 시 사용한다.
@@ -458,6 +462,7 @@ class ReportTypeAnalyzer:
             provider: AI 제공사 식별자
             api_key: API 키
         Returns:
+            aws_credentials: Bedrock MFA 임시 자격증명 딕셔너리 (선택)
             {"summary": str, "common_patterns": str,
              "field_guide": [...], "table_guide": [...],
              "writing_standards": [...], "key_requirements": [...]}
@@ -560,7 +565,7 @@ class ReportTypeAnalyzer:
         # 3개 파트를 병렬 호출하여 결과를 병합한다
         from concurrent.futures import ThreadPoolExecutor
         def _call(prompt):
-            return self._call_ai(provider, api_key, prompt)
+            return self._call_ai(provider, api_key, prompt, aws_credentials=aws_credentials)
 
         with ThreadPoolExecutor(max_workers=3) as ex:
             f1, f2, f3 = ex.submit(_call, p1), ex.submit(_call, p2), ex.submit(_call, p3)
@@ -577,7 +582,7 @@ class ReportTypeAnalyzer:
             "field_guide": r3.get("field_guide", []),
         }
 
-    def _call_ai(self, provider: str, api_key: str, prompt: str, max_tokens: int = 8192) -> str:
+    def _call_ai(self, provider: str, api_key: str, prompt: str, max_tokens: int = 8192, aws_credentials: dict | None = None) -> str:
         """선택된 AI 제공사에 프롬프트를 전달하고 응답 텍스트를 반환한다.
         지원 제공사는 JSON 모드를 강제하여 파싱 오류를 방지한다.
 
@@ -586,6 +591,7 @@ class ReportTypeAnalyzer:
             api_key: API 키
             prompt: 분석 요청 프롬프트
             max_tokens: 최대 출력 토큰 수 (기본 8192, 종합 분석처럼 응답이 긴 경우 상향 가능)
+            aws_credentials: Bedrock MFA 임시 자격증명 딕셔너리 (secret_access_key, session_token)
         Returns:
             AI 응답 원문 텍스트
         """
@@ -611,23 +617,21 @@ class ReportTypeAnalyzer:
             return resp.choices[0].message.content or ""
 
         if provider == "bedrock":
-            import os
-            import boto3
-            region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
-            if api_key and ":" in api_key:
-                access_key, secret_key = api_key.split(":", 1)
-                client = boto3.client(
-                    "bedrock-runtime",
-                    region_name=region,
-                    aws_access_key_id=access_key,
-                    aws_secret_access_key=secret_key,
+            from ai.bedrock_client import BedrockClient
+            if aws_credentials:
+                bedrock = BedrockClient(
+                    api_key,
+                    secret=aws_credentials.get("secret_access_key"),
+                    token=aws_credentials.get("session_token"),
                 )
             else:
-                client = boto3.client("bedrock-runtime", region_name=region)
-            resp = client.converse(
-                modelId="us.anthropic.claude-sonnet-4-6",
-                messages=[{"role": "user", "content": [{"text": prompt}]}],
-                inferenceConfig={"maxTokens": max_tokens},
+                bedrock = BedrockClient(api_key)
+            resp = bedrock._call_converse(
+                {
+                    "modelId": "us.anthropic.claude-sonnet-4-6",
+                    "inferenceConfig": {"maxTokens": max_tokens},
+                },
+                [{"role": "user", "content": [{"text": prompt}]}],
             )
             return resp["output"]["message"]["content"][0]["text"]
 
