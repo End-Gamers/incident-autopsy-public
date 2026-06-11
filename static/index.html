@@ -1676,9 +1676,7 @@ async function saveIncident() {
     setTimeout(() => resetAnalyze(), 1000);
   } else {
     const data = await res.json();
-    const errMsg = typeof data.detail === 'string' ? data.detail : '저장에 실패했습니다.';
-    document.getElementById('saveError').innerHTML =
-      `<div class="error-box">${errMsg}</div>`;
+    document.getElementById('saveError').innerHTML = errorBoxHtml(data.detail, '저장에 실패했습니다.');
     btn.disabled = false;
     btn.textContent = '이력에 저장';
     showToast(errMsg, 'error');
@@ -2044,12 +2042,11 @@ async function generateReport(incidentId) {
       openDetail(incidentId, 'completed');
     } else {
       const data = await res.json();
-      const errMsg = typeof data.detail === 'string' ? data.detail : '보고서 생성에 실패했습니다.';
-      errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${errMsg}</div>`;
+      errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(data.detail, '보고서 생성에 실패했습니다.')}</div>`;
     }
   } catch (_) {
     if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">네트워크 오류가 발생했습니다.</div>`;
+    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
   }
 }
 
@@ -2084,14 +2081,14 @@ async function generateTemplateReport(incidentId) {
       openDetail(incidentId, 'completed');
     } else {
       const data = await res.json();
-      const msg = typeof data.detail === 'string' ? data.detail : '생성에 실패했습니다.';
-      errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">${msg}</div>`;
+      errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(data.detail, '생성에 실패했습니다.')}</div>`;
+      const msg = typeof data.detail === 'object' ? data.detail?.message : (data.detail || '생성에 실패했습니다.');
       showToast(msg, 'error');
     }
   } catch (_) {
     btn.disabled = false;
     btn.textContent = origText;
-    errEl.innerHTML = `<div class="error-box" style="margin-top:8px;">네트워크 오류가 발생했습니다.</div>`;
+    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
     showToast('네트워크 오류가 발생했습니다.', 'error');
   }
 }
@@ -2794,7 +2791,7 @@ async function submitReportType() {
   const errEl = document.getElementById('registerTypeError');
 
   if (!name) { document.getElementById('typeNameError').textContent = '타입명을 입력해주세요.'; return; }
-  if (!aiProvider) { errEl.innerHTML = `<div class="error-box" style="margin-bottom:12px;">AI를 선택해주세요.</div>`; return; }
+  if (!aiProvider) { errEl.innerHTML = `<div style="margin-bottom:12px;">${errorBoxHtml('AI를 선택해주세요.')}</div>`; return; }
   if (!file) return;
 
   const btn = document.getElementById('registerTypeBtn');
@@ -2828,7 +2825,7 @@ async function submitReportType() {
       btn.textContent = '등록';
     }
   } catch (e) {
-    errEl.innerHTML = `<div class="error-box" style="margin-bottom:12px;">네트워크 오류가 발생했습니다.</div>`;
+    errEl.innerHTML = `<div style="margin-bottom:12px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
     btn.disabled = false;
     btn.textContent = '등록';
   }
@@ -2933,7 +2930,7 @@ async function submitCompletedReport() {
     }
   } catch (_) {
     document.getElementById('completedReportError').innerHTML =
-      `<div class="error-box" style="margin-bottom:12px;">네트워크 오류가 발생했습니다.</div>`;
+      `<div style="margin-bottom:12px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
     btn.disabled = false;
     btn.textContent = '등록 및 분석';
   }
