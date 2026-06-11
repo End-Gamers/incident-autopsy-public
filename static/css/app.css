@@ -279,16 +279,31 @@ main {
 .guid-fullpreview-close:hover { color: var(--red); background: var(--red-dim); border-color: rgba(185,28,28,0.25); }
 .guid-fullpreview-close svg { width: 12px; height: 12px; }
 
-/* 로그 텍스트 영역 — resolution-textarea 패턴 */
-.guid-log-preview {
-  width: 100%; box-sizing: border-box; resize: vertical;
+/* ── 로그 줄번호 뷰어 ── */
+.log-viewer {
   background: var(--bg);
   border: 1px solid var(--border); border-radius: 8px;
-  color: var(--text); padding: 14px 16px;
+  overflow: auto; min-height: 300px; max-height: 500px;
   font-family: 'Menlo','Monaco','Consolas',monospace;
-  font-size: 12.5px; line-height: 1.75;
-  min-height: 240px;
+  font-size: 13px; line-height: 1.9;
 }
+.log-viewer-row {
+  display: flex; align-items: baseline;
+  transition: background .1s;
+}
+.log-viewer-row:hover { background: rgba(79,70,229,0.045); }
+.log-viewer-num {
+  color: var(--text-subtle); text-align: right; user-select: none;
+  padding: 0 14px 0 12px; min-width: 52px; flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  font-size: 11.5px;
+}
+.log-viewer-line {
+  padding: 0 18px; color: var(--text); white-space: pre; flex: 1;
+}
+
+/* 숨김 textarea — lokiAnalyze()가 내부적으로 읽는 용도 */
+.guid-log-preview { display: none; }
 
 /* 업로드 존 */
 .upload-area {
@@ -849,7 +864,11 @@ select {
   font-size: 12px; color: var(--text-muted); font-weight: 600;
   min-width: 130px; flex-shrink: 0;
 }
-.analysis-row-value { font-size: 13px; color: var(--text); line-height: 1.6; }
+.analysis-row-value {
+  font-size: 13px; color: var(--text); line-height: 1.6;
+  flex: 1; min-width: 0;
+  word-break: break-word; overflow-wrap: anywhere;
+}
 .action-list { list-style: none; padding: 0; margin: 0; }
 .action-list li { margin-bottom: 4px; }
 .action-list li::before {
