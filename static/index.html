@@ -1407,6 +1407,7 @@ function triggerStepActivate(cardId) {
  */
 function switchInputMode(mode) {
   _inputMode = mode;
+  if (mode === 'file') { _lokiLogText = ''; _lokiGuid = ''; }
   document.getElementById('modeOptFile').classList.toggle('active', mode === 'file');
   document.getElementById('modeOptGuid').classList.toggle('active', mode === 'guid');
 
@@ -1599,7 +1600,7 @@ async function guidStepQuery() {
 
 /** 로그 분석 API를 호출하고 결과를 화면에 렌더링한다. */
 async function runAnalyze() {
-  if (_lokiLogText) { await lokiAnalyze(); return; }
+  if (_lokiLogText && _inputMode === 'guid') { await lokiAnalyze(); return; }
   const file = fileInput.files[0];
   const provider = document.getElementById('aiSelect').value;
   if (!file || !provider) return;
@@ -1637,7 +1638,8 @@ async function runAnalyze() {
     document.getElementById('resultMeta').textContent =
       `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
 
-    document.getElementById('resultAnalysis').innerHTML = renderAnalysisGrid(data.analysis_result);
+    document.getElementById('resultAnalysis').innerHTML =
+      renderAnalysisGrid(data.analysis_result) + renderPastIncidents(data.past_incidents);
 
     if (document.getElementById('autoSaveCheck')?.checked) {
       await saveIncident();
