@@ -3,6 +3,7 @@ import os
 
 import boto3
 import httpx
+from botocore.config import Config
 
 from ai.base import BaseAIClient, extract_json
 from ai.prompts import TOOL_SYSTEM_PROMPT, build_tool_user_prompt
@@ -75,6 +76,7 @@ _MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 # Bedrock 네이티브 API 키 접두사 (콘솔에서 발급한 장기/단기 키)
 _NATIVE_KEY_PREFIX = "ABSK"
+_BOTO3_CONFIG = Config(read_timeout=120, connect_timeout=10)
 
 
 def _mask(v: str) -> str:
@@ -132,6 +134,7 @@ class BedrockClient(BaseAIClient):
                     aws_secret_access_key=secret,
                     aws_session_token=token or None,
                     region_name=self._region,
+                    config=_BOTO3_CONFIG,
                 )
             else:
                 # EC2 IAM Role — boto3가 인스턴스 메타데이터에서 자동으로 자격증명을 가져온다
@@ -141,6 +144,7 @@ class BedrockClient(BaseAIClient):
                 self.client = boto3.client(
                     "bedrock-runtime",
                     region_name=self._region,
+                    config=_BOTO3_CONFIG,
                 )
 
     def _call_converse(self, converse_kwargs: dict, messages: list) -> dict:
