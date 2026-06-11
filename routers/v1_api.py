@@ -13,6 +13,7 @@ import docx
 
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from urllib.parse import quote
 
@@ -162,8 +163,10 @@ async def analyze(
     notifier.notify_analysis_started(incident_id, file.filename)
 
     try:
-        analysis_result = ai_dispatcher.dispatch(
-            ai_provider, log_content, api_key, aws_credentials=aws_credentials
+        analysis_result = await run_in_threadpool(
+            ai_dispatcher.dispatch,
+            ai_provider, log_content, api_key,
+            aws_credentials=aws_credentials,
         )
     except Exception as e:
         raise HTTPException(
@@ -528,7 +531,11 @@ async def create_report_type(
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key, aws_credentials=aws_credentials)
+        analysis = await run_in_threadpool(
+            report_type_analyzer.analyze_template,
+            text, ai_provider, api_key,
+            aws_credentials=aws_credentials,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail={
             "message": "보고서 분석 중 오류가 발생했습니다.",
@@ -677,7 +684,8 @@ async def create_completed_report(
     has_template = bool(template_analysis.get("requirements"))
 
     try:
-        analysis = report_type_analyzer.analyze_completed_report(
+        analysis = await run_in_threadpool(
+            report_type_analyzer.analyze_completed_report,
             text, report_type["name"], template_analysis, ai_provider, api_key,
             has_template=has_template,
             aws_credentials=aws_credentials,
