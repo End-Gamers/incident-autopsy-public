@@ -254,7 +254,10 @@ def save_report(body: SaveReportBody):
 # ── 생성된 보고서 ──────────────────────────────────────────────────────────
 
 @router.post("/api/reports/{report_id}/generated")
-def generate_report(report_id: str, body: GenerateReportBody):
+def generate_report(
+    report_id: str, body: GenerateReportBody,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
     """특정 이력에 대해 보고서 타입을 선택하여 보고서를 생성한다.
 
     Args:
@@ -272,7 +275,19 @@ def generate_report(report_id: str, body: GenerateReportBody):
     analysis_result = json.loads(incident["analysis_result"]) if incident.get("analysis_result") else {}
 
     ai_provider = body.ai_provider or incident.get("ai_provider", "")
-    api_key = settings_service.get_api_key(ai_provider) if ai_provider else None
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    ) if ai_provider else None
 
     # 종합 분석 조회 — 보고서 작성 지침·공통 패턴·핵심 항목 기준으로 활용
     synthesis_list = db.get_synthesis_history(body.report_type_id)
@@ -289,6 +304,7 @@ def generate_report(report_id: str, body: GenerateReportBody):
         content = ai_dispatcher.dispatch_fill_report(
             ai_provider, template_text, analysis_result, api_key,
             synthesis=synthesis, type_id=body.report_type_id,
+            aws_credentials=aws_credentials,
         )
         # 실제 파일 포맷(docx)으로 변환
         file_mime = tpl_data["file_mime"]
@@ -310,6 +326,7 @@ def generate_report(report_id: str, body: GenerateReportBody):
                 content = ai_dispatcher.dispatch_fill_report(
                     ai_provider, template_text, analysis_result, api_key,
                     synthesis=synthesis, type_id=body.report_type_id,
+                    aws_credentials=aws_credentials,
                 )
             except Exception:
                 content = report_generator.generate(
@@ -468,6 +485,7 @@ async def create_report_type(
     name: str = Form(...),
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
     """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
 
@@ -484,7 +502,19 @@ async def create_report_type(
     if not ai_provider:
         raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
 
-    api_key = settings_service.get_api_key(ai_provider)
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
     if not api_key:
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
@@ -498,7 +528,7 @@ async def create_report_type(
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key)
+        analysis = report_type_analyzer.analyze_template(text, ai_provider, api_key, aws_credentials=aws_credentials)
     except Exception as e:
         raise HTTPException(status_code=500, detail={
             "message": "보고서 분석 중 오류가 발생했습니다.",
@@ -604,6 +634,7 @@ async def create_completed_report(
     type_id: str,
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
     """완료 보고서를 업로드하고 AI로 분석한다.
 
@@ -616,7 +647,19 @@ async def create_completed_report(
     if not report_type:
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
 
-    api_key = settings_service.get_api_key(ai_provider)
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
     if not api_key:
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
@@ -637,6 +680,7 @@ async def create_completed_report(
         analysis = report_type_analyzer.analyze_completed_report(
             text, report_type["name"], template_analysis, ai_provider, api_key,
             has_template=has_template,
+            aws_credentials=aws_credentials,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail={
@@ -687,7 +731,10 @@ def delete_completed_report(report_id: str):
 
 
 @router.post("/api/completed-reports/{report_id}/synthesize")
-def synthesize_completed_report(report_id: str, body: dict):
+def synthesize_completed_report(
+    report_id: str, body: dict,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
     """완료 보고서 1건을 종합 분석에 순차적으로 반영한다.
 
     Args:
@@ -705,7 +752,19 @@ def synthesize_completed_report(report_id: str, body: dict):
     ai_provider = (body.get("ai_provider") or "").strip()
     if not ai_provider:
         raise HTTPException(status_code=400, detail="AI 제공사를 선택해주세요.")
-    api_key = settings_service.get_api_key(ai_provider)
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
     if not api_key:
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
@@ -726,6 +785,7 @@ def synthesize_completed_report(report_id: str, body: dict):
         synthesis = report_type_analyzer.synthesize_incremental(
             report_type["name"], template_analysis, report["analysis"],
             previous_synthesis, total_count, ai_provider, api_key,
+            aws_credentials=aws_credentials,
         )
     except Exception as e:
         import traceback; traceback.print_exc()
