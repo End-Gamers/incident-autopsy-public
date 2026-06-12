@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import os
+import time
 import uuid as _uuid
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ class SaveReportBody(BaseModel):
     analysis_result: dict | None = None
     report_content: str | None = None
     past_incidents: list | None = None
+    elapsed_seconds: float | None = None
 
 
 class GenerateReportBody(BaseModel):
@@ -250,6 +252,7 @@ def save_report(body: SaveReportBody):
         "report_content": body.report_content,
         "rag_context": json.dumps(body.past_incidents, ensure_ascii=False)
                        if body.past_incidents else None,
+        "elapsed_seconds": body.elapsed_seconds,
     })
     return {"id": incident_id}
 
@@ -304,11 +307,13 @@ def generate_report(
         template_text = report_parser.parse(tpl_data["file_bytes"], tpl_data["filename"])
         if not ai_provider or not api_key:
             raise HTTPException(status_code=422, detail="양식 보고서 생성에는 AI 선택이 필요합니다.")
+        _t0 = time.monotonic()
         content = ai_dispatcher.dispatch_fill_report(
             ai_provider, template_text, analysis_result, api_key,
             synthesis=synthesis, type_id=body.report_type_id,
             aws_credentials=aws_credentials,
         )
+        _elapsed_gen = round(time.monotonic() - _t0, 1)
         # 실제 파일 포맷(docx)으로 변환
         file_mime = tpl_data["file_mime"]
         file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
@@ -325,25 +330,28 @@ def generate_report(
         # AI 채우기 가능 시 AI로 양식 채움, 불가 시 단순 치환 폴백
         template_text = report_type.get("template_content", "")
         if ai_provider and api_key and template_text:
+            _t0 = time.monotonic()
             try:
                 content = ai_dispatcher.dispatch_fill_report(
                     ai_provider, template_text, analysis_result, api_key,
                     synthesis=synthesis, type_id=body.report_type_id,
                     aws_credentials=aws_credentials,
                 )
+                _elapsed_gen = round(time.monotonic() - _t0, 1)
             except Exception:
+                _elapsed_gen = None
                 content = report_generator.generate(
                     analysis_result, incident["log_filename"], ai_provider,
                     template=template_text,
                 )
         else:
+            _elapsed_gen = None
             content = report_generator.generate(
                 analysis_result,
                 incident["log_filename"],
                 incident.get("ai_provider", ""),
                 template=template_text,
             )
-
     return db.create_generated_report(
         report_id,
         report_type["id"],
@@ -352,6 +360,7 @@ def generate_report(
         display_name=display_name,
         file_bytes=file_bytes,
         file_mime=file_mime,
+        elapsed_seconds=_elapsed_gen,
     )
 
 
@@ -530,6 +539,7 @@ async def create_report_type(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    _t0 = time.monotonic()
     try:
         analysis = await run_in_threadpool(
             report_type_analyzer.analyze_template,
@@ -542,6 +552,7 @@ async def create_report_type(
             "error_type": type(e).__name__,
             "error": str(e),
         })
+    _elapsed_template = round(time.monotonic() - _t0, 1)
 
     if analysis.get("notes") == "분석 실패":
         raise HTTPException(status_code=500, detail="AI가 양식을 분석하지 못했습니다. 다시 시도해주세요.")
@@ -683,6 +694,7 @@ async def create_completed_report(
     template_analysis = template["analysis"] if template else {}
     has_template = bool(template_analysis.get("requirements"))
 
+    _t0 = time.monotonic()
     try:
         analysis = await run_in_threadpool(
             report_type_analyzer.analyze_completed_report,
@@ -692,10 +704,11 @@ async def create_completed_report(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail={
-            "message": "완료 보고서 분석 중 오류가 발생했습니다.",
+            "message": "완료 보고서 분析 중 오류가 발생했습니다.",
             "error_type": type(e).__name__,
             "error": str(e),
         })
+    _elapsed_cr = round(time.monotonic() - _t0, 1)
 
     # 폐기된 future_requirements 필드가 AI 응답에 잔류하는 경우 강제 제거
     rc = analysis.get("report_content")
@@ -704,7 +717,8 @@ async def create_completed_report(
 
     is_mismatched = bool(analysis.get("is_mismatched", False))
     return db.create_completed_report(
-        type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched
+        type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched,
+        elapsed_seconds=_elapsed_cr,
     )
 
 
@@ -789,6 +803,7 @@ def synthesize_completed_report(
     already_synthesized = sum(1 for r in all_reports if r["is_synthesized"])
     total_count = already_synthesized + 1
 
+    _t0 = time.monotonic()
     try:
         synthesis = report_type_analyzer.synthesize_incremental(
             report_type["name"], template_analysis, report["analysis"],
@@ -798,15 +813,16 @@ def synthesize_completed_report(
     except Exception as e:
         import traceback; traceback.print_exc()
         raise HTTPException(status_code=500, detail={
-            "message": "종합 분석 중 오류가 발생했습니다.",
+            "message": "종합 분析 중 오류가 발생했습니다.",
             "error_type": type(e).__name__,
             "error": str(e),
         })
+    _elapsed_synth = round(time.monotonic() - _t0, 1)
 
-    if synthesis.get("summary") == "종합 분석 실패":
-        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분석을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
+    if synthesis.get("summary") == "종합 분析 실패":
+        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분析을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
 
-    db.create_synthesis(type_id, synthesis)
+    db.create_synthesis(type_id, synthesis, elapsed_seconds=_elapsed_synth)
     db.mark_completed_report_synthesized(report_id)
     return {"ok": True}
 
