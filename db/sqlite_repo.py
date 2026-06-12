@@ -120,6 +120,12 @@ class SQLiteRepo(BaseDBRepo):
                 conn.execute("ALTER TABLE generated_reports ADD COLUMN file_mime TEXT DEFAULT ''")
             except Exception:
                 pass
+            # elapsed_seconds 마이그레이션
+            for tbl in ("incident_reports", "completed_reports", "synthesis_history", "generated_reports"):
+                try:
+                    conn.execute(f"ALTER TABLE {tbl} ADD COLUMN elapsed_seconds REAL DEFAULT NULL")
+                except Exception:
+                    pass
 
     def _connect(self) -> sqlite3.Connection:
         """SQLite 연결을 반환한다."""
@@ -147,8 +153,8 @@ class SQLiteRepo(BaseDBRepo):
             conn.execute(
                 """INSERT INTO incident_reports
                    (id, created_at, log_filename, ai_provider, status,
-                    analysis_result, report_content, rag_context)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    analysis_result, report_content, rag_context, elapsed_seconds)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     incident_id,
                     self._now(),
@@ -158,6 +164,7 @@ class SQLiteRepo(BaseDBRepo):
                     json.dumps(data.get("analysis_result"), ensure_ascii=False),
                     data.get("report_content"),
                     data.get("rag_context"),
+                    data.get("elapsed_seconds"),
                 ),
             )
         return incident_id
@@ -432,7 +439,8 @@ class SQLiteRepo(BaseDBRepo):
 
     def create_completed_report(
         self, type_id: str, filename: str, file_bytes: bytes,
-        file_mime: str, analysis: dict, is_mismatched: bool
+        file_mime: str, analysis: dict, is_mismatched: bool,
+        elapsed_seconds: float | None = None,
     ) -> dict:
         """완료 보고서를 저장하고 레코드를 반환한다 (file_bytes 제외).
 
@@ -441,8 +449,9 @@ class SQLiteRepo(BaseDBRepo):
             filename: 파일명
             file_bytes: 원본 파일 바이트
             file_mime: MIME 타입
-            analysis: AI 분석 결과 딕셔너리
+            analysis: AI 분析 결과 딕셔너리
             is_mismatched: 타입 불일치 여부
+            elapsed_seconds: AI 분석 소요 시간(초)
         Returns:
             생성된 레코드 딕셔너리
         """
@@ -451,11 +460,11 @@ class SQLiteRepo(BaseDBRepo):
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO completed_reports
-                   (id, type_id, filename, file_bytes, file_mime, analysis, is_mismatched, uploaded_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (id, type_id, filename, file_bytes, file_mime, analysis, is_mismatched, uploaded_at, elapsed_seconds)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (report_id, type_id, filename, file_bytes, file_mime,
                  json.dumps(analysis, ensure_ascii=False),
-                 1 if is_mismatched else 0, uploaded_at),
+                 1 if is_mismatched else 0, uploaded_at, elapsed_seconds),
             )
         return {
             "id": report_id,
@@ -466,6 +475,7 @@ class SQLiteRepo(BaseDBRepo):
             "is_mismatched": is_mismatched,
             "is_synthesized": False,
             "uploaded_at": uploaded_at,
+            "elapsed_seconds": elapsed_seconds,
         }
 
     def get_completed_reports(self, type_id: str) -> list:
@@ -478,7 +488,7 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT id, type_id, filename, file_mime, analysis, is_mismatched, is_synthesized, uploaded_at
+                """SELECT id, type_id, filename, file_mime, analysis, is_mismatched, is_synthesized, uploaded_at, elapsed_seconds
                    FROM completed_reports WHERE type_id = ?
                    ORDER BY uploaded_at DESC""",
                 (type_id,),
@@ -505,7 +515,7 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT id, type_id, filename, file_mime, analysis, is_mismatched, is_synthesized, uploaded_at FROM completed_reports WHERE id = ?",
+                "SELECT id, type_id, filename, file_mime, analysis, is_mismatched, is_synthesized, uploaded_at, elapsed_seconds FROM completed_reports WHERE id = ?",
                 (report_id,),
             ).fetchone()
         if not row:
@@ -581,13 +591,14 @@ class SQLiteRepo(BaseDBRepo):
 
     # ── synthesis_history ──
 
-    def create_synthesis(self, type_id: str, content: dict, replace: bool = False) -> dict:
+    def create_synthesis(self, type_id: str, content: dict, replace: bool = False, elapsed_seconds: float | None = None) -> dict:
         """종합 분석 결과를 저장하고 반환한다.
 
         Args:
             type_id: 보고서 타입 UUID
-            content: 종합 분석 딕셔너리
+            content: 종합 분析 딕셔너리
             replace: True이면 기존 히스토리를 모두 삭제 후 저장 (재시도 시 사용)
+            elapsed_seconds: AI 분析 소요 시간(초)
         Returns:
             생성된 히스토리 레코드 딕셔너리
         """
@@ -597,10 +608,10 @@ class SQLiteRepo(BaseDBRepo):
             if replace:
                 conn.execute("DELETE FROM synthesis_history WHERE type_id = ?", (type_id,))
             conn.execute(
-                "INSERT INTO synthesis_history (id, type_id, content, created_at) VALUES (?, ?, ?, ?)",
-                (hist_id, type_id, json.dumps(content, ensure_ascii=False), created_at),
+                "INSERT INTO synthesis_history (id, type_id, content, created_at, elapsed_seconds) VALUES (?, ?, ?, ?, ?)",
+                (hist_id, type_id, json.dumps(content, ensure_ascii=False), created_at, elapsed_seconds),
             )
-        return {"id": hist_id, "type_id": type_id, "content": content, "created_at": created_at}
+        return {"id": hist_id, "type_id": type_id, "content": content, "created_at": created_at, "elapsed_seconds": elapsed_seconds}
 
     def get_synthesis_history(self, type_id: str) -> list:
         """보고서 타입의 종합 분석 히스토리를 최신순으로 반환한다.
@@ -612,7 +623,7 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, type_id, content, created_at FROM synthesis_history WHERE type_id = ? ORDER BY created_at DESC",
+                "SELECT id, type_id, content, created_at, elapsed_seconds FROM synthesis_history WHERE type_id = ? ORDER BY created_at DESC",
                 (type_id,),
             ).fetchall()
         result = []
@@ -639,7 +650,8 @@ class SQLiteRepo(BaseDBRepo):
 
     def create_generated_report(
         self, incident_id: str, type_id: str, type_name: str, content: str,
-        display_name: str = "", file_bytes: bytes | None = None, file_mime: str = ""
+        display_name: str = "", file_bytes: bytes | None = None, file_mime: str = "",
+        elapsed_seconds: float | None = None,
     ) -> dict:
         """생성된 보고서를 저장하고 반환한다.
 
@@ -651,6 +663,7 @@ class SQLiteRepo(BaseDBRepo):
             display_name: 목록에 표시할 파일명 (없으면 type_name 사용)
             file_bytes: 실제 파일 바이트 (docx, 없으면 None)
             file_mime: 파일 MIME 타입
+            elapsed_seconds: AI 보고서 생성 소요 시간(초)
         Returns:
             저장된 보고서 딕셔너리
         """
@@ -659,9 +672,9 @@ class SQLiteRepo(BaseDBRepo):
         with self._connect() as conn:
             conn.execute(
                 """INSERT INTO generated_reports
-                   (id, incident_id, report_type_id, report_type_name, content, created_at, display_name, file_bytes, file_mime)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (gen_id, incident_id, type_id, type_name, content, created_at, display_name, file_bytes, file_mime),
+                   (id, incident_id, report_type_id, report_type_name, content, created_at, display_name, file_bytes, file_mime, elapsed_seconds)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (gen_id, incident_id, type_id, type_name, content, created_at, display_name, file_bytes, file_mime, elapsed_seconds),
             )
         return {
             "id": gen_id,
@@ -670,6 +683,7 @@ class SQLiteRepo(BaseDBRepo):
             "report_type_name": type_name,
             "display_name": display_name,
             "created_at": created_at,
+            "elapsed_seconds": elapsed_seconds,
         }
 
     def get_generated_reports(self, incident_id: str) -> list:
@@ -682,7 +696,7 @@ class SQLiteRepo(BaseDBRepo):
         """
         with self._connect() as conn:
             rows = conn.execute(
-                """SELECT id, incident_id, report_type_id, report_type_name, display_name, created_at
+                """SELECT id, incident_id, report_type_id, report_type_name, display_name, created_at, elapsed_seconds
                    FROM generated_reports WHERE incident_id = ?
                    ORDER BY created_at DESC""",
                 (incident_id,),

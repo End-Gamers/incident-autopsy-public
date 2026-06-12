@@ -76,7 +76,7 @@ _MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 # Bedrock 네이티브 API 키 접두사 (콘솔에서 발급한 장기/단기 키)
 _NATIVE_KEY_PREFIX = "ABSK"
-_BOTO3_CONFIG = Config(read_timeout=120, connect_timeout=10)
+_BOTO3_CONFIG = Config(read_timeout=300, connect_timeout=10)
 
 
 def _mask(v: str) -> str:
@@ -181,7 +181,7 @@ class BedrockClient(BaseAIClient):
                 "Authorization": f"Basic {self._native_api_key}",
                 "Content-Type": "application/json",
             },
-            timeout=120,
+            timeout=300,
         )
         resp.raise_for_status()
         return resp.json()
