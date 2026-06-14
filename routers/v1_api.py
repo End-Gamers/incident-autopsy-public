@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 import docx
 
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -196,6 +197,117 @@ async def analyze(
         "report_content": report_content,
         "past_incidents": past_incidents,
     }
+
+
+@router.post("/api/analyze/stream")
+async def analyze_stream(
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """멀티 에이전트 파이프라인으로 로그를 분석하고 SSE 스트림으로 각 에이전트 결과를 반환한다.
+
+    Triage → RCA → Report 세 에이전트가 순차 실행되며,
+    각 단계 완료 시마다 SSE 이벤트를 즉시 전송한다.
+
+    Args:
+        file: 업로드된 로그 파일 (.log, .txt)
+        ai_provider: 사용할 AI 제공사 식별자
+        aws_cred: Bedrock 임시 자격증명 암호화 쿠키 (자동 주입)
+    """
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail="선택한 AI의 API 키가 등록되지 않았습니다. 관리 탭에서 키를 등록하세요.",
+        )
+
+    file_content = await file.read()
+    try:
+        log_content = log_parser.parse(file_content, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    log_filename = file.filename
+
+    async def _event_generator():
+        """멀티 에이전트 파이프라인 결과를 SSE 이벤트로 순차 전송하는 비동기 제너레이터.
+
+        asyncio.Queue를 통해 동기 에이전트 실행 스레드와 비동기 스트림을 연결하여
+        각 에이전트 완료 즉시 이벤트를 클라이언트로 전송한다.
+        """
+        import asyncio
+        queue: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_event_loop()
+        final_report: dict = {}
+
+        def _run_pipeline():
+            """동기 스레드에서 에이전트를 실행하며 완료마다 Queue에 이벤트를 넣는다."""
+            try:
+                for event in ai_dispatcher.dispatch_multi_agent(
+                    ai_provider, log_content, api_key,
+                    aws_credentials=aws_credentials,
+                ):
+                    # Human-in-the-loop: Triage CRITICAL 감지 시 승인 요청 플래그
+                    if (event["agent"] == "triage"
+                            and event["status"] == "done"
+                            and event["result"].get("severity") == "CRITICAL"):
+                        event["requires_approval"] = True
+                    loop.call_soon_threadsafe(queue.put_nowait, event)
+            except Exception as e:
+                loop.call_soon_threadsafe(
+                    queue.put_nowait,
+                    {"agent": "error", "status": "error", "message": str(e)},
+                )
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)  # 종료 신호
+
+        import concurrent.futures
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        loop.run_in_executor(executor, _run_pipeline)
+
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            if event.get("agent") == "report" and event.get("status") == "done":
+                final_report = event["result"]
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        if final_report:
+            report_content = report_generator.generate(final_report, log_filename, ai_provider)
+            past_incidents = None
+            try:
+                from services.rag_service import search_similar_incidents
+                past_incidents = search_similar_incidents(final_report)
+            except Exception as _rag_err:
+                logger.debug("[analyze/stream] RAG 검색 스킵: %s", _rag_err)
+
+            done_event = {
+                "agent": "done",
+                "status": "done",
+                "result": final_report,
+                "report_content": report_content,
+                "past_incidents": past_incidents,
+            }
+            yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # ── 이력 ──────────────────────────────────────────────────────────────────

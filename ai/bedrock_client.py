@@ -247,6 +247,55 @@ class BedrockClient(BaseAIClient):
 
         return extract_json(raw)
 
+    def _call_with_system(self, system_prompt: str, user_prompt: str) -> str:
+        """주어진 시스템 프롬프트와 사용자 프롬프트로 Bedrock을 단순 호출하고 텍스트를 반환한다.
+
+        멀티 에이전트 파이프라인에서 에이전트별 시스템 프롬프트를 교체할 때 사용한다.
+
+        Args:
+            system_prompt: 에이전트 전용 시스템 프롬프트
+            user_prompt: 에이전트 전용 사용자 프롬프트
+        Returns:
+            AI 응답 텍스트
+        """
+        converse_kwargs: dict = {
+            "modelId": _MODEL_ID,
+            "system": [{"text": system_prompt}],
+            "inferenceConfig": {"maxTokens": 4096},
+        }
+        if repo is not None:
+            converse_kwargs["toolConfig"] = _TOOL_CONFIG
+
+        messages = [{"role": "user", "content": [{"text": user_prompt}]}]
+        raw = ""
+
+        for turn in range(10):
+            response = self._call_converse(converse_kwargs, messages)
+            stop_reason = response["stopReason"]
+            output_msg = response["output"]["message"]
+            messages.append(output_msg)
+
+            if stop_reason == "end_turn":
+                raw = output_msg["content"][0]["text"].strip()
+                break
+
+            if stop_reason == "tool_use":
+                tool_results = []
+                for block in output_msg["content"]:
+                    if "toolUse" not in block:
+                        continue
+                    tu = block["toolUse"]
+                    result = execute_tool(tu["name"], tu["input"])
+                    tool_results.append({
+                        "toolResult": {
+                            "toolUseId": tu["toolUseId"],
+                            "content": [{"json": result}],
+                        }
+                    })
+                messages.append({"role": "user", "content": tool_results})
+
+        return raw
+
     def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
         """Bedrock Converse API로 보고서 양식을 채워 완성 보고서를 반환한다.
 
