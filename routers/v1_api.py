@@ -520,6 +520,163 @@ def generate_report(
     )
 
 
+@router.post("/api/reports/{report_id}/generated/stream")
+async def generate_report_stream(
+    report_id: str, body: GenerateReportBody,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """보고서 생성 진행 상황을 SSE로 실시간 전송한다.
+
+    단계별 이벤트:
+        loading    — 양식/템플릿 로드 중
+        ai         — AI 작성 중 (chunk 포함)
+        converting — 파일 변환 중 (양식 파일 경로만)
+        saving     — DB 저장 중
+        done       — 완료 (report 객체 포함)
+        error      — 오류 발생
+
+    Args:
+        report_id: 장애 이력 UUID
+        body: report_type_id, ai_provider, use_template_file
+    """
+    import asyncio
+    import concurrent.futures
+
+    incident = db.get_incident(report_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="이력을 찾을 수 없습니다.")
+
+    report_type = db.get_report_type(body.report_type_id)
+    if not report_type:
+        raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
+
+    analysis_result = json.loads(incident["analysis_result"]) if incident.get("analysis_result") else {}
+    ai_provider = body.ai_provider or incident.get("ai_provider", "")
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"] if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    ) if ai_provider else None
+
+    async def _event_generator():
+        """보고서 생성 단계별 SSE 이벤트를 전송하는 비동기 제너레이터."""
+        queue: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_event_loop()
+
+        def _emit(event: dict):
+            loop.call_soon_threadsafe(queue.put_nowait, event)
+
+        def _run():
+            try:
+                _emit({"step": "loading", "message": "양식을 불러오는 중..."})
+
+                synthesis_list = db.get_synthesis_history(body.report_type_id)
+                synthesis = synthesis_list[0]["content"] if synthesis_list else None
+
+                _t0 = time.monotonic()
+
+                if body.use_template_file:
+                    tpl_data = db.get_template_bytes(body.report_type_id)
+                    if not tpl_data:
+                        _emit({"step": "error", "message": "등록된 양식 파일이 없습니다."})
+                        return
+                    template_text = report_parser.parse(tpl_data["file_bytes"], tpl_data["filename"])
+                    if not ai_provider or not api_key:
+                        _emit({"step": "error", "message": "양식 보고서 생성에는 AI 선택이 필요합니다."})
+                        return
+
+                    _emit({"step": "ai", "message": "AI가 보고서를 작성하는 중..."})
+                    content = ""
+                    for ev_type, text in ai_dispatcher.dispatch_fill_report_stream(
+                        ai_provider, template_text, analysis_result, api_key,
+                        synthesis=synthesis, type_id=body.report_type_id,
+                        aws_credentials=aws_credentials,
+                    ):
+                        if ev_type == "chunk":
+                            content += text
+                            _emit({"step": "ai", "chunk": text})
+                        else:
+                            content = text
+
+                    _emit({"step": "converting", "message": "파일로 변환하는 중..."})
+                    file_mime = tpl_data["file_mime"]
+                    file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
+                    file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
+                    _title = _extract_report_title(content) or (analysis_result.get("error_type") or "").strip()
+                    _slug = _re.sub(r'[\\/:*?"<>|]', "", _title)
+                    _slug = _re.sub(r"\s+", " ", _slug).strip()[:40]
+                    display_name = f"{_slug if _slug else report_type['name']}{file_ext}"
+
+                else:
+                    file_bytes = None
+                    file_mime = ""
+                    display_name = ""
+                    template_text = report_type.get("template_content", "")
+
+                    if ai_provider and api_key and template_text:
+                        _emit({"step": "ai", "message": "AI가 보고서를 작성하는 중..."})
+                        content = ""
+                        try:
+                            for ev_type, text in ai_dispatcher.dispatch_fill_report_stream(
+                                ai_provider, template_text, analysis_result, api_key,
+                                synthesis=synthesis, type_id=body.report_type_id,
+                                aws_credentials=aws_credentials,
+                            ):
+                                if ev_type == "chunk":
+                                    content += text
+                                    _emit({"step": "ai", "chunk": text})
+                                else:
+                                    content = text
+                        except Exception:
+                            content = report_generator.generate(
+                                analysis_result, incident["log_filename"], ai_provider,
+                                template=template_text,
+                            )
+                    else:
+                        content = report_generator.generate(
+                            analysis_result,
+                            incident["log_filename"],
+                            incident.get("ai_provider", ""),
+                            template=template_text,
+                        )
+
+                _elapsed = round(time.monotonic() - _t0, 1)
+                _emit({"step": "saving", "message": "저장하는 중..."})
+                result = db.create_generated_report(
+                    report_id, report_type["id"], report_type["name"], content,
+                    display_name=display_name, file_bytes=file_bytes,
+                    file_mime=file_mime, elapsed_seconds=_elapsed,
+                )
+                _emit({"step": "done", "report": result})
+
+            except Exception as e:
+                _emit({"step": "error", "message": str(e)})
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        loop.run_in_executor(executor, _run)
+
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.get("/api/reports/{report_id}/generated/{gen_id}")
 def get_generated_report(report_id: str, gen_id: str):
     """생성된 특정 보고서의 내용을 반환한다.

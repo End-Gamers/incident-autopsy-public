@@ -2228,6 +2228,79 @@ async function openDetail(incidentId, status) {
   document.getElementById('detailOverlay').classList.add('open');
 }
 
+/** 보고서 생성 SSE 스트림을 구독하여 진행 상황을 표시하고 완료 시 화면을 갱신한다.
+ * @param {string} incidentId - 장애 이력 UUID
+ * @param {object} body - 요청 바디 (report_type_id, ai_provider, use_template_file)
+ * @param {HTMLElement} btn - 생성 버튼 (상태 복구용)
+ * @param {string} origText - 버튼 원래 텍스트
+ * @param {HTMLElement} errEl - 에러 표시 영역
+ * @param {HTMLElement} progressEl - 진행 상황 표시 영역
+ */
+async function _generateReportStream(incidentId, body, btn, origText, errEl, progressEl) {
+  const res = await fetch(`/api/reports/${incidentId}/generated/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || '생성에 실패했습니다.');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let streamText = '';
+
+  const STEP_LABELS = {
+    loading:    '양식 불러오는 중...',
+    ai:         'AI가 보고서를 작성하는 중...',
+    converting: '파일로 변환하는 중...',
+    saving:     '저장하는 중...',
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      let ev;
+      try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+
+      const { step, message, chunk, report } = ev;
+
+      if (step === 'error') {
+        throw new Error(message || '생성 중 오류가 발생했습니다.');
+      }
+
+      if (step === 'ai' && chunk) {
+        streamText += chunk;
+        progressEl.innerHTML =
+          `<div class="report-gen-step">✍️ AI 작성 중...</div>` +
+          `<pre class="agent-stream-text" style="max-height:100px;overflow-y:auto;font-size:11px;">${escHtml(streamText)}</pre>`;
+        progressEl.querySelector('pre').scrollTop = 9999;
+      } else if (step && STEP_LABELS[step]) {
+        progressEl.innerHTML = `<div class="report-gen-step">${STEP_LABELS[step]}</div>`;
+      }
+
+      if (step === 'done') {
+        progressEl.innerHTML = `<div class="report-gen-step" style="color:var(--success,#22c55e);">✓ 완료!</div>`;
+        btn.disabled = false;
+        btn.textContent = origText;
+        await new Promise(r => setTimeout(r, 600));
+        closeModal('detailOverlay');
+        await loadHistory();
+        openDetail(incidentId, 'completed');
+        return;
+      }
+    }
+  }
+}
+
 /** 선택된 보고서 타입으로 보고서 생성 API를 호출한다.
  * @param {string} incidentId - 장애 이력 UUID
  */
@@ -2240,26 +2313,29 @@ async function generateReport(incidentId) {
   errEl.innerHTML = '';
 
   const btn = errEl.previousElementSibling.querySelector('button');
+  const origText = btn?.textContent || 'PDF 보고서 생성';
   if (btn) { btn.disabled = true; btn.textContent = '생성 중...'; }
 
+  // 진행 상황 표시 영역 삽입
+  let progressEl = document.getElementById(`genProgress-${incidentId}`);
+  if (!progressEl) {
+    progressEl = document.createElement('div');
+    progressEl.id = `genProgress-${incidentId}`;
+    progressEl.className = 'report-gen-progress';
+    errEl.parentNode.insertBefore(progressEl, errEl);
+  }
+  progressEl.innerHTML = '<div class="report-gen-step">준비 중...</div>';
+
   try {
-    const res = await fetch(`/api/reports/${incidentId}/generated`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ report_type_id: sel.value, ai_provider: aiSel.value }),
-    });
-    if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
-    if (res.ok) {
-      closeModal('detailOverlay');
-      await loadHistory();
-      openDetail(incidentId, 'completed');
-    } else {
-      const data = await res.json();
-      errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(data.detail, '보고서 생성에 실패했습니다.')}</div>`;
-    }
-  } catch (_) {
-    if (btn) { btn.disabled = false; btn.textContent = 'PDF 보고서 생성'; }
-    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
+    await _generateReportStream(
+      incidentId,
+      { report_type_id: sel.value, ai_provider: aiSel.value },
+      btn, origText, errEl, progressEl
+    );
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+    progressEl.innerHTML = '';
+    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(e.message, '보고서 생성에 실패했습니다.')}</div>`;
   }
 }
 
@@ -2279,30 +2355,27 @@ async function generateTemplateReport(incidentId) {
   btn.disabled = true;
   btn.textContent = '생성 중...';
 
+  let progressEl = document.getElementById(`genProgress-${incidentId}`);
+  if (!progressEl) {
+    progressEl = document.createElement('div');
+    progressEl.id = `genProgress-${incidentId}`;
+    progressEl.className = 'report-gen-progress';
+    errEl.parentNode.insertBefore(progressEl, errEl);
+  }
+  progressEl.innerHTML = '<div class="report-gen-step">준비 중...</div>';
+
   try {
-    const res = await fetch(`/api/reports/${incidentId}/generated`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ report_type_id: typeId, ai_provider: provider, use_template_file: true }),
-    });
+    await _generateReportStream(
+      incidentId,
+      { report_type_id: typeId, ai_provider: provider, use_template_file: true },
+      btn, origText, errEl, progressEl
+    );
+  } catch (e) {
     btn.disabled = false;
     btn.textContent = origText;
-    if (res.ok) {
-      showToast('양식 보고서가 생성되었습니다.');
-      closeModal('detailOverlay');
-      await loadHistory();
-      openDetail(incidentId, 'completed');
-    } else {
-      const data = await res.json();
-      errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(data.detail, '생성에 실패했습니다.')}</div>`;
-      const msg = typeof data.detail === 'object' ? data.detail?.message : (data.detail || '생성에 실패했습니다.');
-      showToast(msg, 'error');
-    }
-  } catch (_) {
-    btn.disabled = false;
-    btn.textContent = origText;
-    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
-    showToast('네트워크 오류가 발생했습니다.', 'error');
+    progressEl.innerHTML = '';
+    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(e.message, '생성에 실패했습니다.')}</div>`;
+    showToast(e.message || '네트워크 오류가 발생했습니다.', 'error');
   }
 }
 

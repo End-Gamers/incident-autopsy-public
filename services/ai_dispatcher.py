@@ -91,6 +91,74 @@ class AIDispatcher:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
         return client.fill_report(template_text, analysis_result, synthesis, type_id, similar_report)
 
+    def dispatch_fill_report_stream(
+        self, provider: str, template_text: str, analysis_result: dict,
+        api_key: str, synthesis: dict | None = None, type_id: str = "",
+        similar_report: dict | None = None, aws_credentials: dict | None = None,
+    ) -> Generator[tuple[str, str], None, None]:
+        """보고서 양식 채우기를 스트리밍으로 실행하고 (type, text) 튜플을 yield한다.
+
+        Args:
+            provider: AI 제공사 식별자 (claude/groq/bedrock)
+            template_text: 보고서 양식 텍스트
+            analysis_result: 로그 분석 결과 딕셔너리
+            api_key: 해당 제공사의 API 키
+            synthesis: 종합 분석 딕셔너리 (선택)
+            type_id: 보고서 타입 UUID (선택)
+            similar_report: 유사 완료 보고서 정보 (선택)
+            aws_credentials: Bedrock MFA 임시 자격증명 (선택)
+        Yields:
+            ("chunk", text) — 스트리밍 토큰 조각
+            ("done", full_text) — 최종 완성 텍스트
+        """
+        from ai.prompts import build_fill_report_prompt
+
+        prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+
+        if provider == "claude":
+            client_obj = ClaudeClient(api_key)
+            raw = ""
+            with client_obj.client.messages.stream(
+                model="claude-sonnet-4-6",
+                max_tokens=4096,
+                messages=[{"role": "user", "content": prompt}],
+            ) as stream:
+                for chunk in stream.text_stream:
+                    raw += chunk
+                    yield ("chunk", chunk)
+            yield ("done", raw.strip())
+
+        elif provider == "groq":
+            from groq import Groq
+            groq_client = Groq(api_key=api_key)
+            raw = ""
+            stream = groq_client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[{"role": "user", "content": prompt}],
+                stream=True,
+            )
+            for chunk in stream:
+                delta = chunk.choices[0].delta.content or ""
+                if delta:
+                    raw += delta
+                    yield ("chunk", delta)
+            yield ("done", raw.strip())
+
+        elif provider == "bedrock":
+            if aws_credentials:
+                client_obj = BedrockClient(
+                    api_key,
+                    secret=aws_credentials.get("secret_access_key"),
+                    token=aws_credentials.get("session_token"),
+                )
+            else:
+                client_obj = BedrockClient(api_key)
+            result = client_obj.fill_report(template_text, analysis_result, synthesis, type_id, similar_report)
+            yield ("done", result)
+
+        else:
+            raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
+
     def dispatch_multi_agent(
         self,
         provider: str,
