@@ -1,4 +1,5 @@
 import logging
+import time
 from collections.abc import Generator
 
 from ai.bedrock_client import BedrockClient
@@ -127,6 +128,7 @@ class AIDispatcher:
         yield {"agent": "triage", "status": "running", "result": {}}
 
         include_hint = provider == "groq"
+        _t0 = time.monotonic()
         triage_raw = self._call_agent(
             provider=provider,
             client_obj=client_obj,
@@ -136,13 +138,15 @@ class AIDispatcher:
             aws_credentials=aws_credentials,
             use_tools=True,
         )
+        triage_elapsed = round((time.monotonic() - _t0) * 1000)
         triage_result = extract_json(triage_raw)
-        logger.info("[MultiAgent] Triage 완료: severity=%s", triage_result.get("severity"))
-        yield {"agent": "triage", "status": "done", "result": triage_result}
+        logger.info("[MultiAgent] Triage 완료: severity=%s elapsed=%dms", triage_result.get("severity"), triage_elapsed)
+        yield {"agent": "triage", "status": "done", "result": triage_result, "elapsed_ms": triage_elapsed}
 
         # ── Agent 2: RCA ──────────────────────────────────────────────────────
         yield {"agent": "rca", "status": "running", "result": {}}
 
+        _t0 = time.monotonic()
         rca_raw = self._call_agent(
             provider=provider,
             client_obj=client_obj,
@@ -152,13 +156,15 @@ class AIDispatcher:
             aws_credentials=aws_credentials,
             use_tools=False,
         )
+        rca_elapsed = round((time.monotonic() - _t0) * 1000)
         rca_result = extract_json(rca_raw)
-        logger.info("[MultiAgent] RCA 완료: error_type=%s", rca_result.get("error_type"))
-        yield {"agent": "rca", "status": "done", "result": rca_result}
+        logger.info("[MultiAgent] RCA 완료: error_type=%s elapsed=%dms", rca_result.get("error_type"), rca_elapsed)
+        yield {"agent": "rca", "status": "done", "result": rca_result, "elapsed_ms": rca_elapsed}
 
         # ── Agent 3: Report ───────────────────────────────────────────────────
         yield {"agent": "report", "status": "running", "result": {}}
 
+        _t0 = time.monotonic()
         report_raw = self._call_agent(
             provider=provider,
             client_obj=client_obj,
@@ -168,9 +174,10 @@ class AIDispatcher:
             aws_credentials=aws_credentials,
             use_tools=False,
         )
+        report_elapsed = round((time.monotonic() - _t0) * 1000)
         report_result = extract_json(report_raw)
-        logger.info("[MultiAgent] Report 완료: title=%s", report_result.get("title"))
-        yield {"agent": "report", "status": "done", "result": report_result}
+        logger.info("[MultiAgent] Report 완료: title=%s elapsed=%dms", report_result.get("title"), report_elapsed)
+        yield {"agent": "report", "status": "done", "result": report_result, "elapsed_ms": report_elapsed}
 
     def _call_agent(
         self,
