@@ -353,25 +353,66 @@
       </div>
     </div>
 
-    <!-- 분석 중 -->
+    <!-- 분석 중: 멀티 에이전트 오케스트레이션 시각화 -->
     <div id="analyzingBox" style="display:none;">
-      <div class="card loading-box">
-        <div class="loading-header">
+      <div class="card agent-orchestration-box">
+        <div class="agent-orch-header">
           <div class="loading-spinner"></div>
-          <span class="loading-title">AI가 로그를 분석하고 있습니다</span>
+          <span class="loading-title">멀티 에이전트가 협력하여 장애를 분석합니다</span>
         </div>
-        <div class="step-list">
-          <div class="step" id="step1">
-            <span class="step-icon" id="icon1">◌</span>
-            <span class="step-text">로그 파일 파싱 중...</span>
+
+        <!-- 오케스트레이터 노드 -->
+        <div class="agent-orchestrator-row">
+          <div class="agent-node agent-node-orchestrator" id="agentOrchestrator">
+            <div class="agent-node-icon">🎯</div>
+            <div class="agent-node-label">Orchestrator</div>
+            <div class="agent-node-status">지휘 중</div>
           </div>
-          <div class="step" id="step2">
-            <span class="step-icon" id="icon2">◌</span>
-            <span class="step-text">AI 분석 요청 중...</span>
+        </div>
+
+        <!-- 화살표 + 에이전트 노드들 -->
+        <div class="agent-flow-row">
+          <!-- Triage -->
+          <div class="agent-node agent-node-triage agent-node-pending" id="agentTriage">
+            <div class="agent-node-icon">🔍</div>
+            <div class="agent-node-label">Triage Agent</div>
+            <div class="agent-node-status" id="agentTriageStatus">대기 중</div>
           </div>
-          <div class="step" id="step3">
-            <span class="step-icon" id="icon3">◌</span>
-            <span class="step-text">분석 결과 처리 중...</span>
+
+          <div class="agent-arrow" id="arrowTriageRca">→</div>
+
+          <!-- RCA -->
+          <div class="agent-node agent-node-rca agent-node-pending" id="agentRca">
+            <div class="agent-node-icon">🔬</div>
+            <div class="agent-node-label">RCA Agent</div>
+            <div class="agent-node-status" id="agentRcaStatus">대기 중</div>
+          </div>
+
+          <div class="agent-arrow" id="arrowRcaReport">→</div>
+
+          <!-- Report -->
+          <div class="agent-node agent-node-report agent-node-pending" id="agentReport">
+            <div class="agent-node-icon">📋</div>
+            <div class="agent-node-label">Report Agent</div>
+            <div class="agent-node-status" id="agentReportStatus">대기 중</div>
+          </div>
+        </div>
+
+        <!-- 현재 에이전트 출력 스트림 -->
+        <div class="agent-output-panel" id="agentOutputPanel" style="display:none;">
+          <div class="agent-output-label" id="agentOutputLabel"></div>
+          <div class="agent-output-content" id="agentOutputContent"></div>
+        </div>
+
+        <!-- Human-in-the-loop 승인 게이트 (CRITICAL 감지 시 표시) -->
+        <div class="agent-approval-gate" id="agentApprovalGate" style="display:none;">
+          <div class="approval-gate-icon">⚠️</div>
+          <div class="approval-gate-text">
+            <strong>Triage Agent가 CRITICAL 심각도를 감지했습니다.</strong><br>
+            계속 진행하시겠습니까?
+          </div>
+          <div class="approval-gate-actions">
+            <button class="btn-secondary" onclick="approveAndContinue()">계속 진행</button>
           </div>
         </div>
       </div>
@@ -1601,7 +1642,47 @@ async function guidStepQuery() {
   }
 }
 
-/** 로그 분석 API를 호출하고 결과를 화면에 렌더링한다. */
+/** 에이전트 노드 상태를 업데이트한다.
+ * @param {string} agentId - 'triage'|'rca'|'report'
+ * @param {'pending'|'running'|'done'|'error'} status - 노드 상태
+ * @param {string} [statusText] - 표시할 상태 텍스트
+ */
+function setAgentNodeStatus(agentId, status, statusText) {
+  const nodeMap = { triage: 'agentTriage', rca: 'agentRca', report: 'agentReport' };
+  const statusMap = { triage: 'agentTriageStatus', rca: 'agentRcaStatus', report: 'agentReportStatus' };
+  const arrowMap = { rca: 'arrowTriageRca', report: 'arrowRcaReport' };
+
+  const node = document.getElementById(nodeMap[agentId]);
+  const statusEl = document.getElementById(statusMap[agentId]);
+  if (!node) return;
+
+  node.className = `agent-node agent-node-${agentId} agent-node-${status}`;
+  if (statusEl && statusText) statusEl.textContent = statusText;
+
+  // 완료된 에이전트로 향하는 화살표도 활성화
+  if (status === 'done' || status === 'running') {
+    const arrowId = arrowMap[agentId];
+    if (arrowId) document.getElementById(arrowId)?.classList.add('agent-arrow-active');
+  }
+}
+
+/** 에이전트 출력 패널에 결과 요약을 표시한다.
+ * @param {string} label - 에이전트 이름
+ * @param {object} result - 에이전트 결과 딕셔너리
+ */
+function showAgentOutput(label, result) {
+  const panel = document.getElementById('agentOutputPanel');
+  const labelEl = document.getElementById('agentOutputLabel');
+  const contentEl = document.getElementById('agentOutputContent');
+  panel.style.display = 'block';
+  labelEl.textContent = label;
+  const summary = result.triage_summary || result.cascade_flow || result.summary || result.root_cause || '';
+  const severity = result.severity ? `<span class="badge badge-${result.severity.toLowerCase()}">${result.severity}</span> ` : '';
+  const confidence = result.confidence ? `<span class="agent-confidence">신뢰도 ${Math.round(result.confidence * 100)}%</span>` : '';
+  contentEl.innerHTML = `${severity}${escHtml(summary)} ${confidence}`;
+}
+
+/** 멀티 에이전트 SSE 스트림으로 로그를 분석하고 결과를 화면에 렌더링한다. */
 async function runAnalyze() {
   if (_lokiLogText && _inputMode === 'guid') { await lokiAnalyze(); return; }
   const file = fileInput.files[0];
@@ -1612,47 +1693,121 @@ async function runAnalyze() {
   document.getElementById('analyzingBox').style.display = 'block';
   document.getElementById('analyzeFailBox').style.display = 'none';
   document.getElementById('resultSection').style.display = 'none';
-  startLoadingSteps();
+  document.getElementById('agentApprovalGate').style.display = 'none';
+  document.getElementById('agentOutputPanel').style.display = 'none';
 
-  /* 소요 시간 타이머 시작 */
+  // 에이전트 노드 초기화
+  ['triage', 'rca', 'report'].forEach(a => setAgentNodeStatus(a, 'pending', '대기 중'));
+  ['arrowTriageRca', 'arrowRcaReport'].forEach(id => {
+    document.getElementById(id)?.classList.remove('agent-arrow-active');
+  });
+
   const startTime = Date.now();
-
   const formData = new FormData();
   formData.append('file', file);
   formData.append('ai_provider', provider);
 
   try {
-    const res = await fetch('/api/analyze', { method: 'POST', body: formData });
-    const data = await res.json();
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-
+    const res = await fetch('/api/analyze/stream', { method: 'POST', body: formData });
     if (!res.ok) {
-      finishLoadingSteps();
+      const data = await res.json().catch(() => ({}));
       document.getElementById('analyzingBox').style.display = 'none';
       document.getElementById('analyzeFailBox').style.display = 'block';
       document.getElementById('analyzeFailMsg').textContent = data.detail || '분석 중 오류가 발생했습니다.';
       return;
     }
 
-    currentAnalysisData = { ...data, elapsed_seconds: parseFloat(elapsed) };
-    finishLoadingSteps();
-    document.getElementById('analyzingBox').style.display = 'none';
-    document.getElementById('resultSection').style.display = 'block';
-    document.getElementById('resultMeta').textContent =
-      `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
 
-    document.getElementById('resultAnalysis').innerHTML =
-      renderAnalysisGrid(data.analysis_result) + renderPastIncidents(data.past_incidents);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
 
-    if (document.getElementById('autoSaveCheck')?.checked) {
-      await saveIncident();
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // 마지막 불완전한 줄은 버퍼에 유지
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let event;
+        try { event = JSON.parse(line.slice(6)); } catch { continue; }
+
+        const { agent, status, result = {}, message, requires_approval } = event;
+
+        if (agent === 'error') {
+          document.getElementById('analyzingBox').style.display = 'none';
+          document.getElementById('analyzeFailBox').style.display = 'block';
+          document.getElementById('analyzeFailMsg').textContent = message || '분석 중 오류가 발생했습니다.';
+          return;
+        }
+
+        if (agent === 'triage') {
+          if (status === 'running') {
+            setAgentNodeStatus('triage', 'running', '분석 중...');
+          } else if (status === 'done') {
+            setAgentNodeStatus('triage', 'done', '✓ 완료');
+            showAgentOutput('Triage Agent 결과', result);
+            // Human-in-the-loop: CRITICAL 감지 시 승인 게이트 표시
+            if (requires_approval) {
+              document.getElementById('agentApprovalGate').style.display = 'flex';
+            }
+          }
+        }
+
+        if (agent === 'rca') {
+          if (status === 'running') {
+            setAgentNodeStatus('rca', 'running', '분석 중...');
+          } else if (status === 'done') {
+            setAgentNodeStatus('rca', 'done', '✓ 완료');
+            showAgentOutput('RCA Agent 결과', result);
+          }
+        }
+
+        if (agent === 'report') {
+          if (status === 'running') {
+            setAgentNodeStatus('report', 'running', '작성 중...');
+          } else if (status === 'done') {
+            setAgentNodeStatus('report', 'done', '✓ 완료');
+            showAgentOutput('Report Agent 결과', result);
+          }
+        }
+
+        if (agent === 'done') {
+          const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+          currentAnalysisData = {
+            status: 'completed',
+            ai_provider: provider,
+            log_filename: file.name,
+            analysis_result: result,
+            report_content: event.report_content,
+            past_incidents: event.past_incidents,
+            elapsed_seconds: parseFloat(elapsed),
+          };
+          document.getElementById('analyzingBox').style.display = 'none';
+          document.getElementById('resultSection').style.display = 'block';
+          document.getElementById('resultMeta').textContent =
+            `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
+          document.getElementById('resultAnalysis').innerHTML =
+            renderAnalysisGrid(result) + renderPastIncidents(event.past_incidents);
+
+          if (document.getElementById('autoSaveCheck')?.checked) {
+            await saveIncident();
+          }
+        }
+      }
     }
   } catch (e) {
-    finishLoadingSteps();
     document.getElementById('analyzingBox').style.display = 'none';
     document.getElementById('analyzeFailBox').style.display = 'block';
     document.getElementById('analyzeFailMsg').textContent = '네트워크 오류가 발생했습니다.';
   }
+}
+
+/** Human-in-the-loop: 승인 게이트에서 계속 진행을 선택한다. */
+function approveAndContinue() {
+  document.getElementById('agentApprovalGate').style.display = 'none';
 }
 
 /** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다.

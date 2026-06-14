@@ -428,6 +428,96 @@ main {
 .step.done .step-icon { animation: none; }
 .step-text { font-size: 13px; }
 
+/* ── 멀티 에이전트 오케스트레이션 시각화 ── */
+.agent-orchestration-box { padding: 28px 32px; }
+.agent-orch-header {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 28px;
+}
+
+/* 오케스트레이터 행 */
+.agent-orchestrator-row {
+  display: flex; justify-content: center; margin-bottom: 12px;
+}
+.agent-node-orchestrator {
+  background: linear-gradient(135deg, var(--accent), var(--accent-end));
+  color: #fff; border-color: transparent;
+}
+.agent-node-orchestrator .agent-node-label,
+.agent-node-orchestrator .agent-node-status { color: rgba(255,255,255,0.9); }
+
+/* 에이전트 플로우 행 */
+.agent-flow-row {
+  display: flex; align-items: center; justify-content: center;
+  gap: 12px; margin-bottom: 20px; flex-wrap: wrap;
+}
+
+/* 에이전트 노드 공통 */
+.agent-node {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 16px 20px; border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-raised);
+  min-width: 120px; transition: all .3s cubic-bezier(0.16,1,0.3,1);
+}
+.agent-node-icon { font-size: 22px; }
+.agent-node-label { font-size: 12px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+.agent-node-status { font-size: 11px; color: var(--text-muted); }
+
+/* 상태별 노드 스타일 */
+.agent-node-pending { opacity: 0.45; }
+.agent-node-running {
+  border-color: var(--accent); opacity: 1;
+  box-shadow: 0 0 0 3px var(--accent-dim), 0 4px 16px rgba(91,33,182,0.15);
+  animation: agentPulse 1.4s ease-in-out infinite;
+}
+.agent-node-running .agent-node-status { color: var(--accent); font-weight: 600; }
+.agent-node-done {
+  border-color: var(--green); opacity: 1;
+  background: rgba(21,128,61,0.06);
+}
+.agent-node-done .agent-node-status { color: var(--green); font-weight: 600; }
+.agent-node-error { border-color: var(--red); opacity: 1; background: rgba(185,28,28,0.06); }
+
+/* 화살표 */
+.agent-arrow {
+  font-size: 20px; color: var(--text-subtle); transition: color .4s, transform .3s;
+  flex-shrink: 0;
+}
+.agent-arrow-active { color: var(--accent); transform: scale(1.2); }
+
+/* 에이전트 출력 패널 */
+.agent-output-panel {
+  background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 16px; margin-top: 4px;
+  animation: fadeInUp .2s ease;
+}
+.agent-output-label {
+  font-size: 11px; font-weight: 700; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;
+}
+.agent-output-content { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.agent-confidence {
+  font-size: 11px; font-weight: 600; color: var(--text-subtle);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 20px; padding: 2px 8px; margin-left: 8px;
+}
+
+/* Human-in-the-loop 승인 게이트 */
+.agent-approval-gate {
+  display: flex; align-items: flex-start; gap: 14px;
+  background: rgba(185,28,28,0.06); border: 1.5px solid var(--red);
+  border-radius: 12px; padding: 16px 18px; margin-top: 16px;
+  animation: fadeInUp .25s ease;
+}
+.approval-gate-icon { font-size: 22px; flex-shrink: 0; }
+.approval-gate-text { font-size: 13px; line-height: 1.6; color: var(--text); flex: 1; }
+.approval-gate-actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; }
+
+@keyframes agentPulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--accent-dim), 0 4px 16px rgba(91,33,182,0.15); }
+  50%       { box-shadow: 0 0 0 6px var(--accent-dim), 0 8px 24px rgba(91,33,182,0.25); }
+}
+
 /* 결과 섹션 */
 .result-section { display: none; }
 .result-toolbar {
