@@ -12,8 +12,9 @@ import uuid as _uuid
 logger = logging.getLogger(__name__)
 
 import docx
+import httpx
 
-from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Cookie, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -1212,4 +1213,122 @@ def get_aws_credentials_status(
 def clear_aws_credentials(response: Response):
     """AWS 자격증명 쿠키를 삭제한다."""
     response.delete_cookie(_AWS_CRED_COOKIE, samesite="strict")
+    return {"ok": True}
+
+
+# ── 서버 메트릭 ──
+
+@router.get("/api/server-metrics/url")
+def get_server_metrics_url():
+    """저장된 서버 메트릭 엔드포인트 URL을 반환한다."""
+    return {"url": db.get_api_key("server_metrics_url") or ""}
+
+
+@router.post("/api/server-metrics/url")
+def save_server_metrics_url(body: dict):
+    """서버 메트릭 엔드포인트 URL을 저장한다.
+
+    Args:
+        body: {"url": "..."} — 빈 문자열이면 삭제
+    """
+    url = (body.get("url") or "").strip()
+    db.save_api_keys({"server_metrics_url": url})
+    return {"ok": True}
+
+
+@router.get("/api/server-metrics")
+async def get_server_metrics():
+    """Prometheus Query API에서 메트릭을 조회하여 평탄한 JSON으로 반환한다.
+
+    등록된 URL을 Prometheus 베이스 URL로 사용하고, /api/v1/query 엔드포인트를
+    통해 각 PromQL 식을 쿼리한다. 결과가 없는 메트릭은 조용히 건너뛴다.
+
+    Returns:
+        {"메트릭명": 수치, ...} 딕셔너리
+    Raises:
+        404: URL 미등록
+        502: Prometheus 연결 실패 또는 메트릭 없음
+    """
+    prom_url = db.get_api_key("server_metrics_url")
+    if not prom_url:
+        raise HTTPException(status_code=404, detail="Prometheus URL이 등록되지 않았습니다.")
+
+    prom_url = prom_url.rstrip("/")
+
+    # 수집할 PromQL 쿼리 목록 — 결과 없으면 자동 스킵
+    queries: dict[str, str] = {
+        "CPU 사용률 (%)":    'round(100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100, 0.1)',
+        "메모리 사용률 (%)": 'round((1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100, 0.1)',
+        "디스크 사용률 (%)": 'round((1 - avg(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}) / avg(node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100, 0.1)',
+        "JVM 힙 사용률 (%)": 'round(sum(jvm_memory_used_bytes{area="heap"}) / sum(jvm_memory_max_bytes{area="heap"}) * 100, 0.1)',
+        "JVM 스레드":        "sum(jvm_threads_live_threads)",
+        "분석 건수":         "sqlite_rows_total_incident_reports",
+        "DB 크기 (KB)":      "round(sqlite_file_size_bytes / 1024, 0.1)",
+    }
+
+    result: dict[str, float] = {}
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            for label, expr in queries.items():
+                try:
+                    resp = await client.get(
+                        f"{prom_url}/api/v1/query",
+                        params={"query": expr},
+                    )
+                    if not resp.is_success:
+                        continue
+                    data = resp.json()
+                    rows = data.get("data", {}).get("result", [])
+                    if rows:
+                        result[label] = round(float(rows[0]["value"][1]), 1)
+                except Exception:
+                    continue
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Prometheus 연결 실패: {e}")
+
+    if not result:
+        raise HTTPException(status_code=502, detail="Prometheus에서 수집된 메트릭이 없습니다. URL을 확인하세요.")
+
+    return result
+
+
+# ── Grafana 대시보드 ──
+
+class GrafanaDashboardBody(BaseModel):
+    """Grafana 대시보드 등록 요청 바디"""
+    name: str
+    url: str
+
+
+@router.get("/api/grafana-dashboards")
+def list_grafana_dashboards():
+    """등록된 Grafana 대시보드 목록을 반환한다."""
+    return db.get_grafana_dashboards()
+
+
+@router.post("/api/grafana-dashboards")
+def create_grafana_dashboard(body: GrafanaDashboardBody):
+    """새 Grafana 대시보드를 등록한다.
+
+    Args:
+        body: name, url 필드
+    Returns:
+        생성된 대시보드 딕셔너리
+    """
+    name = body.name.strip()
+    url = body.url.strip()
+    if not name or not url:
+        raise HTTPException(status_code=400, detail="이름과 URL을 입력하세요.")
+    return db.create_grafana_dashboard(name, url)
+
+
+@router.delete("/api/grafana-dashboards/{dash_id}")
+def delete_grafana_dashboard(dash_id: str):
+    """Grafana 대시보드를 삭제한다.
+
+    Args:
+        dash_id: 대시보드 UUID
+    """
+    if not db.delete_grafana_dashboard(dash_id):
+        raise HTTPException(status_code=404, detail="대시보드를 찾을 수 없습니다.")
     return {"ok": True}

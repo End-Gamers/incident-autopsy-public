@@ -47,7 +47,7 @@
   white-space: nowrap;
 }
 .tab:hover { color: #0C0C1E; }
-.tab.active { color: #0C0C1E; font-weight: 700; border-bottom-color: #4F46E5; }
+.tab.active { color: #0C0C1E; font-weight: 700; border-bottom-color: var(--accent); }
 
 /* 우측 CTA 버튼 */
 .nav-cta {
@@ -109,12 +109,12 @@ footer, .site-footer {
   font-size: 13px; font-weight: 600;
   cursor: pointer; text-decoration: none;
   box-shadow: 0 1px 0 rgba(255,255,255,0.15) inset,
-              0 4px 16px rgba(79,70,229,0.25);
+              0 4px 16px var(--accent-glow);
   transition: box-shadow .25s cubic-bezier(0.16,1,0.3,1),
               transform .2s cubic-bezier(0.16,1,0.3,1);
 }
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 0 0 3px rgba(79,70,229,0.18), 0 4px 24px rgba(79,70,229,0.40),
+  box-shadow: 0 0 0 3px var(--accent-dim), 0 4px 24px var(--accent-glow),
               0 1px 0 rgba(255,255,255,0.15) inset;
   transform: translateY(-1px);
 }
@@ -187,7 +187,7 @@ footer, .site-footer {
 .badge-valid      { background: var(--green-dim); color: var(--green); }
 .badge-invalid    { background: var(--red-dim); color: var(--red); }
 .badge-critical   { background: var(--red-dim); color: var(--red); border: 1px solid rgba(185,28,28,0.25); }
-.badge-high       { background: rgba(194,65,12,0.07); color: #C2410C; border: 1px solid rgba(194,65,12,0.25); }
+.badge-high       { background: var(--orange-dim); color: var(--orange); border: 1px solid rgba(194,65,12,0.25); }
 .badge-medium     { background: rgba(146,64,14,0.07); color: var(--amber); border: 1px solid rgba(146,64,14,0.25); }
 .badge-low        { background: var(--green-dim); color: var(--green); border: 1px solid rgba(21,128,61,0.25); }
 
@@ -197,9 +197,9 @@ footer, .site-footer {
   border: 1px solid var(--border);
   border-radius: 12px; padding: 22px;
   margin-bottom: 14px;
-  box-shadow: 0 2px 12px rgba(79,70,229,0.06);
+  box-shadow: 0 2px 12px var(--accent-dim);
 }
-.card-title { font-size: 15px; font-weight: 600; margin-bottom: 16px; letter-spacing: -0.01em; }
+.card-title { font-size: 14px; font-weight: 700; margin-bottom: 16px; letter-spacing: -0.02em; }
 
 /* ── 인풋 / 셀렉트 ── */
 .input-row { display: flex; gap: 8px; align-items: center; }
@@ -297,26 +297,26 @@ select:focus { outline: none; border-color: var(--accent); }
 .modal-meta-item {
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-radius: 8px; padding: 9px 12px;
+  border-radius: 8px; padding: 10px 12px;
 }
 .modal-meta-label {
-  font-size: 10px; font-weight: 700; color: var(--text-subtle);
-  text-transform: uppercase; letter-spacing: .07em; margin-bottom: 3px;
+  font-size: 11px; font-weight: 700; color: var(--text-subtle);
+  text-transform: uppercase; letter-spacing: .06em; margin-bottom: 3px;
 }
 .modal-meta-value { font-size: 13px; color: var(--text); font-weight: 500; }
 
 .modal-divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
 .modal-section-title {
-  font-size: 10px; color: var(--text-subtle); font-weight: 700;
-  text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px;
+  font-size: 11px; color: var(--text-subtle); font-weight: 700;
+  text-transform: uppercase; letter-spacing: .07em; margin-bottom: 12px;
 }
 /* ── 과거 유사 장애 조치 이력 ── */
 .past-incidents-section {
   margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;
 }
 .past-incidents-title {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .08em; color: var(--text-subtle); margin-bottom: 10px;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-subtle); margin-bottom: 10px;
 }
 .past-incident-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
@@ -334,7 +334,7 @@ select:focus { outline: none; border-color: var(--accent); }
   background: var(--accent-dim); border-radius: 6px; padding: 2px 8px; white-space: nowrap;
 }
 .past-incident-row {
-  display: flex; gap: 8px; font-size: 12px; margin-bottom: 5px; align-items: flex-start;
+  display: flex; gap: 8px; font-size: 12px; margin-bottom: 4px; align-items: flex-start;
 }
 .past-incident-row:last-child { margin-bottom: 0; }
 .past-incident-label {
@@ -348,7 +348,7 @@ select:focus { outline: none; border-color: var(--accent); }
 
 /* ── 조치 결과 폼 ── */
 .resolution-form { display: flex; flex-direction: column; gap: 12px; }
-.resolution-field { display: flex; flex-direction: column; gap: 5px; }
+.resolution-field { display: flex; flex-direction: column; gap: 6px; }
 .resolution-label {
   font-size: 11px; font-weight: 700; color: var(--text-muted);
   text-transform: uppercase; letter-spacing: .07em;
@@ -378,7 +378,7 @@ select.resolution-input { cursor: pointer; }
 .resolution-reg-date { font-size: 11px; color: var(--text-muted); }
 /* ── 조치자 구분 배지 ── */
 .resolver-role-badge {
-  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+  font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
   background: var(--accent-dim); color: var(--accent); white-space: nowrap;
 }
 /* ── 조치 일자 태그 (과거 이력 카드용) ── */
@@ -415,7 +415,7 @@ select.resolution-input { cursor: pointer; }
 }
 .rag-mgmt-title { font-size: 14px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; }
 .rag-mgmt-date  { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-.rag-mgmt-row   { display: flex; gap: 8px; font-size: 12px; margin-bottom: 5px; align-items: flex-start; }
+.rag-mgmt-row   { display: flex; gap: 8px; font-size: 12px; margin-bottom: 4px; align-items: flex-start; }
 .rag-mgmt-row:last-child { margin-bottom: 0; }
 .rag-mgmt-label {
   color: var(--text-muted); font-weight: 600; white-space: nowrap;

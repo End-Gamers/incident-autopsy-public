@@ -166,17 +166,18 @@
 <body>
 
 <nav class="site-nav">
-  <a href="/static/landing.html" class="nav-logo">
+  <a href="/" class="nav-logo">
     <img src="/static/logo.jpg" alt="Incident Autopsy">
     Incident Autopsy
   </a>
   <div class="nav-tabs">
     <div class="tab active" data-tab="analyze">로그 분석</div>
+    <div class="tab" data-tab="monitoring">모니터링</div>
     <div class="tab" data-tab="history">오류 이력</div>
     <div class="tab" data-tab="rag">조치 이력 관리</div>
     <div class="tab" data-tab="manage">관리</div>
   </div>
-  <a href="/static/landing.html" class="nav-cta">
+  <a href="/" class="nav-cta">
     홈으로
     <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M1 6L6 1L11 6"/>
@@ -213,7 +214,7 @@
     <div class="page-header">
       <div class="page-header-left">
         <div class="page-title">로그 분석</div>
-        <div class="page-subtitle">Jennifer AMP 로그 파일을 업로드하고 AI 분석을 실행하세요</div>
+        <div class="page-subtitle">로그 파일을 업로드하고 AI 분석을 실행하세요</div>
       </div>
     </div>
 
@@ -468,6 +469,16 @@
           <div id="resultAnalysis"></div>
         </div>
       </div>
+
+      <!-- 서버 메트릭 패널 (URL 등록 시 자동 표시) -->
+      <div class="card" id="serverMetricsPanel" style="display:none;">
+        <div class="result-block-header">
+          <span class="result-block-title">서버 메트릭</span>
+          <span id="metricsTimestamp" class="result-meta" style="font-size:11px;"></span>
+        </div>
+        <div id="metricsGaugeGrid" class="metrics-gauge-grid"></div>
+        <div id="metricsError" class="error-box" style="display:none;margin-top:8px;"></div>
+      </div>
     </div>
 
     <!-- 분석 실패 -->
@@ -624,7 +635,7 @@
     <div class="section-divider">보고서 타입 관리</div>
     <div class="card card-table">
       <div class="table-header-row">
-        <span class="card-title" style="margin-bottom:0;">등록된 타입</span>
+        <div class="card-title" style="margin-bottom:0;">등록된 타입</div>
         <button class="btn-primary" style="padding:8px 16px;font-size:12px;" onclick="openRegisterTypeModal()">+ 타입 등록</button>
       </div>
       <div class="table-wrap">
@@ -678,6 +689,17 @@
       </button>
     </div>
 
+    <div class="section-divider section-divider--spaced">서버 메트릭 설정</div>
+    <div class="card">
+      <div class="card-title">Prometheus URL</div>
+      <div class="field-hint">Prometheus 서버 URL을 입력하세요. CPU·메모리·JVM 힙·분석 건수 등을 자동으로 조회하여 로그 분석 완료 시 함께 표시합니다.</div>
+      <div class="input-row">
+        <input type="text" id="metricsUrlInput" placeholder="http://localhost:9090" style="flex:1;">
+        <button class="btn-primary" onclick="saveMetricsUrl()" style="white-space:nowrap;">저장</button>
+      </div>
+      <div id="metricsUrlStatus" class="form-status" style="margin-top:6px;"></div>
+    </div>
+
     <div class="section-divider section-divider--spaced">AWS Bedrock 자격증명</div>
 
     <div class="card">
@@ -714,6 +736,65 @@
         <button class="btn-secondary" onclick="clearAwsCredentials()">초기화</button>
       </div>
       <div id="awsCredStatus" class="form-status"></div>
+    </div>
+
+    <div class="section-divider section-divider--spaced">Grafana 대시보드 관리</div>
+    <div class="card card-table">
+      <div class="card-form-section">
+        <div class="card-title">대시보드 등록</div>
+        <div class="field-hint">이름과 Grafana 대시보드 URL을 등록하세요. 복수 등록이 가능합니다.</div>
+        <div class="input-stack" style="margin-bottom:12px;">
+          <input type="text" id="grafanaDashName" placeholder="대시보드 이름 (예: 운영서버 모니터링)">
+          <input type="text" id="grafanaDashUrl" placeholder="https://grafana.your-domain.com/d/xxxx/dashboard">
+        </div>
+        <button class="btn-primary" onclick="addGrafanaDashboard()" style="padding:8px 18px;font-size:12px;">+ 등록</button>
+        <div id="grafanaDashError" style="margin-top:8px;"></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>이름</th><th>URL</th><th>등록일</th><th></th></tr></thead>
+          <tbody id="grafanaDashBody">
+            <tr><td colspan="4" class="empty-state">등록된 대시보드가 없습니다</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ Screen 5: 모니터링 ══ -->
+  <div class="page" id="page-monitoring">
+    <div class="page-header">
+      <div class="page-header-left">
+        <div class="page-title">모니터링</div>
+        <div class="page-subtitle">Grafana 대시보드를 임베드하여 실시간 모니터링을 확인하세요</div>
+      </div>
+    </div>
+
+    <div class="monitoring-select-bar">
+      <select id="grafanaDashSelect" onchange="loadGrafanaIframe()" style="flex:1;">
+        <option value="">대시보드를 선택하세요</option>
+      </select>
+      <button class="btn-secondary" onclick="refreshGrafanaDashboards()">새로고침</button>
+    </div>
+
+    <div class="grafana-notice card">
+      Grafana에서 iframe 임베드를 허용하려면
+      <code>allow_embedding = true</code> (grafana.ini) 또는 환경변수
+      <code>GF_SECURITY_ALLOW_EMBEDDING=true</code> 설정이 필요합니다.
+    </div>
+
+    <div id="grafanaIframeWrap" style="display:none;">
+      <iframe id="grafanaIframe"
+        style="width:100%;height:72vh;border:none;display:block;"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        loading="lazy">
+      </iframe>
+    </div>
+
+    <div id="grafanaEmptyState" class="empty-state" style="margin-top:48px;display:none;">
+      <span class="empty-icon">📊</span><br>
+      등록된 대시보드가 없습니다.<br>
+      <span style="font-size:12px;color:var(--text-subtle);">관리 탭에서 Grafana 대시보드 URL을 등록하세요.</span>
     </div>
   </div>
 
@@ -1058,9 +1139,10 @@ document.querySelectorAll('.tab').forEach(tab => {
     tab.classList.add('active');
     document.getElementById('page-' + tab.dataset.tab).classList.add('active');
     if (tab.dataset.tab === 'history') { loadHistory(); }
-    if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); loadAvailableAIs('typeAiSelect'); }
+    if (tab.dataset.tab === 'manage') { loadReportTypes(); loadApiKeys(); loadAvailableAIs('typeAiSelect'); loadGrafanaDashboards(); loadMetricsUrl(); }
     if (tab.dataset.tab === 'rag') { loadRagIncidents(); }
     if (tab.dataset.tab === 'analyze') { loadAvailableProviders(); loadStats(); }
+    if (tab.dataset.tab === 'monitoring') { loadGrafanaDashboards(); }
   });
 });
 
@@ -1836,6 +1918,9 @@ async function runAnalyze() {
           document.getElementById('resultAnalysis').innerHTML =
             renderAnalysisGrid(result) + renderPastIncidents(event.past_incidents);
 
+          // 서버 메트릭 패널 (URL 등록 시 자동 표시)
+          loadServerMetrics(result.severity);
+
           if (document.getElementById('autoSaveCheck')?.checked) {
             await saveIncident();
           }
@@ -1895,6 +1980,198 @@ async function saveIncident() {
   }
 }
 
+// ═══════════════════════════════════════════════
+// 서버 메트릭
+// ═══════════════════════════════════════════════
+
+/** 설정된 서버 메트릭 URL을 로드하여 입력 필드에 표시한다. */
+async function loadMetricsUrl() {
+  const res = await fetch('/api/server-metrics/url').catch(() => null);
+  if (!res || !res.ok) return;
+  const data = await res.json();
+  const el = document.getElementById('metricsUrlInput');
+  if (el) el.value = data.url || '';
+}
+
+/** 서버 메트릭 엔드포인트 URL을 저장한다. */
+async function saveMetricsUrl() {
+  const url = (document.getElementById('metricsUrlInput')?.value || '').trim();
+  const statusEl = document.getElementById('metricsUrlStatus');
+  const res = await fetch('/api/server-metrics/url', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  if (res.ok) {
+    statusEl.textContent = url ? '저장되었습니다.' : '삭제되었습니다.';
+    statusEl.style.color = 'var(--green)';
+    showToast(url ? '서버 메트릭 URL이 저장되었습니다.' : 'URL이 삭제되었습니다.', 'success');
+  } else {
+    statusEl.textContent = '저장에 실패했습니다.';
+    statusEl.style.color = 'var(--red)';
+  }
+  setTimeout(() => { statusEl.textContent = ''; }, 3000);
+}
+
+/** 서버 메트릭을 조회하여 게이지 패널로 렌더링한다.
+ * @param {string} severity - 분석 결과 심각도 (critical/high/medium/low)
+ */
+async function loadServerMetrics(severity) {
+  const panel = document.getElementById('serverMetricsPanel');
+  const grid = document.getElementById('metricsGaugeGrid');
+  const errEl = document.getElementById('metricsError');
+  if (!panel) return;
+
+  panel.style.display = 'block';
+  grid.innerHTML = '<div class="result-meta" style="padding:4px 0;">메트릭 조회 중...</div>';
+  errEl.style.display = 'none';
+
+  try {
+    const res = await fetch('/api/server-metrics');
+    if (!res.ok) {
+      if (res.status === 404) { panel.style.display = 'none'; return; }
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.detail || '메트릭 조회 실패');
+    }
+    const metrics = await res.json();
+    document.getElementById('metricsTimestamp').textContent =
+      '조회 시각 ' + new Date().toLocaleTimeString('ko-KR');
+    const isCritical = (severity || '').toLowerCase() === 'critical';
+    grid.innerHTML = renderMetricsGauges(metrics, isCritical);
+  } catch (e) {
+    grid.innerHTML = '';
+    errEl.textContent = e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+/** 메트릭 JSON에서 수치형 값을 추출하여 게이지 카드 HTML을 반환한다.
+ * @param {Object} metrics - 서버에서 받은 JSON 메트릭
+ * @param {boolean} isCritical - Critical 심각도 여부
+ * @returns {string} HTML 문자열
+ */
+function renderMetricsGauges(metrics, isCritical) {
+  const flat = {};
+  Object.entries(metrics).forEach(([k, v]) => {
+    if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
+      Object.entries(v).forEach(([k2, v2]) => { flat[k2.toLowerCase()] = v2; });
+    } else {
+      flat[k.toLowerCase()] = v;
+    }
+  });
+
+  const critClass = isCritical ? ' metrics-critical-highlight' : '';
+  const cards = Object.entries(flat)
+    .filter(([, v]) => typeof v === 'number')
+    .map(([k, v]) => {
+      const isPercent = v >= 0 && v <= 1;
+      const pct = Math.min(isPercent ? v * 100 : v, 100);
+      const display = isPercent ? (v * 100).toFixed(1) + '%' : String(v);
+      const barColor = pct > 80 ? 'var(--red)' : pct > 60 ? 'var(--amber)' : 'var(--green)';
+      return `<div class="metric-gauge-card${critClass}">
+        <div class="metric-gauge-label">${escHtml(k)}</div>
+        <div class="metric-gauge-value">${escHtml(display)}</div>
+        <div class="metric-gauge-bar-bg">
+          <div class="metric-gauge-bar-fill" style="width:${pct.toFixed(1)}%;background:${barColor};"></div>
+        </div>
+      </div>`;
+    });
+
+  return cards.length
+    ? cards.join('')
+    : '<div class="result-meta" style="padding:4px 0;">수치형 메트릭이 없습니다.</div>';
+}
+
+// ═══════════════════════════════════════════════
+// Grafana 대시보드 관리
+// ═══════════════════════════════════════════════
+
+/** Grafana 대시보드 목록을 로드하여 관리 테이블과 드롭다운을 갱신한다. */
+async function loadGrafanaDashboards() {
+  const res = await fetch('/api/grafana-dashboards').catch(() => null);
+  if (!res || !res.ok) return;
+  const list = await res.json();
+  _renderGrafanaDashTable(list);
+  _renderGrafanaDashSelect(list);
+}
+
+/** @param {Array} list */
+function _renderGrafanaDashTable(list) {
+  const body = document.getElementById('grafanaDashBody');
+  if (!body) return;
+  body.innerHTML = list.length
+    ? list.map(d => `<tr>
+        <td style="font-weight:600;">${escHtml(d.name)}</td>
+        <td><a href="${escHtml(d.url)}" target="_blank" class="guide-link" style="font-size:12px;word-break:break-all;">${escHtml(d.url)}</a></td>
+        <td class="td-meta">${(d.created_at || '').split('T')[0]}</td>
+        <td><button class="btn-link-danger" onclick="deleteGrafanaDashboard('${escHtml(d.id)}','${escHtml(d.name).replace(/'/g,"\\'")}')">삭제</button></td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="empty-state">등록된 대시보드가 없습니다</td></tr>';
+}
+
+/** @param {Array} list */
+function _renderGrafanaDashSelect(list) {
+  const sel = document.getElementById('grafanaDashSelect');
+  const emptyEl = document.getElementById('grafanaEmptyState');
+  if (!sel) return;
+  sel.innerHTML = list.length
+    ? list.map((d, i) => `<option value="${escHtml(d.url)}" ${i === 0 ? 'selected' : ''}>${escHtml(d.name)}</option>`).join('')
+    : '<option value="">등록된 대시보드가 없습니다</option>';
+  if (emptyEl) emptyEl.style.display = list.length ? 'none' : 'block';
+  if (list.length) loadGrafanaIframe();
+}
+
+/** 선택된 Grafana 대시보드를 iframe에 로드한다. */
+function loadGrafanaIframe() {
+  const url = document.getElementById('grafanaDashSelect')?.value;
+  const wrap = document.getElementById('grafanaIframeWrap');
+  const iframe = document.getElementById('grafanaIframe');
+  if (!url) { if (wrap) wrap.style.display = 'none'; return; }
+  iframe.src = url;
+  wrap.style.display = 'block';
+}
+
+/** 모니터링 탭의 대시보드 목록을 새로고침한다. */
+async function refreshGrafanaDashboards() {
+  await loadGrafanaDashboards();
+  showToast('새로고침 완료', 'success');
+}
+
+/** 새 Grafana 대시보드를 등록한다. */
+async function addGrafanaDashboard() {
+  const name = (document.getElementById('grafanaDashName')?.value || '').trim();
+  const url = (document.getElementById('grafanaDashUrl')?.value || '').trim();
+  const errEl = document.getElementById('grafanaDashError');
+  if (!name || !url) {
+    errEl.innerHTML = errorBoxHtml('이름과 URL을 모두 입력하세요.');
+    return;
+  }
+  const res = await fetch('/api/grafana-dashboards', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, url }),
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    errEl.innerHTML = errorBoxHtml(e.detail || '등록에 실패했습니다.');
+    return;
+  }
+  errEl.innerHTML = '';
+  document.getElementById('grafanaDashName').value = '';
+  document.getElementById('grafanaDashUrl').value = '';
+  await loadGrafanaDashboards();
+  showToast('대시보드가 등록되었습니다.', 'success');
+}
+
+/** Grafana 대시보드를 삭제한다.
+ * @param {string} id - 대시보드 UUID
+ * @param {string} name - 대시보드 이름 (확인 메시지용)
+ */
+async function deleteGrafanaDashboard(id, name) {
+  if (!confirm(`'${name}' 대시보드를 삭제하시겠습니까?`)) return;
+  await fetch(`/api/grafana-dashboards/${id}`, { method: 'DELETE' });
+  await loadGrafanaDashboards();
+  showToast('삭제되었습니다.', 'success');
+}
+
 /** 로그 분석 화면의 모든 상태를 초기화하여 새 분석이 가능한 상태로 되돌린다. */
 function resetAnalyze() {
   // 파일 업로드 초기화
@@ -1933,6 +2210,8 @@ function resetAnalyze() {
   document.getElementById('analyzingBox').style.display = 'none';
   document.getElementById('resultSection').style.display = 'none';
   document.getElementById('analyzeFailBox').style.display = 'none';
+  const smpEl = document.getElementById('serverMetricsPanel');
+  if (smpEl) smpEl.style.display = 'none';
   document.getElementById('analyzeBtn').disabled = true;
   document.getElementById('saveBtn').disabled = false;
   document.getElementById('saveBtn').textContent = '이력에 저장';
@@ -2250,14 +2529,32 @@ async function _generateReportStream(incidentId, body, btn, origText, errEl, pro
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let streamText = '';
+  let currentStepEl = null;
+  let streamPre = null;
+  const seenSteps = new Set();
 
-  const STEP_LABELS = {
-    loading:    '양식 불러오는 중...',
-    ai:         'AI가 보고서를 작성하는 중...',
-    converting: '파일로 변환하는 중...',
-    saving:     '저장하는 중...',
-  };
+  /** 이전 단계를 완료 처리하고 새 단계 행을 progressEl에 append한다. */
+  function appendStep(label, stepKey) {
+    if (seenSteps.has(stepKey)) return;
+    seenSteps.add(stepKey);
+    if (currentStepEl) currentStepEl.style.opacity = '0.5';
+    streamPre = null;
+    const row = document.createElement('div');
+    row.className = 'report-gen-step';
+    row.textContent = label;
+    progressEl.appendChild(row);
+    currentStepEl = row;
+  }
+
+  /** AI 스트리밍 텍스트 박스를 현재 단계 아래에 한 번만 생성한다. */
+  function ensureStreamBox() {
+    if (streamPre) return;
+    streamPre = document.createElement('pre');
+    streamPre.className = 'agent-stream-text';
+    streamPre.style.cssText =
+      'max-height:140px;overflow-y:auto;font-size:11px;margin:2px 0 4px 0;white-space:pre-wrap;word-break:break-all;';
+    progressEl.appendChild(streamPre);
+  }
 
   while (true) {
     const { done, value } = await reader.read();
@@ -2271,27 +2568,30 @@ async function _generateReportStream(incidentId, body, btn, origText, errEl, pro
       let ev;
       try { ev = JSON.parse(line.slice(6)); } catch { continue; }
 
-      const { step, message, chunk, report } = ev;
+      const { step, message, chunk } = ev;
 
-      if (step === 'error') {
-        throw new Error(message || '생성 중 오류가 발생했습니다.');
-      }
+      if (step === 'error') throw new Error(message || '생성 중 오류가 발생했습니다.');
 
+      if (step === 'loading')    appendStep('양식 불러오는 중...', 'loading');
+      if (step === 'converting') appendStep('파일로 변환하는 중...', 'converting');
+      if (step === 'saving')     appendStep('저장하는 중...', 'saving');
+
+      if (step === 'ai' && !chunk) appendStep('AI가 보고서를 작성하는 중...', 'ai');
       if (step === 'ai' && chunk) {
-        streamText += chunk;
-        progressEl.innerHTML =
-          `<div class="report-gen-step">✍️ AI 작성 중...</div>` +
-          `<pre class="agent-stream-text" style="max-height:100px;overflow-y:auto;font-size:11px;">${escHtml(streamText)}</pre>`;
-        progressEl.querySelector('pre').scrollTop = 9999;
-      } else if (step && STEP_LABELS[step]) {
-        progressEl.innerHTML = `<div class="report-gen-step">${STEP_LABELS[step]}</div>`;
+        ensureStreamBox();
+        streamPre.textContent += chunk;
+        streamPre.scrollTop = streamPre.scrollHeight;
       }
 
       if (step === 'done') {
-        progressEl.innerHTML = `<div class="report-gen-step" style="color:var(--success,#22c55e);">✓ 완료!</div>`;
-        btn.disabled = false;
-        btn.textContent = origText;
-        await new Promise(r => setTimeout(r, 600));
+        if (currentStepEl) currentStepEl.style.opacity = '0.5';
+        const doneRow = document.createElement('div');
+        doneRow.className = 'report-gen-step';
+        doneRow.style.cssText = 'color:var(--success,#22c55e);font-weight:600;';
+        doneRow.textContent = '완료';
+        progressEl.appendChild(doneRow);
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+        await new Promise(r => setTimeout(r, 800));
         closeModal('detailOverlay');
         await loadHistory();
         openDetail(incidentId, 'completed');

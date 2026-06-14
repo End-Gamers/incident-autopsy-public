@@ -95,6 +95,13 @@ class SQLiteRepo(BaseDBRepo):
                     content TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS grafana_dashboards (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
             """)
             # 기존 DB 마이그레이션 — 컬럼이 이미 존재하면 무시
             for col in ("resolution", "rag_context", "resolver_role", "resolved_at", "guide_url"):
@@ -891,3 +898,49 @@ class SQLiteRepo(BaseDBRepo):
                 for r in daily_rows
             ],
         }
+
+    # ── Grafana 대시보드 관리 ──
+
+    def create_grafana_dashboard(self, name: str, url: str) -> dict:
+        """새 Grafana 대시보드를 등록하고 생성된 딕셔너리를 반환한다.
+
+        Args:
+            name: 대시보드 이름
+            url: Grafana 대시보드 URL
+        Returns:
+            생성된 대시보드 딕셔너리
+        """
+        dash_id = str(uuid.uuid4())
+        created_at = self._now()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO grafana_dashboards (id, name, url, created_at) VALUES (?, ?, ?, ?)",
+                (dash_id, name, url, created_at),
+            )
+        return {"id": dash_id, "name": name, "url": url, "created_at": created_at}
+
+    def get_grafana_dashboards(self) -> list:
+        """등록된 Grafana 대시보드 목록을 등록순으로 반환한다.
+
+        Returns:
+            대시보드 딕셔너리 리스트
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, name, url, created_at FROM grafana_dashboards ORDER BY created_at ASC"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_grafana_dashboard(self, dash_id: str) -> bool:
+        """지정한 Grafana 대시보드를 삭제한다.
+
+        Args:
+            dash_id: 대시보드 UUID
+        Returns:
+            삭제 성공 여부
+        """
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "DELETE FROM grafana_dashboards WHERE id = ?", (dash_id,)
+            )
+        return cursor.rowcount > 0

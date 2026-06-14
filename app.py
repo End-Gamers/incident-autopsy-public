@@ -105,8 +105,17 @@ def chat_page():
 
 
 @app.get("/")
+def landing():
+    """루트 경로 접근 시 랜딩 페이지를 반환한다."""
+    return FileResponse(
+        "static/landing.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/app")
 def index():
-    """루트 경로 접근 시 메인 화면(index.html)을 반환한다."""
+    """앱 메인 화면(index.html)을 반환한다."""
     return FileResponse(
         "static/index.html",
         headers={"Cache-Control": "no-store"},
