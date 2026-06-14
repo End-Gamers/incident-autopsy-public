@@ -1734,7 +1734,8 @@ async function runAnalyze() {
         let event;
         try { event = JSON.parse(line.slice(6)); } catch { continue; }
 
-        const { agent, status, result = {}, message, requires_approval } = event;
+        const { agent, status, result = {}, message, requires_approval, session_id } = event;
+        if (session_id) window._analysisSessionId = session_id;
 
         if (agent === 'error') {
           document.getElementById('analyzingBox').style.display = 'none';
@@ -1805,9 +1806,16 @@ async function runAnalyze() {
   }
 }
 
-/** Human-in-the-loop: 승인 게이트에서 계속 진행을 선택한다. */
-function approveAndContinue() {
+/** Human-in-the-loop: 승인 게이트에서 계속 진행을 선택하고 백엔드에 승인을 전송한다. */
+async function approveAndContinue() {
   document.getElementById('agentApprovalGate').style.display = 'none';
+  const sessionId = window._analysisSessionId;
+  if (!sessionId) return;
+  try {
+    await fetch(`/api/analyze/approve/${sessionId}`, { method: 'POST' });
+  } catch (e) {
+    console.error('[HitL] 승인 전송 실패:', e);
+  }
 }
 
 /** 분석 결과를 이력 저장 API에 전송하여 DB에 저장한다.

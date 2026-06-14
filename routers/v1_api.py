@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import os
+import threading
 import time
 import uuid as _uuid
 
@@ -33,6 +34,10 @@ from services.settings_service import SettingsService
 import re as _re
 
 router = APIRouter(tags=["v1"])
+
+# Human-in-the-loop: 세션별 승인 대기 이벤트 저장소
+# key: session_id (str), value: threading.Event
+_approval_events: dict[str, threading.Event] = {}
 
 db = SQLiteRepo()
 
@@ -240,6 +245,7 @@ async def analyze_stream(
         raise HTTPException(status_code=400, detail=str(e))
 
     log_filename = file.filename
+    session_id = str(_uuid.uuid4())
 
     async def _event_generator():
         """멀티 에이전트 파이프라인 결과를 SSE 이벤트로 순차 전송하는 비동기 제너레이터.
@@ -252,6 +258,10 @@ async def analyze_stream(
         loop = asyncio.get_event_loop()
         final_report: dict = {}
 
+        # 승인 대기용 이벤트 등록 (스레드에서 wait, 승인 엔드포인트에서 set)
+        approval_event = threading.Event()
+        _approval_events[session_id] = approval_event
+
         def _run_pipeline():
             """동기 스레드에서 에이전트를 실행하며 완료마다 Queue에 이벤트를 넣는다."""
             try:
@@ -259,11 +269,23 @@ async def analyze_stream(
                     ai_provider, log_content, api_key,
                     aws_credentials=aws_credentials,
                 ):
-                    # Human-in-the-loop: Triage CRITICAL 감지 시 승인 요청 플래그
+                    # Human-in-the-loop: Triage CRITICAL 감지 시 실제 일시정지
                     if (event["agent"] == "triage"
                             and event["status"] == "done"
                             and event["result"].get("severity") == "CRITICAL"):
                         event["requires_approval"] = True
+                        event["session_id"] = session_id
+                        loop.call_soon_threadsafe(queue.put_nowait, event)
+                        # 사람이 승인하거나 5분 타임아웃까지 대기
+                        approved = approval_event.wait(timeout=300)
+                        if not approved:
+                            # 타임아웃 시 파이프라인 중단
+                            loop.call_soon_threadsafe(
+                                queue.put_nowait,
+                                {"agent": "error", "status": "error", "message": "승인 대기 시간이 초과되었습니다."},
+                            )
+                            return
+                        continue
                     loop.call_soon_threadsafe(queue.put_nowait, event)
             except Exception as e:
                 loop.call_soon_threadsafe(
@@ -277,13 +299,17 @@ async def analyze_stream(
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         loop.run_in_executor(executor, _run_pipeline)
 
-        while True:
-            event = await queue.get()
-            if event is None:
-                break
-            if event.get("agent") == "report" and event.get("status") == "done":
-                final_report = event["result"]
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                if event.get("agent") == "report" and event.get("status") == "done":
+                    final_report = event["result"]
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        finally:
+            # 세션 정리: 이벤트 딕셔너리에서 제거
+            _approval_events.pop(session_id, None)
 
         if final_report:
             report_content = report_generator.generate(final_report, log_filename, ai_provider)
@@ -308,6 +334,24 @@ async def analyze_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# ── Human-in-the-loop 승인 ─────────────────────────────────────────────────
+
+@router.post("/api/analyze/approve/{session_id}")
+def approve_analysis(session_id: str):
+    """Human-in-the-loop 게이트에서 분석 계속 진행을 승인한다.
+
+    Args:
+        session_id: 스트림 세션 UUID (SSE 이벤트의 session_id 필드)
+    Returns:
+        승인 처리 결과
+    """
+    event = _approval_events.get(session_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없거나 이미 만료되었습니다.")
+    event.set()
+    return {"ok": True, "session_id": session_id, "message": "분석을 계속 진행합니다."}
 
 
 # ── 이력 ──────────────────────────────────────────────────────────────────
