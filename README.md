@@ -4,6 +4,8 @@
 
 ![landing](screenshots/landing.png)
 
+
+
 ---
 
 ## 개요
@@ -18,7 +20,11 @@
 
 | 로그 분석 | 오류 이력 |
 |---------|---------|
-| ![analyze](screenshots/final_analyze.png) | ![history](screenshots/final_history.png) |
+| ![analyze](screenshots/app_analyze.png) | ![history](screenshots/app_history.png) |
+
+| 모니터링 | 관리 |
+|---------|------|
+| ![monitoring](screenshots/app_monitoring.png) | ![manage](screenshots/app_manage.png) |
 
 ---
 
@@ -28,8 +34,11 @@
 |------|------|
 | **멀티 AI 지원** | Claude · Groq · AWS Bedrock 중 선택 |
 | **다중 소스 로그 분석** | Jennifer APM · Spring Boot · KB Framework · Log4j 로그 업로드 → AI 교차 분석 → 원인·증거·영향도·권고사항 구조화 반환 |
+| **멀티 에이전트 파이프라인** | Orchestrator → Triage / RCA / Report 에이전트가 단계별로 분석, SSE로 실시간 노드 상태 시각화 |
+| **Human-in-the-loop** | 분석 결과를 검토·승인한 뒤 보고서 생성 단계로 진행하는 승인 게이트 |
 | **보고서 관리** | PDF 보고서 생성 / 등록된 양식 파일(docx)을 AI로 채운 양식 보고서 생성·저장·삭제 |
-| **오류 이력** | 전체 분석 이력, AI 제공사별 도넛 차트, 7일 추이 라인 차트 |
+| **오류 이력** | 전체 분석 이력, AI 제공사별 도넛 차트, 심각도 분포, 7일 추이 라인 차트 |
+| **모니터링** | Grafana 대시보드 임베드 + Prometheus 서버 메트릭(CPU·메모리·JVM 등) 자동 수집 |
 | **조치 이력 관리** | ChromaDB RAG — 과거 유사 장애 사례를 새 분석에 자동 참조 |
 | **MCP 레퍼런스 서버** | 로그 내 직원 ID · 거래코드 · 도메인 ID 실시간 조회 (Claude Code 자동 연결) |
 
@@ -102,8 +111,9 @@ python app.py   # http://localhost:8000
 
 ```
 v1 (완료)     로컬 실행 · SQLite · 동기 분석 · RAG 조치 이력 관리
-v2 (진행 중)  AWS 배포 · Celery 비동기 · WebSocket · 6개 화면 · Slack 알림
-v3 (계획)     Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
+v2 (완료)     멀티 에이전트 파이프라인 · Human-in-the-loop · SSE 실시간 스트리밍
+              모니터링 탭(Grafana + Prometheus) · 신뢰도 점수 · 감사 로그
+v3 (계획)     AWS 배포 · Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
 ```
 
 자세한 설계: [v2 아키텍처](docs/infra/ARCHITECTURE_V2.md) · [v3 아키텍처](docs/infra/ARCHITECTURE.md)
