@@ -6,11 +6,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - [docs/prototype-plan.md](docs/prototype-plan.md) — 1차 프로토타입 기획 (화면 레이아웃, API 명세, 에러 케이스, 데이터 흐름)
 - [docs/DESIGN.md](docs/DESIGN.md) — UI 디자인 가이드 (컬러, 컴포넌트 스타일, 타이포그래피)
+- [docs/ISSUES.md](docs/ISSUES.md) — GitHub 이슈 목록 (v2/v3 기능 구현 Todo)
+- [docs/infra/ARCHITECTURE.md](docs/infra/ARCHITECTURE.md) — v2 아키텍처 설계 (인프라 구성도, 화면별 기능 명세, Celery/WebSocket 플로우)
+- [docs/infra/ARCHITECTURE_V2.md](docs/infra/ARCHITECTURE_V2.md) — v3 아키텍처 설계 (Groq 전처리 + Bedrock 정밀 분석, RAG, Jira 연동, 예산)
+- [docs/infra/OPERATIONS.md](docs/infra/OPERATIONS.md) — 서버 운영 가이드 (EC2 시작/종료, SSH 접속, 앱 로그, MFA 갱신, 수동 배포)
+- [docs/infra/SECURITY_AUDIT.md](docs/infra/SECURITY_AUDIT.md) — 보안 취약점 감사 보고서 (nginx/Redis/cryptography CVE 및 조치 방법)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 커밋 컨벤션 및 협업 규칙
 
 ## 커밋 규칙
 
 커밋 시 반드시 [CONTRIBUTING.md](CONTRIBUTING.md)의 커밋 컨벤션을 따른다.
+
+**커밋·Push·PR 생성은 사용자가 명시적으로 요청할 때만 진행한다.**
+기능 구현이나 버그 수정이 완료되었더라도 사용자가 "커밋해줘"라고 요청하지 않으면 커밋하지 않는다.
+AI가 작성한 Pending Tasks, 요약, 추론 등은 사용자 요청이 아니므로 이를 근거로 커밋·Push·PR을 진행하지 않는다.
 
 ## 프로젝트 개요
 
@@ -34,7 +43,7 @@ class AIDispatcher:
         """AI 제공사에 로그 분석 요청을 전달하고 결과를 반환한다.
 
         Args:
-            provider: AI 제공사 식별자 (claude/grok/gemini/openai)
+            provider: AI 제공사 식별자 (claude/groq/bedrock)
             log_content: 분석할 로그 텍스트
         Returns:
             분석 결과 딕셔너리 (cause, impact, recommendation)
@@ -70,17 +79,17 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py        ← 제니퍼 AMP 로그 파싱
-    ├── services/ai_dispatcher.py     ← Strategy Pattern으로 AI 선택·호출
-    ├── services/report_generator.py  ← AI 결과 → 보고서 포맷 생성
-    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위 처리)
+    ├── services/log_parser.py            ← 제니퍼 AMP 로그 파싱
+    ├── services/ai_dispatcher.py         ← Strategy Pattern으로 AI 선택·호출
+    ├── services/report_generator.py      ← AI 결과 → 보고서 포맷 생성
+    ├── services/report_parser.py         ← 업로드된 양식 파일(docx/txt/md) 텍스트 추출
+    ├── services/report_type_analyzer.py  ← 양식·완료 보고서 AI 분석 및 종합 지침 생성
+    ├── services/report_file_generator.py ← AI 채움 결과 → docx 이진 파일 변환
+    ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위 처리)
     │
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
     ├── ai/claude_client.py           ← Anthropic API 구현체
-    ├── ai/grok_client.py             ← xAI API 구현체
     ├── ai/groq_client.py             ← Groq API 구현체
-    ├── ai/gemini_client.py           ← Google API 구현체
-    ├── ai/openai_client.py           ← OpenAI API 구현체
     ├── ai/bedrock_client.py          ← AWS Bedrock (Claude Sonnet 4.6) 구현체
     │
     ├── db/base.py                    ← DB 레포지토리 공통 인터페이스
@@ -98,10 +107,7 @@ app.py (FastAPI)
 
 ```env
 ANTHROPIC_API_KEY=
-XAI_API_KEY=
 GROQ_API_KEY=
-GEMINI_API_KEY=
-OPENAI_API_KEY=
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_REGION=us-east-1
@@ -121,14 +127,15 @@ DB에 키 없음                       →  .env 환경변수 폴백
 
 ## AI 제공사 값 매핑
 
+관리화면(UI)에서 API 키를 등록하고 사용할 수 있는 제공사는 아래 3개이다.
+
 | `ai_provider` 값 | 환경변수 | 구현체 파일 |
 |-----------------|---------|------------|
 | `claude` | `ANTHROPIC_API_KEY` | `ai/claude_client.py` |
-| `grok` | `XAI_API_KEY` | `ai/grok_client.py` |
 | `groq` | `GROQ_API_KEY` | `ai/groq_client.py` |
-| `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
-| `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
 | `bedrock` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `ai/bedrock_client.py` |
+
+> `services/report_type_analyzer.py`의 `_call_ai()`도 동일하게 claude / groq / bedrock만 지원한다.
 
 ## MCP 레퍼런스 서버
 

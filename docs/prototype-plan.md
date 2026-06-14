@@ -158,7 +158,7 @@ POST /api/reports → DB 저장
 **POST `/api/analyze` 요청:** `multipart/form-data`
 ```
 file:        <로그 파일>
-ai_provider: claude | grok | gemini | openai
+ai_provider: claude | groq | bedrock
 ```
 
 **POST `/api/analyze` 응답 (성공):**
@@ -359,12 +359,12 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 │  │ ••••••••                 │               │
 │  └──────────────────────────┘               │
 │                                              │
-│  Grok (xAI)                                  │
+│  Groq                                        │
 │  ┌──────────────────────────┐  [표시/숨김]   │
 │  │ (비어 있음)               │               │
 │  └──────────────────────────┘               │
 │                                              │
-│  ChatGPT (OpenAI)   🟢 사용가능              │
+│  Bedrock (AWS Claude Sonnet)  🟢 사용가능    │
 │  ┌──────────────────────────┐  [표시/숨김]   │
 │  │ ••••••••                 │               │
 │  └──────────────────────────┘               │
@@ -440,9 +440,8 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 ```json
 {
   "claude":  "sk-ant-••••••••",
-  "grok":    null,
-  "gemini":  null,
-  "openai":  "sk-••••••••••"
+  "groq":    null,
+  "bedrock": null
 }
 ```
 
@@ -450,7 +449,7 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 ```json
 {
   "claude": "sk-ant-...",
-  "openai": "sk-..."
+  "groq": "gsk_..."
 }
 ```
 
@@ -535,7 +534,7 @@ AI API 키 등록·관리와 보고서 타입 등록·삭제를 수행한다.
 - [보고서 타입 등록] 버튼 클릭 → 등록 다이얼로그 표시
 - 파일 선택 후 [등록] 클릭 시 업로드, 파일명이 타입명으로 저장됨
 - [삭제] 클릭 → 삭제 확인 다이얼로그 표시 → [삭제] 확인 시 삭제 실행
-- 지원 형식: `.md`, `.txt`, `.docx`, `.xlsx`
+- 지원 형식: `.md`, `.txt`, `.docx`
 
 #### API
 

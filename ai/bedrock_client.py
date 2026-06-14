@@ -3,6 +3,7 @@ import os
 
 import boto3
 import httpx
+from botocore.config import Config
 
 from ai.base import BaseAIClient, extract_json
 from ai.prompts import TOOL_SYSTEM_PROMPT, build_tool_user_prompt
@@ -75,6 +76,7 @@ _MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 # Bedrock 네이티브 API 키 접두사 (콘솔에서 발급한 장기/단기 키)
 _NATIVE_KEY_PREFIX = "ABSK"
+_BOTO3_CONFIG = Config(read_timeout=300, connect_timeout=10)
 
 
 def _mask(v: str) -> str:
@@ -119,28 +121,31 @@ class BedrockClient(BaseAIClient):
             secret = secret or os.getenv("AWS_SECRET_ACCESS_KEY", "")
             token = token or os.getenv("AWS_SESSION_TOKEN", "")
 
-            logger.debug(
-                "[Bedrock] IAM 자격증명 모드\n"
-                "  ACCESS_KEY_ID   : %s (길이 %d)\n"
-                "  SECRET_ACCESS_KEY: %s (길이 %d)\n"
-                "  SESSION_TOKEN   : %s (길이 %d)\n"
-                "  REGION          : %s  MODEL_ID: %s",
-                _mask(api_key), len(api_key),
-                _mask(secret), len(secret),
-                _mask(token), len(token),
-                self._region, _MODEL_ID,
-            )
-
-            if not secret:
-                raise ValueError("AWS_SECRET_ACCESS_KEY가 설정되지 않았습니다.")
-
-            self.client = boto3.client(
-                "bedrock-runtime",
-                aws_access_key_id=api_key,
-                aws_secret_access_key=secret,
-                aws_session_token=token or None,
-                region_name=self._region,
-            )
+            if secret:
+                # 명시적 자격증명 (env 또는 MFA 세션)
+                logger.debug(
+                    "[Bedrock] IAM 자격증명 모드 (명시적)\n"
+                    "  ACCESS_KEY_ID   : %s  REGION: %s",
+                    _mask(api_key), self._region,
+                )
+                self.client = boto3.client(
+                    "bedrock-runtime",
+                    aws_access_key_id=api_key,
+                    aws_secret_access_key=secret,
+                    aws_session_token=token or None,
+                    region_name=self._region,
+                    config=_BOTO3_CONFIG,
+                )
+            else:
+                # EC2 IAM Role — boto3가 인스턴스 메타데이터에서 자동으로 자격증명을 가져온다
+                logger.debug(
+                    "[Bedrock] EC2 IAM Role 모드 (자동 자격증명)  REGION: %s", self._region,
+                )
+                self.client = boto3.client(
+                    "bedrock-runtime",
+                    region_name=self._region,
+                    config=_BOTO3_CONFIG,
+                )
 
     def _call_converse(self, converse_kwargs: dict, messages: list) -> dict:
         """인증 방식에 따라 Converse API를 호출하고 응답 딕셔너리를 반환한다.
@@ -176,7 +181,7 @@ class BedrockClient(BaseAIClient):
                 "Authorization": f"Basic {self._native_api_key}",
                 "Content-Type": "application/json",
             },
-            timeout=120,
+            timeout=300,
         )
         resp.raise_for_status()
         return resp.json()
@@ -241,3 +246,74 @@ class BedrockClient(BaseAIClient):
                 messages.append({"role": "user", "content": tool_results})
 
         return extract_json(raw)
+
+    def _call_with_system(self, system_prompt: str, user_prompt: str) -> str:
+        """주어진 시스템 프롬프트와 사용자 프롬프트로 Bedrock을 단순 호출하고 텍스트를 반환한다.
+
+        멀티 에이전트 파이프라인에서 에이전트별 시스템 프롬프트를 교체할 때 사용한다.
+
+        Args:
+            system_prompt: 에이전트 전용 시스템 프롬프트
+            user_prompt: 에이전트 전용 사용자 프롬프트
+        Returns:
+            AI 응답 텍스트
+        """
+        converse_kwargs: dict = {
+            "modelId": _MODEL_ID,
+            "system": [{"text": system_prompt}],
+            "inferenceConfig": {"maxTokens": 4096},
+        }
+        if repo is not None:
+            converse_kwargs["toolConfig"] = _TOOL_CONFIG
+
+        messages = [{"role": "user", "content": [{"text": user_prompt}]}]
+        raw = ""
+
+        for turn in range(10):
+            response = self._call_converse(converse_kwargs, messages)
+            stop_reason = response["stopReason"]
+            output_msg = response["output"]["message"]
+            messages.append(output_msg)
+
+            if stop_reason == "end_turn":
+                raw = output_msg["content"][0]["text"].strip()
+                break
+
+            if stop_reason == "tool_use":
+                tool_results = []
+                for block in output_msg["content"]:
+                    if "toolUse" not in block:
+                        continue
+                    tu = block["toolUse"]
+                    result = execute_tool(tu["name"], tu["input"])
+                    tool_results.append({
+                        "toolResult": {
+                            "toolUseId": tu["toolUseId"],
+                            "content": [{"json": result}],
+                        }
+                    })
+                messages.append({"role": "user", "content": tool_results})
+
+        return raw
+
+    def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
+        """Bedrock Converse API로 보고서 양식을 채워 완성 보고서를 반환한다.
+
+        Args:
+            template_text: 보고서 양식 텍스트
+            analysis_result: 로그 분석 결과 딕셔너리
+            synthesis: 종합 분석 딕셔너리 (선택)
+            type_id: 보고서 타입 UUID (선택)
+            similar_report: 유사 완료 보고서 정보 (선택)
+        Returns:
+            AI가 채운 완성 보고서 텍스트
+        """
+        from ai.utils import build_fill_report_prompt
+        prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+        converse_kwargs = {
+            "modelId": _MODEL_ID,
+            "inferenceConfig": {"maxTokens": 4096},
+        }
+        messages = [{"role": "user", "content": [{"text": prompt}]}]
+        response = self._call_converse(converse_kwargs, messages)
+        return response["output"]["message"]["content"][0]["text"].strip()

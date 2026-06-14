@@ -196,9 +196,7 @@ echo "[4/5] Secrets Manager 시크릿 생성..."
 
 SECRET_VALUE='{
   "ANTHROPIC_API_KEY": "",
-  "XAI_API_KEY": "",
-  "GEMINI_API_KEY": "",
-  "OPENAI_API_KEY": "",
+  "GROQ_API_KEY": "",
   "SLACK_WEBHOOK_URL": ""
 }'
 

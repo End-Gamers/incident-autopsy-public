@@ -3,13 +3,10 @@ import os
 
 from db.base import BaseDBRepo
 
-PROVIDERS = ["claude", "grok", "groq", "gemini", "openai", "bedrock"]
+PROVIDERS = ["claude", "groq", "bedrock"]
 ENV_KEY_MAP = {
     "claude": "ANTHROPIC_API_KEY",
-    "grok": "XAI_API_KEY",
     "groq": "GROQ_API_KEY",
-    "gemini": "GEMINI_API_KEY",
-    "openai": "OPENAI_API_KEY",
     # bedrock은 AWS_ACCESS_KEY_ID 설정 여부로 사용 가능 여부를 판단한다
     "bedrock": "AWS_ACCESS_KEY_ID",
 }
@@ -43,7 +40,7 @@ class SettingsService:
         """AI API 키를 저장한다. 빈 값이면 해당 키를 삭제한다.
 
         Args:
-            settings: AI 제공사별 API 키 딕셔너리 (claude/grok/gemini/openai)
+            settings: AI 제공사별 API 키 딕셔너리 (claude/groq/bedrock)
         """
         filtered = {k: v for k, v in settings.items() if k in PROVIDERS}
         self.db.save_api_keys(filtered)
@@ -52,7 +49,7 @@ class SettingsService:
         """특정 AI 제공사의 API 키를 반환한다. DB 키가 없으면 .env 폴백.
 
         Args:
-            provider: AI 제공사 식별자 (claude/grok/gemini/openai)
+            provider: AI 제공사 식별자 (claude/groq/bedrock)
         Returns:
             API 키 문자열 또는 None
         """

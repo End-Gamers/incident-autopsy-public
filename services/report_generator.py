@@ -3,10 +3,7 @@ from datetime import datetime
 
 PROVIDER_DISPLAY = {
     "claude": "Claude",
-    "grok": "Grok",
     "groq": "Groq",
-    "gemini": "Gemini",
-    "openai": "ChatGPT",
     "bedrock": "AWS Bedrock",
 }
 
