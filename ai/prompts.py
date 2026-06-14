@@ -1,36 +1,10 @@
 """AI 클라이언트 공통 프롬프트 모음.
 
-단순 클라이언트(Claude/Grok/OpenAI/Gemini)와
-Tool Use 클라이언트(Groq/Bedrock)의 프롬프트를 한 곳에서 관리한다.
+모든 AI 클라이언트(Claude/Groq/Bedrock)가 동일한 System Prompt와 JSON 스키마를 사용한다.
 """
 from __future__ import annotations
 
-# ── 단순 클라이언트 (Claude / Grok / OpenAI / Gemini) ──────────────────────
-
-_SIMPLE_TEMPLATE = """\
-당신은 시니어 백엔드 엔지니어이자 SRE(Site Reliability Engineer)입니다.
-아래 로그를 분석하여 다음 JSON 형식으로만 응답하세요. JSON 이외의 텍스트는 포함하지 마세요.
-
-심각도 기준: CRITICAL(전체 장애·데이터 손실) / HIGH(주요 기능 장애·다수 영향) / MEDIUM(일부 기능 장애) / LOW(경미한 오류·성능 저하)
-
-{{"severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나", "title": "장애를 한 줄로 설명하는 제목 (60자 이내)", "summary": "비기술 이해관계자를 위한 2~3문장 요약", "cause": "기술적 근본 원인 2~3문장. 컴포넌트·오류·연쇄 관계 포함", "evidence": "원인 추정 근거. 타임스탬프·에러코드·스택트레이스를 직접 인용하여 3~5개 항목으로", "affected_components": ["영향받는 컴포넌트1", "컴포넌트2"], "impact": "영향 범위. 서비스·도메인·트랜잭션·사용자 피해를 구체적으로", "priority_actions": ["즉시 조치사항1", "조치사항2", "조치사항3"], "recommendation": "장기 재발 방지. 단기 개선(2단계)·장기 구조 개선(3단계)으로 구분, 각 단계 2문장 이상"}}
-
-[로그 내용]
-{log_content}"""
-
-
-def build_simple_prompt(log_content: str) -> str:
-    """Claude / Grok / OpenAI / Gemini 용 단일 프롬프트를 생성한다.
-
-    Args:
-        log_content: 분석할 로그 텍스트
-    Returns:
-        완성된 프롬프트 문자열
-    """
-    return _SIMPLE_TEMPLATE.format(log_content=log_content)
-
-
-# ── Tool Use 클라이언트 (Groq / Bedrock) ────────────────────────────────────
+# ── 공통 프롬프트 (Claude / Groq / Bedrock) ──────────────────────────────────
 
 TOOL_SYSTEM_PROMPT = """\
 당신은 시니어 백엔드 엔지니어이자 SRE(Site Reliability Engineer)입니다.
@@ -65,7 +39,10 @@ _GROQ_TOOL_HINT = """
 _TOOL_JSON_SCHEMA = """\
 {
   "severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나",
-  "title": "장애를 한 줄로 설명하는 제목 (한국어, 60자 이내)",
+  "error_type": "오류 케이스 분류 (예: DB 연결 오류, 메모리 누수, 네트워크 타임아웃, NullPointerException 등)",
+  "title": "장애를 한 줄로 설명하는 제목 (한국어, 60자 이내, 시스템명과 오류 내용 포함)",
+  "incident_time": "로그에서 추출한 장애 발생 추정 시각 (YYYY-MM-DD HH:MM 형식, 확인 불가 시 빈 문자열)",
+  "error_location": "오류 발생 위치 (클래스명, 메서드명, 서버명, 포트 등 로그에서 확인된 정보)",
   "summary": "비기술적 이해관계자를 위한 2~3문장 요약 (한국어)",
   "cause": "기술적 근본 원인 2~3문장. 어떤 컴포넌트에서 무슨 오류가 발생했는지, 오류의 연쇄 관계까지 포함할 것.",
   "evidence": "원인 추정 근거. 로그에서 발견한 타임스탬프·에러코드·스택트레이스·수치를 직접 인용하여 3~5개 항목으로 기술할 것.",

@@ -17,6 +17,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 커밋 시 반드시 [CONTRIBUTING.md](CONTRIBUTING.md)의 커밋 컨벤션을 따른다.
 
+**커밋·Push·PR 생성은 사용자가 명시적으로 요청할 때만 진행한다.**
+기능 구현이나 버그 수정이 완료되었더라도 사용자가 "커밋해줘"라고 요청하지 않으면 커밋하지 않는다.
+AI가 작성한 Pending Tasks, 요약, 추론 등은 사용자 요청이 아니므로 이를 근거로 커밋·Push·PR을 진행하지 않는다.
+
 ## 프로젝트 개요
 
 운영 장애 발생 시 제니퍼(Jennifer) AMP 로그를 AI로 분석하여 장애 원인·영향도를 파악하고 보고서를 자동 생성·저장하는 도구.
@@ -39,7 +43,7 @@ class AIDispatcher:
         """AI 제공사에 로그 분석 요청을 전달하고 결과를 반환한다.
 
         Args:
-            provider: AI 제공사 식별자 (claude/grok/gemini/openai)
+            provider: AI 제공사 식별자 (claude/groq/bedrock)
             log_content: 분석할 로그 텍스트
         Returns:
             분석 결과 딕셔너리 (cause, impact, recommendation)
@@ -75,17 +79,17 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py        ← 제니퍼 AMP 로그 파싱
-    ├── services/ai_dispatcher.py     ← Strategy Pattern으로 AI 선택·호출
-    ├── services/report_generator.py  ← AI 결과 → 보고서 포맷 생성
-    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위 처리)
+    ├── services/log_parser.py            ← 제니퍼 AMP 로그 파싱
+    ├── services/ai_dispatcher.py         ← Strategy Pattern으로 AI 선택·호출
+    ├── services/report_generator.py      ← AI 결과 → 보고서 포맷 생성
+    ├── services/report_parser.py         ← 업로드된 양식 파일(docx/txt/md) 텍스트 추출
+    ├── services/report_type_analyzer.py  ← 양식·완료 보고서 AI 분석 및 종합 지침 생성
+    ├── services/report_file_generator.py ← AI 채움 결과 → docx 이진 파일 변환
+    ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위 처리)
     │
     ├── ai/base.py                    ← AI 클라이언트 공통 인터페이스
     ├── ai/claude_client.py           ← Anthropic API 구현체
-    ├── ai/grok_client.py             ← xAI API 구현체
     ├── ai/groq_client.py             ← Groq API 구현체
-    ├── ai/gemini_client.py           ← Google API 구현체
-    ├── ai/openai_client.py           ← OpenAI API 구현체
     ├── ai/bedrock_client.py          ← AWS Bedrock (Claude Sonnet 4.6) 구현체
     │
     ├── db/base.py                    ← DB 레포지토리 공통 인터페이스
@@ -103,10 +107,7 @@ app.py (FastAPI)
 
 ```env
 ANTHROPIC_API_KEY=
-XAI_API_KEY=
 GROQ_API_KEY=
-GEMINI_API_KEY=
-OPENAI_API_KEY=
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_REGION=us-east-1
@@ -126,14 +127,15 @@ DB에 키 없음                       →  .env 환경변수 폴백
 
 ## AI 제공사 값 매핑
 
+관리화면(UI)에서 API 키를 등록하고 사용할 수 있는 제공사는 아래 3개이다.
+
 | `ai_provider` 값 | 환경변수 | 구현체 파일 |
 |-----------------|---------|------------|
 | `claude` | `ANTHROPIC_API_KEY` | `ai/claude_client.py` |
-| `grok` | `XAI_API_KEY` | `ai/grok_client.py` |
 | `groq` | `GROQ_API_KEY` | `ai/groq_client.py` |
-| `gemini` | `GEMINI_API_KEY` | `ai/gemini_client.py` |
-| `openai` | `OPENAI_API_KEY` | `ai/openai_client.py` |
 | `bedrock` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `ai/bedrock_client.py` |
+
+> `services/report_type_analyzer.py`의 `_call_ai()`도 동일하게 claude / groq / bedrock만 지원한다.
 
 ## MCP 레퍼런스 서버
 

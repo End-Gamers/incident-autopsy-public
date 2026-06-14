@@ -1,3 +1,4 @@
+from ai.utils import build_fill_report_prompt
 import json
 import logging
 
@@ -131,3 +132,12 @@ class GroqClient(BaseAIClient):
                     })
 
         return extract_json(raw)
+
+    def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
+        """Groq API로 보고서 양식을 채워 완성 보고서를 반환한다."""
+        prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+        response = self.client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return response.choices[0].message.content.strip()

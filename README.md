@@ -26,9 +26,9 @@
 
 | 기능 | 설명 |
 |------|------|
-| **멀티 AI 지원** | Claude · Groq · Gemini · OpenAI · AWS Bedrock 중 선택 |
+| **멀티 AI 지원** | Claude · Groq · AWS Bedrock 중 선택 |
 | **다중 소스 로그 분석** | Jennifer APM · Spring Boot · KB Framework · Log4j 로그 업로드 → AI 교차 분석 → 원인·증거·영향도·권고사항 구조화 반환 |
-| **보고서 관리** | 템플릿 기반 보고서 생성·저장·삭제 |
+| **보고서 관리** | PDF 보고서 생성 / 등록된 양식 파일(docx)을 AI로 채운 양식 보고서 생성·저장·삭제 |
 | **오류 이력** | 전체 분석 이력, AI 제공사별 도넛 차트, 7일 추이 라인 차트 |
 | **조치 이력 관리** | ChromaDB RAG — 과거 유사 장애 사례를 새 분석에 자동 참조 |
 | **MCP 레퍼런스 서버** | 로그 내 직원 ID · 거래코드 · 도메인 ID 실시간 조회 (Claude Code 자동 연결) |
@@ -43,7 +43,7 @@
 - `DB_TYPE` 환경변수 하나로 SQLite(로컬) ↔ DynamoDB(AWS) 런타임 전환
 
 **AI**
-- Anthropic Claude · xAI Grok · Groq · Google Gemini · OpenAI · AWS Bedrock
+- Anthropic Claude · Groq · AWS Bedrock
 - v3 목표: Groq 1차 전처리 → Bedrock 2차 정밀 분석 (토큰 ~90% 절감)
 
 **Frontend**
@@ -72,7 +72,7 @@ app.py (FastAPI)
     ├── services/report_generator.py  ← 보고서 포맷 생성
     ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위)
     │
-    ├── ai/{claude,grok,groq,gemini,openai,bedrock}_client.py
+    ├── ai/{claude,groq,bedrock}_client.py
     │
     ├── db/sqlite_repo.py             ← 로컬
     └── db/dynamo_repo.py             ← AWS
@@ -106,7 +106,14 @@ v2 (진행 중)  AWS 배포 · Celery 비동기 · WebSocket · 6개 화면 · S
 v3 (계획)     Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
 ```
 
-자세한 설계: [v2 아키텍처](docs/infra/ARCHITECTURE.md) · [v3 아키텍처](docs/infra/ARCHITECTURE_V2.md)
+자세한 설계: [v2 아키텍처](docs/infra/ARCHITECTURE_V2.md) · [v3 아키텍처](docs/infra/ARCHITECTURE.md)
+
+---
+
+## 샘플 파일
+
+`samples/` 폴더에 기능 테스트에 사용하는 샘플 파일을 보관합니다.
+앱 코드에서 직접 참조하지 않으며, 팀원 간 공유 및 재현 가능한 테스트 환경 구성 목적으로만 사용합니다.
 
 ---
 

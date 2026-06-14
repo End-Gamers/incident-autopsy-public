@@ -198,9 +198,7 @@ urllib3는 HTTP 리다이렉트를 따라갈지 말지를 `allow_redirects=False
 | boto3 / botocore | ✅ 이상 없음 | SDK 자체 CVE 없음. urllib3 의존성 문제는 upstream 해결 대기 중 |
 | python-dotenv | ✅ 이상 없음 | 2025년 10월 악성 위장 패키지(`python-dotenv`를 사칭한 다른 패키지) 사례가 있었으나, 공식 PyPI에서 설치했다면 무관 |
 | anthropic | ✅ 이상 없음 | — |
-| openai | ✅ 이상 없음 | — |
 | groq | ✅ 이상 없음 | — |
-| google-generativeai | ✅ 이상 없음 | — |
 
 ---
 

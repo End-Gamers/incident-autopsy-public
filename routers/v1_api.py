@@ -5,15 +5,18 @@ import io
 import json
 import logging
 import os
+import time
 import uuid as _uuid
 
 logger = logging.getLogger(__name__)
 
 import docx
-import openpyxl
 
 from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
+
+from urllib.parse import quote
 
 from db.sqlite_repo import SQLiteRepo
 from integrations.slack import SlackNotifier
@@ -21,16 +24,60 @@ from services.ai_dispatcher import AIDispatcher
 from services.aws_credentials_service import AwsCredentialsService
 from services.log_parser import LogParser
 from services.report_generator import ReportGenerator
+from services.report_file_generator import ReportFileGenerator
+from services.report_parser import ReportParser
+from services.report_type_analyzer import ReportTypeAnalyzer
 from services.settings_service import SettingsService
+
+import re as _re
 
 router = APIRouter(tags=["v1"])
 
 db = SQLiteRepo()
+
+
+def _extract_report_title(filled_text: str) -> str:
+    """완성된 보고서 텍스트에서 제목을 추출한다.
+
+    Args:
+        filled_text: AI가 채운 보고서 전문
+    Returns:
+        추출된 제목 문자열 (없으면 빈 문자열)
+    """
+    _GENERIC = {"제목", "오류 경과 보고", "장애 보고서", "it 장애 보고서", "보고서", "장애보고서"}
+    for line in filled_text.split("\n")[:20]:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if _re.search(r"[─═=\-]{3,}", stripped):
+            continue
+        if ":" in stripped or "｜" in stripped or "|" in stripped:
+            continue
+        if _re.search(r"\d{4}[\.\-/년]", stripped):
+            continue
+        if len(stripped) < 5 or len(stripped) > 50:
+            continue
+        if stripped.lower() in _GENERIC:
+            continue
+        stripped = _re.sub(r"^\[.*?\]\s*", "", stripped).strip()
+        if not stripped or len(stripped) < 5:
+            continue
+        return stripped
+    return ""
 log_parser = LogParser()
+report_parser = ReportParser()
+report_type_analyzer = ReportTypeAnalyzer()
 ai_dispatcher = AIDispatcher()
 report_generator = ReportGenerator()
+report_file_generator = ReportFileGenerator()
 settings_service = SettingsService(db)
 aws_cred_service = AwsCredentialsService()
+
+MIME_MAP = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".md": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+}
 
 _AWS_CRED_COOKIE = "aws_cred"
 _AWS_CRED_MAX_AGE = 43200  # 12시간 (MFA 세션 유효기간과 동일)
@@ -50,11 +97,14 @@ class SaveReportBody(BaseModel):
     analysis_result: dict | None = None
     report_content: str | None = None
     past_incidents: list | None = None
+    elapsed_seconds: float | None = None
 
 
 class GenerateReportBody(BaseModel):
     """보고서 생성 요청 바디"""
     report_type_id: str
+    ai_provider: str = ""
+    use_template_file: bool = False
 
 
 class ValidateApiKeyBody(BaseModel):
@@ -115,8 +165,10 @@ async def analyze(
     notifier.notify_analysis_started(incident_id, file.filename)
 
     try:
-        analysis_result = ai_dispatcher.dispatch(
-            ai_provider, log_content, api_key, aws_credentials=aws_credentials
+        analysis_result = await run_in_threadpool(
+            ai_dispatcher.dispatch,
+            ai_provider, log_content, api_key,
+            aws_credentials=aws_credentials,
         )
     except Exception as e:
         raise HTTPException(
@@ -172,6 +224,19 @@ def get_report(report_id: str):
     return incident
 
 
+@router.delete("/api/reports/{report_id}")
+def delete_report(report_id: str):
+    """장애 분석 이력을 삭제한다 (연관 생성 보고서 포함).
+
+    Args:
+        report_id: 이력 UUID
+    """
+    if not db.get_incident(report_id):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    db.delete_incident(report_id)
+    return {"ok": True}
+
+
 @router.post("/api/reports")
 def save_report(body: SaveReportBody):
     """분석 완료된 결과를 이력으로 저장하고 생성된 ID를 반환한다.
@@ -187,6 +252,7 @@ def save_report(body: SaveReportBody):
         "report_content": body.report_content,
         "rag_context": json.dumps(body.past_incidents, ensure_ascii=False)
                        if body.past_incidents else None,
+        "elapsed_seconds": body.elapsed_seconds,
     })
     return {"id": incident_id}
 
@@ -194,7 +260,10 @@ def save_report(body: SaveReportBody):
 # ── 생성된 보고서 ──────────────────────────────────────────────────────────
 
 @router.post("/api/reports/{report_id}/generated")
-def generate_report(report_id: str, body: GenerateReportBody):
+def generate_report(
+    report_id: str, body: GenerateReportBody,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
     """특정 이력에 대해 보고서 타입을 선택하여 보고서를 생성한다.
 
     Args:
@@ -210,18 +279,88 @@ def generate_report(report_id: str, body: GenerateReportBody):
         raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
 
     analysis_result = json.loads(incident["analysis_result"]) if incident.get("analysis_result") else {}
-    content = report_generator.generate(
-        analysis_result,
-        incident["log_filename"],
-        incident["ai_provider"],
-        template=report_type["template_content"],
-    )
 
+    ai_provider = body.ai_provider or incident.get("ai_provider", "")
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    ) if ai_provider else None
+
+    # 종합 분석 조회 — 보고서 작성 지침·공통 패턴·핵심 항목 기준으로 활용
+    synthesis_list = db.get_synthesis_history(body.report_type_id)
+    synthesis = synthesis_list[0]["content"] if synthesis_list else None
+
+    # 양식 파일 기반 생성 시 실제 파일 바이트를 파싱해서 사용
+    if body.use_template_file:
+        tpl_data = db.get_template_bytes(body.report_type_id)
+        if not tpl_data:
+            raise HTTPException(status_code=422, detail="등록된 양식 파일이 없습니다.")
+        template_text = report_parser.parse(tpl_data["file_bytes"], tpl_data["filename"])
+        if not ai_provider or not api_key:
+            raise HTTPException(status_code=422, detail="양식 보고서 생성에는 AI 선택이 필요합니다.")
+        _t0 = time.monotonic()
+        content = ai_dispatcher.dispatch_fill_report(
+            ai_provider, template_text, analysis_result, api_key,
+            synthesis=synthesis, type_id=body.report_type_id,
+            aws_credentials=aws_credentials,
+        )
+        _elapsed_gen = round(time.monotonic() - _t0, 1)
+        # 실제 파일 포맷(docx)으로 변환
+        file_mime = tpl_data["file_mime"]
+        file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
+        file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
+        # 양식 보고서: 보고서 제목을 파일명으로 사용
+        _title = _extract_report_title(content) or (analysis_result.get("error_type") or "").strip()
+        _slug = _re.sub(r'[\\/:*?"<>|]', "", _title)
+        _slug = _re.sub(r"\s+", " ", _slug).strip()[:40]
+        display_name = f"{_slug if _slug else report_type['name']}{file_ext}"
+    else:
+        file_bytes = None
+        file_mime = ""
+        display_name = ""
+        # AI 채우기 가능 시 AI로 양식 채움, 불가 시 단순 치환 폴백
+        template_text = report_type.get("template_content", "")
+        if ai_provider and api_key and template_text:
+            _t0 = time.monotonic()
+            try:
+                content = ai_dispatcher.dispatch_fill_report(
+                    ai_provider, template_text, analysis_result, api_key,
+                    synthesis=synthesis, type_id=body.report_type_id,
+                    aws_credentials=aws_credentials,
+                )
+                _elapsed_gen = round(time.monotonic() - _t0, 1)
+            except Exception:
+                _elapsed_gen = None
+                content = report_generator.generate(
+                    analysis_result, incident["log_filename"], ai_provider,
+                    template=template_text,
+                )
+        else:
+            _elapsed_gen = None
+            content = report_generator.generate(
+                analysis_result,
+                incident["log_filename"],
+                incident.get("ai_provider", ""),
+                template=template_text,
+            )
     return db.create_generated_report(
         report_id,
         report_type["id"],
         report_type["name"],
         content,
+        display_name=display_name,
+        file_bytes=file_bytes,
+        file_mime=file_mime,
+        elapsed_seconds=_elapsed_gen,
     )
 
 
@@ -236,7 +375,42 @@ def get_generated_report(report_id: str, gen_id: str):
     report = db.get_generated_report(report_id, gen_id)
     if not report:
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    return report
+    # file_bytes는 바이너리라 JSON 직렬화 불가 — 뷰어에 불필요하므로 제외
+    return {k: v for k, v in report.items() if k != "file_bytes"}
+
+
+@router.get("/api/reports/{report_id}/generated/{gen_id}/download")
+def download_generated_report(report_id: str, gen_id: str):
+    """생성된 보고서를 텍스트 파일로 다운로드한다.
+
+    Args:
+        report_id: 장애 이력 UUID
+        gen_id: 생성된 보고서 UUID
+    """
+    report = db.get_generated_report(report_id, gen_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="보고서를 찾을 수 없습니다.")
+
+    filename = report.get("display_name") or f"{report.get('report_type_name') or '보고서'}.txt"
+    encoded = quote(filename, safe="")
+
+    # 실제 파일 바이트가 있으면 원본 포맷으로 다운로드
+    file_bytes = report.get("file_bytes")
+    if file_bytes:
+        mime = report.get("file_mime") or "application/octet-stream"
+        return Response(
+            content=bytes(file_bytes),
+            media_type=mime,
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+        )
+
+    # 파일 바이트 없으면 텍스트로 다운로드
+    content = report.get("content") or ""
+    return Response(
+        content=content.encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
 
 
 @router.delete("/api/reports/{report_id}/generated/{gen_id}")
@@ -276,12 +450,6 @@ def validate_api_key(body: ValidateApiKeyBody):
         if body.provider == "claude":
             import anthropic
             anthropic.Anthropic(api_key=api_key).models.list()
-        elif body.provider == "openai":
-            from openai import OpenAI
-            OpenAI(api_key=api_key).models.list()
-        elif body.provider == "grok":
-            from openai import OpenAI
-            OpenAI(api_key=api_key, base_url="https://api.x.ai/v1").models.list()
         elif body.provider == "groq":
             from groq import Groq
             Groq(api_key=api_key).models.list()
@@ -301,10 +469,6 @@ def validate_api_key(body: ValidateApiKeyBody):
             else:
                 import boto3
                 boto3.client("bedrock", region_name=region).list_foundation_models()
-        elif body.provider == "gemini":
-            import google.generativeai as genai
-            genai.configure(api_key=api_key)
-            list(genai.list_models())
         else:
             return {"valid": False, "error": "지원하지 않는 제공사입니다."}
         return {"valid": True}
@@ -329,44 +493,88 @@ def get_report_types():
 
 
 @router.post("/api/report-types")
-async def create_report_type(file: UploadFile = File(...)):
-    """보고서 양식 파일을 업로드하여 보고서 타입을 등록한다.
+async def create_report_type(
+    name: str = Form(...),
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
 
     Args:
-        file: 업로드된 보고서 양식 파일 (.md, .txt, .docx, .xlsx)
+        name: 보고서 타입명
+        file: 빈 양식 파일 (.md, .txt, .docx)
+        ai_provider: 분석에 사용할 AI 제공사 식별자
     """
-    allowed = {".md", ".txt", ".docx", ".xlsx"}
-    ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in allowed:
-        raise HTTPException(status_code=400, detail=".md, .txt, .docx, .xlsx 파일만 업로드 가능합니다.")
+    name = name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="보고서 타입명을 입력해주세요.")
+    if db.get_type_name_exists(name):
+        raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
+    if not ai_provider:
+        raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
 
-    content = await file.read()
 
-    if ext == ".docx":
-        doc = docx.Document(io.BytesIO(content))
-        text = "\n".join(p.text for p in doc.paragraphs)
-    elif ext == ".xlsx":
-        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True)
-        lines = []
-        for sheet in wb.worksheets:
-            for row in sheet.iter_rows(values_only=True):
-                line = "\t".join(str(c) if c is not None else "" for c in row)
-                if line.strip():
-                    lines.append(line)
-        text = "\n".join(lines)
-    else:
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
         try:
-            text = content.decode("utf-8")
-        except UnicodeDecodeError:
-            text = content.decode("cp949", errors="replace")
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
 
-    type_id = db.create_report_type(file.filename, text)
-    return {"id": type_id, "name": file.filename}
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    file_bytes = await file.read()
+    ext = os.path.splitext(file.filename)[1].lower()
+    file_mime = MIME_MAP.get(ext, "application/octet-stream")
+
+    try:
+        text = report_parser.parse(file_bytes, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    _t0 = time.monotonic()
+    try:
+        analysis = await run_in_threadpool(
+            report_type_analyzer.analyze_template,
+            text, ai_provider, api_key,
+            aws_credentials=aws_credentials,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail={
+            "message": "보고서 분석 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
+    _elapsed_template = round(time.monotonic() - _t0, 1)
+
+    if analysis.get("notes") == "분석 실패":
+        raise HTTPException(status_code=500, detail="AI가 양식을 분석하지 못했습니다. 다시 시도해주세요.")
+
+    if not analysis.get("is_blank_form", True):
+        raise HTTPException(
+            status_code=400,
+            detail="내용이 입력된 파일은 등록할 수 없습니다. 빈 양식 파일을 업로드해주세요.",
+        )
+
+    type_id, _ = db.create_report_type_with_template(
+        name, file_bytes, file_mime, file.filename, analysis
+    )
+    result: dict = {"id": type_id, "name": name}
+    if not analysis.get("requirements"):
+        result["warning"] = "AI가 요구사항 항목을 추출하지 못했습니다. 완료 보고서 등록 후 종합 분석을 실행하세요."
+    return result
 
 
 @router.get("/api/report-types/{type_id}")
 def get_report_type(type_id: str):
-    """특정 보고서 타입의 상세 내용을 반환한다 (template_content 포함).
+    """보고서 타입 상세를 반환한다 (양식 분석 + 완료 보고서 + 종합 분석 포함).
 
     Args:
         type_id: 타입 UUID
@@ -374,12 +582,43 @@ def get_report_type(type_id: str):
     report_type = db.get_report_type(type_id)
     if not report_type:
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
-    return report_type
+
+    template = db.get_template_by_type(type_id)
+    completed = db.get_completed_reports(type_id)
+    synthesis_list = db.get_synthesis_history(type_id)
+
+    return {
+        "id": report_type["id"],
+        "name": report_type["name"],
+        "template": template,
+        "completed_reports": completed,
+        "synthesis_latest": synthesis_list[0]["content"] if synthesis_list else None,
+        "synthesis_count": len(synthesis_list),
+        "synthesis_history": synthesis_list,
+    }
+
+
+@router.patch("/api/report-types/{type_id}/name")
+def update_report_type_name(type_id: str, body: dict):
+    """보고서 타입명을 수정한다.
+
+    Args:
+        type_id: 타입 UUID
+        body: {"name": "새 타입명"}
+    """
+    name = (body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="타입명을 입력해주세요.")
+    if db.get_type_name_exists(name, exclude_id=type_id):
+        raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
+    if not db.update_report_type_name(type_id, name):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    return {"ok": True, "name": name}
 
 
 @router.delete("/api/report-types/{type_id}")
 def delete_report_type(type_id: str):
-    """보고서 타입을 삭제한다.
+    """보고서 타입과 연결된 모든 데이터를 삭제한다.
 
     Args:
         type_id: 타입 UUID
@@ -387,6 +626,217 @@ def delete_report_type(type_id: str):
     if not db.get_report_type(type_id):
         raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
     db.delete_report_type(type_id)
+    return {"ok": True}
+
+
+@router.get("/api/report-types/{type_id}/template/download")
+def download_template(type_id: str):
+    """보고서 형식 파일을 다운로드한다.
+
+    Args:
+        type_id: 타입 UUID
+    """
+    data = db.get_template_bytes(type_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="형식 파일을 찾을 수 없습니다.")
+    encoded = quote(data["filename"], safe="")
+    return Response(
+        content=data["file_bytes"],
+        media_type=data["file_mime"],
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@router.post("/api/report-types/{type_id}/completed-reports")
+async def create_completed_report(
+    type_id: str,
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """완료 보고서를 업로드하고 AI로 분석한다.
+
+    Args:
+        type_id: 보고서 타입 UUID
+        file: 작성된 완료 보고서 파일
+        ai_provider: 분석에 사용할 AI 제공사 식별자
+    """
+    report_type = db.get_report_type(type_id)
+    if not report_type:
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    file_bytes = await file.read()
+    ext = os.path.splitext(file.filename)[1].lower()
+    file_mime = MIME_MAP.get(ext, "application/octet-stream")
+
+    try:
+        text = report_parser.parse(file_bytes, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    template = db.get_template_by_type(type_id)
+    template_analysis = template["analysis"] if template else {}
+    has_template = bool(template_analysis.get("requirements"))
+
+    _t0 = time.monotonic()
+    try:
+        analysis = await run_in_threadpool(
+            report_type_analyzer.analyze_completed_report,
+            text, report_type["name"], template_analysis, ai_provider, api_key,
+            has_template=has_template,
+            aws_credentials=aws_credentials,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail={
+            "message": "완료 보고서 분析 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
+    _elapsed_cr = round(time.monotonic() - _t0, 1)
+
+    # 폐기된 future_requirements 필드가 AI 응답에 잔류하는 경우 강제 제거
+    rc = analysis.get("report_content")
+    if isinstance(rc, dict):
+        rc.pop("future_requirements", None)
+
+    is_mismatched = bool(analysis.get("is_mismatched", False))
+    return db.create_completed_report(
+        type_id, file.filename, file_bytes, file_mime, analysis, is_mismatched,
+        elapsed_seconds=_elapsed_cr,
+    )
+
+
+@router.get("/api/completed-reports/{report_id}/download")
+def download_completed_report(report_id: str):
+    """완료 보고서 파일을 다운로드한다.
+
+    Args:
+        report_id: 완료 보고서 UUID
+    """
+    data = db.get_completed_report_bytes(report_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="완료 보고서를 찾을 수 없습니다.")
+    encoded = quote(data["filename"], safe="")
+    return Response(
+        content=data["file_bytes"],
+        media_type=data["file_mime"],
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@router.delete("/api/completed-reports/{report_id}")
+def delete_completed_report(report_id: str):
+    """완료 보고서를 삭제한다.
+
+    Args:
+        report_id: 완료 보고서 UUID
+    """
+    if not db.delete_completed_report(report_id):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    return {"ok": True}
+
+
+@router.post("/api/completed-reports/{report_id}/synthesize")
+def synthesize_completed_report(
+    report_id: str, body: dict,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """완료 보고서 1건을 종합 분석에 순차적으로 반영한다.
+
+    Args:
+        report_id: 완료 보고서 UUID
+        body: {"ai_provider": "..."}
+    """
+    report = db.get_completed_report(report_id)
+    if not report:
+        raise HTTPException(status_code=404, detail="완료 보고서를 찾을 수 없습니다.")
+    if report["is_mismatched"]:
+        raise HTTPException(status_code=400, detail="타입 불일치 보고서는 종합 분석에 반영할 수 없습니다.")
+    if report["is_synthesized"]:
+        raise HTTPException(status_code=400, detail="이미 종합 분석에 반영된 보고서입니다.")
+
+    ai_provider = (body.get("ai_provider") or "").strip()
+    if not ai_provider:
+        raise HTTPException(status_code=400, detail="AI 제공사를 선택해주세요.")
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key:
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
+    type_id = report["type_id"]
+    report_type = db.get_report_type(type_id)
+    if not report_type:
+        raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
+
+    template = db.get_template_by_type(type_id)
+    template_analysis = template["analysis"] if template else {}
+    synthesis_list = db.get_synthesis_history(type_id)
+    previous_synthesis = synthesis_list[0]["content"] if synthesis_list else None
+    all_reports = db.get_non_mismatched_completed_reports_asc(type_id)
+    already_synthesized = sum(1 for r in all_reports if r["is_synthesized"])
+    total_count = already_synthesized + 1
+
+    _t0 = time.monotonic()
+    try:
+        synthesis = report_type_analyzer.synthesize_incremental(
+            report_type["name"], template_analysis, report["analysis"],
+            previous_synthesis, total_count, ai_provider, api_key,
+            aws_credentials=aws_credentials,
+        )
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        raise HTTPException(status_code=500, detail={
+            "message": "종합 분析 중 오류가 발생했습니다.",
+            "error_type": type(e).__name__,
+            "error": str(e),
+        })
+    _elapsed_synth = round(time.monotonic() - _t0, 1)
+
+    if synthesis.get("summary") == "종합 분析 실패":
+        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분析을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
+
+    db.create_synthesis(type_id, synthesis, elapsed_seconds=_elapsed_synth)
+    db.mark_completed_report_synthesized(report_id)
+    return {"ok": True}
+
+
+@router.delete("/api/report-types/{type_id}/synthesis")
+def delete_synthesis(type_id: str):
+    """보고서 타입의 종합 분석 히스토리를 모두 삭제한다.
+
+    Args:
+        type_id: 보고서 타입 UUID
+    """
+    if not db.get_report_type(type_id):
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+    db.delete_synthesis(type_id)
     return {"ok": True}
 
 

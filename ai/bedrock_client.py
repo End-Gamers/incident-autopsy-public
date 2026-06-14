@@ -3,6 +3,7 @@ import os
 
 import boto3
 import httpx
+from botocore.config import Config
 
 from ai.base import BaseAIClient, extract_json
 from ai.prompts import TOOL_SYSTEM_PROMPT, build_tool_user_prompt
@@ -75,6 +76,7 @@ _MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 # Bedrock 네이티브 API 키 접두사 (콘솔에서 발급한 장기/단기 키)
 _NATIVE_KEY_PREFIX = "ABSK"
+_BOTO3_CONFIG = Config(read_timeout=300, connect_timeout=10)
 
 
 def _mask(v: str) -> str:
@@ -132,6 +134,7 @@ class BedrockClient(BaseAIClient):
                     aws_secret_access_key=secret,
                     aws_session_token=token or None,
                     region_name=self._region,
+                    config=_BOTO3_CONFIG,
                 )
             else:
                 # EC2 IAM Role — boto3가 인스턴스 메타데이터에서 자동으로 자격증명을 가져온다
@@ -141,6 +144,7 @@ class BedrockClient(BaseAIClient):
                 self.client = boto3.client(
                     "bedrock-runtime",
                     region_name=self._region,
+                    config=_BOTO3_CONFIG,
                 )
 
     def _call_converse(self, converse_kwargs: dict, messages: list) -> dict:
@@ -177,7 +181,7 @@ class BedrockClient(BaseAIClient):
                 "Authorization": f"Basic {self._native_api_key}",
                 "Content-Type": "application/json",
             },
-            timeout=120,
+            timeout=300,
         )
         resp.raise_for_status()
         return resp.json()
@@ -242,3 +246,25 @@ class BedrockClient(BaseAIClient):
                 messages.append({"role": "user", "content": tool_results})
 
         return extract_json(raw)
+
+    def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
+        """Bedrock Converse API로 보고서 양식을 채워 완성 보고서를 반환한다.
+
+        Args:
+            template_text: 보고서 양식 텍스트
+            analysis_result: 로그 분석 결과 딕셔너리
+            synthesis: 종합 분석 딕셔너리 (선택)
+            type_id: 보고서 타입 UUID (선택)
+            similar_report: 유사 완료 보고서 정보 (선택)
+        Returns:
+            AI가 채운 완성 보고서 텍스트
+        """
+        from ai.utils import build_fill_report_prompt
+        prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+        converse_kwargs = {
+            "modelId": _MODEL_ID,
+            "inferenceConfig": {"maxTokens": 4096},
+        }
+        messages = [{"role": "user", "content": [{"text": prompt}]}]
+        response = self._call_converse(converse_kwargs, messages)
+        return response["output"]["message"]["content"][0]["text"].strip()

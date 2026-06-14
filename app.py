@@ -1,16 +1,20 @@
+import asyncio
 import logging
 import os
 import re
 from contextlib import asynccontextmanager
 
 import httpx
+from dotenv import load_dotenv
+
+# .env를 가장 먼저 로드해야 모듈 임포트 시점의 os.getenv()가 올바른 값을 읽는다
+load_dotenv()
 
 logging.basicConfig(
-    level=logging.DEBUG if os.getenv("DEBUG") else logging.INFO,
+    level=logging.DEBUG if os.getenv("DEBUG", "").lower() in ("1", "true", "yes") else logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,10 +23,10 @@ from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
 
 from db.sqlite_repo import SQLiteRepo
-from routers import incident, report, rca, improvement, dashboard, resolution
+from routers import incident, report, rca, improvement, dashboard, resolution, pull as pull_router
+from routers import loki as loki_router
+from routers import chat as chat_router
 from routers.v1_api import router as v1_router
-
-load_dotenv()
 
 # ── 보안 미들웨어 ──────────────────────────────────────────────────────────────
 # 공격자가 .env, 설정 파일, 관리 경로 등을 무작위 스캔하는 것을 차단한다.
@@ -55,12 +59,24 @@ _BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 db = SQLiteRepo()
 
+# ── Pull 루프 전역 상태 ────────────────────────────────────────────────────────
+_pull_task: asyncio.Task | None = None
+_pull_running: bool = False
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """앱 시작 시 DB를 초기화한다."""
+    """앱 시작 시 DB 초기화. Pull 루프는 수동으로 시작/중지."""
     db.init_db()
     yield
+    # 앱 종료 시 실행 중인 pull 루프 정리
+    global _pull_task
+    if _pull_task and not _pull_task.done():
+        _pull_task.cancel()
+        try:
+            await _pull_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)
@@ -74,6 +90,18 @@ app.include_router(rca.router)
 app.include_router(improvement.router)
 app.include_router(resolution.router)
 app.include_router(dashboard.router)
+app.include_router(pull_router.router)
+app.include_router(loki_router.router)
+app.include_router(chat_router.router)
+
+
+@app.get("/chat")
+def chat_page():
+    """채팅 페이지를 반환한다."""
+    return FileResponse(
+        "chat.html",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/")
@@ -87,4 +115,4 @@ def index():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=False)
