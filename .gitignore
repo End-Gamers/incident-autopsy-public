@@ -9,6 +9,7 @@
 incident_autopsy.db
 chroma_db/
 screenshots/
+docs/presentation
 *.pyc
 *.pem
 *.key
