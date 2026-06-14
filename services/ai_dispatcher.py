@@ -111,9 +111,17 @@ class AIDispatcher:
             ("chunk", text) — 스트리밍 토큰 조각
             ("done", full_text) — 최종 완성 텍스트
         """
-        from ai.prompts import build_fill_report_prompt
+        from ai.utils import build_fill_report_prompt
 
-        prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+        # evidence 등 리스트 필드를 문자열로 변환 (build_fill_report_prompt 호환)
+        safe_ar = {}
+        for k, v in analysis_result.items():
+            if isinstance(v, list):
+                safe_ar[k] = "\n".join(str(i) for i in v) if v else ""
+            else:
+                safe_ar[k] = v
+
+        prompt = build_fill_report_prompt(template_text, safe_ar, synthesis, type_id, similar_report)
 
         if provider == "claude":
             client_obj = ClaudeClient(api_key)
