@@ -160,7 +160,10 @@ def rag_stats():
 
 @router.get("/rag/incidents")
 def list_rag_incidents():
-    """인덱싱된 모든 조치 이력 목록을 최신순으로 반환한다.
+    """인덱싱된 조치 이력 목록을 최신순으로 반환한다.
+
+    ChromaDB에 데이터가 있으면 우선 사용하고,
+    비어 있으면 SQLite에서 resolution이 저장된 인시던트를 직접 조회한다.
 
     Returns:
         메타데이터 딕셔너리 리스트
@@ -168,9 +171,57 @@ def list_rag_incidents():
     import json as _json
     from db.vector_store import list_all
     metas = list_all()
-    for m in metas:
+
+    if metas:
+        for m in metas:
+            try:
+                m["affected_components"] = _json.loads(m.get("affected_components", "[]"))
+            except Exception:
+                m["affected_components"] = []
+        return metas
+
+    # sentence-transformers 미설치 등으로 ChromaDB가 비어 있을 때 SQLite 폴백
+    rows = [
+        r for r in db.get_incidents()
+        if r.get("resolution") and str(r.get("resolution")).strip()
+    ]
+    result = []
+    for r in rows:
+        analysis = {}
+        raw = r.get("analysis_result") or "{}"
+        if isinstance(raw, str):
+            try:
+                analysis = _json.loads(raw)
+            except Exception:
+                pass
+
+        guide_links = []
+        raw_guide = r.get("guide_url") or "[]"
         try:
-            m["affected_components"] = _json.loads(m.get("affected_components", "[]"))
+            parsed = _json.loads(raw_guide)
+            guide_links = parsed if isinstance(parsed, list) else []
         except Exception:
-            m["affected_components"] = []
-    return metas
+            pass
+
+        comps = analysis.get("affected_components") or []
+        if isinstance(comps, str):
+            try:
+                comps = _json.loads(comps)
+            except Exception:
+                comps = []
+
+        result.append({
+            "incident_id":         r["id"],
+            "title":               analysis.get("title", r.get("log_filename", "")),
+            "cause":               analysis.get("cause", ""),
+            "resolution":          r.get("resolution", ""),
+            "severity":            r.get("severity") or analysis.get("severity", ""),
+            "affected_components": comps,
+            "log_filename":        r.get("log_filename", ""),
+            "ai_provider":         r.get("ai_provider", ""),
+            "created_at":          r.get("created_at", ""),
+            "resolver_role":       r.get("resolver_role", ""),
+            "resolved_at":         r.get("resolved_at", ""),
+            "guide_url":           guide_links,
+        })
+    return result

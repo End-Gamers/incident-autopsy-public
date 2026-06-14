@@ -147,7 +147,7 @@
 
 ### 처리 흐름
 
-1. `services/log_parser.py` — Jennifer AMP 로그 파싱
+1. `services/log_parser.py` — 로그 파싱
 2. `services/ai_dispatcher.py` → 선택한 AI 클라이언트 호출
    - Claude: `ai/claude_client.py:analyze()` → `ai/prompts.py:build_simple_prompt()`
    - Groq: `ai/groq_client.py:analyze()`

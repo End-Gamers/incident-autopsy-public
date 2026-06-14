@@ -59,6 +59,6 @@
 ---
 
 <div style="text-align:center;margin-top:20px;font-size:12px;color:#888;">
-<em>본 보고서는 Jennifer AMP 로그를 AI가 자동 분석하여 생성하였습니다.</em><br>
+<em>본 보고서는 로그를 AI가 자동 분석하여 생성하였습니다.</em><br>
 <em>최종 판단 및 책임은 담당 엔지니어가 검토 후 결정하십시오.</em>
 </div>

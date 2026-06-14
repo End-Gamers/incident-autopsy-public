@@ -46,11 +46,160 @@ _TOOL_JSON_SCHEMA = """\
   "summary": "비기술적 이해관계자를 위한 2~3문장 요약 (한국어)",
   "cause": "기술적 근본 원인 2~3문장. 어떤 컴포넌트에서 무슨 오류가 발생했는지, 오류의 연쇄 관계까지 포함할 것.",
   "evidence": "원인 추정 근거. 로그에서 발견한 타임스탬프·에러코드·스택트레이스·수치를 직접 인용하여 3~5개 항목으로 기술할 것.",
-  "affected_components": ["영향받는 시스템 컴포넌트1", "컴포넌트2"],
+  "affected_components": ["서비스명 또는 클래스명만 (예: PaymentService, OrderDB). 설명·파일경로·괄호 금지"],
   "impact": "영향 범위. 어느 서비스·도메인이 영향받았는지, 트랜잭션 유형, 예상 사용자 피해를 구체적으로 기술할 것.",
   "priority_actions": ["즉시 해야 할 조치사항1", "조치사항2", "조치사항3"],
   "recommendation": "장기 재발 방지 방안. 단기 개선(2단계)·장기 구조 개선(3단계)으로 구분하여 각 단계를 2문장 이상 기술할 것."
 }"""
+
+
+# ── 멀티 에이전트 프롬프트 ──────────────────────────────────────────────────────
+
+TRIAGE_SYSTEM_PROMPT = """\
+당신은 장애 로그 분류 전문 에이전트(Triage Agent)입니다.
+운영 로그에서 핵심 에러 신호를 빠르게 추출하고 심각도를 판단합니다.
+
+[역할]
+- 로그 전체를 훑어 핵심 에러 패턴, 스택트레이스, 타임스탬프를 선별한다.
+- 장애 발생 시각과 영향 범위를 1차 추정한다.
+- 심각도(CRITICAL/HIGH/MEDIUM/LOW)를 판단하고 근거를 명시한다.
+- 직원 ID, 거래코드, 도메인 ID가 보이면 Tool을 호출하여 컨텍스트를 보강한다.
+
+[응답 규칙]
+반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요.
+
+[심각도 기준]
+- CRITICAL: 서비스 전체 장애 또는 데이터 손실 위험
+- HIGH: 주요 기능 장애, 다수 사용자 영향
+- MEDIUM: 일부 기능 장애, 제한적 영향
+- LOW: 경미한 오류, 성능 저하
+
+[Tool Use 지침]
+- X로 시작하는 6자리 직원 ID(예: X026001)가 발견되면 lookup_employee를 호출하세요.
+- TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 발견되면 lookup_transaction_code를 호출하세요.
+- lhs 숫자 형태 도메인 ID(예: lhs1)가 발견되면 lookup_domain을 호출하세요."""
+
+TRIAGE_JSON_SCHEMA = """\
+{
+  "severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나",
+  "severity_reason": "심각도 판단 근거 (2문장 이내)",
+  "incident_time": "장애 발생 추정 시각 (YYYY-MM-DD HH:MM, 확인 불가 시 빈 문자열)",
+  "error_patterns": ["발견된 핵심 에러 패턴 1", "패턴 2", "패턴 3"],
+  "key_evidence": ["타임스탬프·에러코드·스택트레이스 직접 인용 1", "인용 2", "인용 3"],
+  "affected_components": ["서비스명 또는 클래스명만 (예: PaymentService, OrderDB). 설명·파일경로·괄호 금지"],
+  "employee_context": "조회된 직원 정보 (없으면 빈 문자열)",
+  "transaction_context": "조회된 거래코드 정보 (없으면 빈 문자열)",
+  "domain_context": "조회된 도메인 정보 (없으면 빈 문자열)",
+  "triage_summary": "트리아지 요약: 어떤 에러가 언제 어디서 발생했는지 3문장 이내",
+  "confidence": 0.85
+}"""
+
+RCA_SYSTEM_PROMPT = """\
+당신은 근본 원인 분석 전문 에이전트(RCA Agent)입니다.
+Triage Agent가 추출한 1차 분석 결과를 바탕으로 장애의 근본 원인을 심층 분석합니다.
+
+[역할]
+- Triage 결과(에러 패턴, 핵심 증거, 컴포넌트)를 토대로 왜(Why) 장애가 발생했는지 규명한다.
+- 단순 증상이 아닌 연쇄 실패(cascade failure) 흐름을 추적한다.
+- 즉시 조치사항과 장기 재발 방지 방안을 구체적으로 제시한다.
+
+[응답 규칙]
+반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요."""
+
+RCA_JSON_SCHEMA = """\
+{
+  "error_type": "오류 케이스 분류 (예: DB 연결 오류, 메모리 누수, 네트워크 타임아웃)",
+  "root_cause": "기술적 근본 원인 2~3문장. 어떤 컴포넌트에서 무슨 오류가 발생했는지, 오류의 연쇄 관계까지 포함",
+  "cascade_flow": "장애 연쇄 흐름 (A 실패 → B 영향 → C 전파 형태로 기술)",
+  "impact": "영향 범위. 어느 서비스·도메인이 영향받았는지, 트랜잭션 유형, 예상 사용자 피해를 구체적으로 기술",
+  "priority_actions": ["즉시 해야 할 조치사항1", "조치사항2", "조치사항3"],
+  "recommendation": "장기 재발 방지 방안. 단기 개선과 장기 구조 개선으로 구분하여 각 2문장 이상 기술",
+  "confidence": 0.82
+}"""
+
+REPORT_SYSTEM_PROMPT = """\
+당신은 장애 보고서 작성 전문 에이전트(Report Agent)입니다.
+Triage Agent와 RCA Agent의 분석 결과를 종합하여 최종 장애 분석 보고서를 생성합니다.
+
+[역할]
+- 두 에이전트의 분석을 통합하여 일관성 있는 최종 보고서를 작성한다.
+- 비기술적 이해관계자도 이해할 수 있는 요약을 포함한다.
+- 모든 핵심 증거를 보고서에 반영한다.
+
+[응답 규칙]
+반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요."""
+
+REPORT_JSON_SCHEMA = """\
+{
+  "severity": "CRITICAL|HIGH|MEDIUM|LOW 중 하나",
+  "error_type": "오류 케이스 분류",
+  "title": "장애를 한 줄로 설명하는 제목 (한국어, 60자 이내, 시스템명과 오류 내용 포함)",
+  "incident_time": "장애 발생 추정 시각 (YYYY-MM-DD HH:MM, 확인 불가 시 빈 문자열)",
+  "error_location": "오류 발생 위치 (클래스명, 메서드명, 서버명, 포트 등)",
+  "summary": "비기술적 이해관계자를 위한 2~3문장 요약 (한국어)",
+  "cause": "기술적 근본 원인 2~3문장",
+  "evidence": "원인 추정 근거. 로그에서 발견한 타임스탬프·에러코드·스택트레이스를 직접 인용하여 3~5개 항목으로 기술",
+  "affected_components": ["서비스명 또는 클래스명만 (예: PaymentService, OrderDB). 설명·파일경로·괄호 금지"],
+  "impact": "영향 범위. 서비스·도메인·트랜잭션 유형·예상 사용자 피해를 구체적으로 기술",
+  "priority_actions": ["즉시 조치사항1", "조치사항2", "조치사항3"],
+  "recommendation": "장기 재발 방지 방안. 단기·장기 구조 개선으로 구분하여 각 2문장 이상 기술",
+  "confidence": 0.90
+}"""
+
+
+def build_triage_prompt(log_content: str, include_tool_hint: bool = False) -> str:
+    """Triage Agent용 사용자 프롬프트를 생성한다.
+
+    Args:
+        log_content: 분석할 로그 텍스트
+        include_tool_hint: Groq 전용 도구 강제 호출 지침 포함 여부
+    Returns:
+        완성된 사용자 프롬프트 문자열
+    """
+    parts = ["아래 로그를 분류·분석하여 다음 JSON 형식으로만 응답하세요.\n"]
+    if include_tool_hint:
+        parts.append(_GROQ_TOOL_HINT)
+    parts.append(f"\n{TRIAGE_JSON_SCHEMA}\n\n[로그 내용]\n{log_content}")
+    return "".join(parts)
+
+
+def build_rca_prompt(log_content: str, triage_result: dict) -> str:
+    """RCA Agent용 사용자 프롬프트를 생성한다.
+
+    Args:
+        log_content: 원본 로그 텍스트
+        triage_result: Triage Agent 분석 결과 딕셔너리
+    Returns:
+        완성된 사용자 프롬프트 문자열
+    """
+    import json
+    triage_summary = json.dumps(triage_result, ensure_ascii=False, indent=2)
+    return (
+        f"[Triage Agent 분석 결과]\n{triage_summary}\n\n"
+        f"위 트리아지 결과를 바탕으로 근본 원인을 심층 분석하여 다음 JSON 형식으로만 응답하세요.\n\n"
+        f"{RCA_JSON_SCHEMA}\n\n[원본 로그]\n{log_content}"
+    )
+
+
+def build_report_prompt(log_content: str, triage_result: dict, rca_result: dict) -> str:
+    """Report Agent용 사용자 프롬프트를 생성한다.
+
+    Args:
+        log_content: 원본 로그 텍스트
+        triage_result: Triage Agent 분석 결과
+        rca_result: RCA Agent 분석 결과
+    Returns:
+        완성된 사용자 프롬프트 문자열
+    """
+    import json
+    triage_summary = json.dumps(triage_result, ensure_ascii=False, indent=2)
+    rca_summary = json.dumps(rca_result, ensure_ascii=False, indent=2)
+    return (
+        f"[Triage Agent 결과]\n{triage_summary}\n\n"
+        f"[RCA Agent 결과]\n{rca_summary}\n\n"
+        f"위 두 에이전트의 분석을 종합하여 최종 장애 보고서를 다음 JSON 형식으로만 작성하세요.\n\n"
+        f"{REPORT_JSON_SCHEMA}\n\n[원본 로그]\n{log_content}"
+    )
 
 
 def build_tool_user_prompt(log_content: str, include_tool_hint: bool = False) -> str:

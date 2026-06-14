@@ -61,7 +61,7 @@ def build_analyze_prompt(log_content: str, all_type_requirements: list | None) -
         '  "evidence": "원인 근거 (타임스탬프, 에러코드, 스택트레이스 등을 직접 인용하며 상세하게)",\n'
         '  "action_items": ["즉시 조치해야 할 사항 1", "즉시 조치해야 할 사항 2"],\n'
         '  "impact": "영향 범위 (서비스, 트랜잭션, 사용자 영향)",\n'
-        '  "affected_components": ["영향받은 서비스/컴포넌트 1", "영향받은 서비스/컴포넌트 2"],\n'
+        '  "affected_components": ["서비스명 또는 클래스명만 (예: PaymentService, OrderDB). 설명·파일경로·괄호 금지"],\n'
         '  "recommendation": "재발 방지 권고사항 (장기적 관점에서 단계별로)"\n'
         '}'
     )
@@ -276,7 +276,9 @@ def build_fill_report_prompt(
     incident_time_str = ar.get('incident_time') or ''
     if not incident_time_str:
         for _field in ('evidence', 'cause'):
-            _m = re.search(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}", ar.get(_field) or '')
+            _raw = ar.get(_field) or ''
+            _raw = ' '.join(_raw) if isinstance(_raw, list) else str(_raw)
+            _m = re.search(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}", _raw)
             if _m:
                 incident_time_str = _m.group(0)
                 break

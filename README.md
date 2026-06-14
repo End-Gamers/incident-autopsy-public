@@ -67,7 +67,7 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py        ← Jennifer AMP 로그 파싱
+    ├── services/log_parser.py        ← 로그 파싱
     ├── services/ai_dispatcher.py     ← Strategy Pattern, AI 선택·호출
     ├── services/report_generator.py  ← 보고서 포맷 생성
     ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위)
@@ -129,5 +129,5 @@ v3 (계획)     Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
 ---
 
 <p align="center">
-  <sub>Jennifer AMP 로그 AI 분석 도구 · End-Gamers</sub>
+  <sub>로그 AI 분석 도구 · End-Gamers</sub>
 </p>

@@ -34,6 +34,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
   --red:            #B91C1C;
   --red-dim:        rgba(185,28,28,0.10);
   --amber:          #92400E;
+  --orange:         #C2410C;
+  --orange-dim:     rgba(194,65,12,0.07);
 
   /* 다크 버튼용 */
   --dark:           #09090F;
@@ -46,6 +48,7 @@ body {
   color: var(--text);
   font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 14px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }

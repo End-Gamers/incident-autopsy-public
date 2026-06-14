@@ -5,14 +5,17 @@ import io
 import json
 import logging
 import os
+import threading
 import time
 import uuid as _uuid
 
 logger = logging.getLogger(__name__)
 
 import docx
+import httpx
 
-from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Cookie, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -32,6 +35,10 @@ from services.settings_service import SettingsService
 import re as _re
 
 router = APIRouter(tags=["v1"])
+
+# Human-in-the-loop: 세션별 승인 대기 이벤트 저장소
+# key: session_id (str), value: threading.Event
+_approval_events: dict[str, threading.Event] = {}
 
 db = SQLiteRepo()
 
@@ -198,6 +205,156 @@ async def analyze(
     }
 
 
+@router.post("/api/analyze/stream")
+async def analyze_stream(
+    file: UploadFile = File(...),
+    ai_provider: str = Form(...),
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """멀티 에이전트 파이프라인으로 로그를 분석하고 SSE 스트림으로 각 에이전트 결과를 반환한다.
+
+    Triage → RCA → Report 세 에이전트가 순차 실행되며,
+    각 단계 완료 시마다 SSE 이벤트를 즉시 전송한다.
+
+    Args:
+        file: 업로드된 로그 파일 (.log, .txt)
+        ai_provider: 사용할 AI 제공사 식별자
+        aws_cred: Bedrock 임시 자격증명 암호화 쿠키 (자동 주입)
+    """
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail="선택한 AI의 API 키가 등록되지 않았습니다. 관리 탭에서 키를 등록하세요.",
+        )
+
+    file_content = await file.read()
+    try:
+        log_content = log_parser.parse(file_content, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    log_filename = file.filename
+    session_id = str(_uuid.uuid4())
+
+    async def _event_generator():
+        """멀티 에이전트 파이프라인 결과를 SSE 이벤트로 순차 전송하는 비동기 제너레이터.
+
+        asyncio.Queue를 통해 동기 에이전트 실행 스레드와 비동기 스트림을 연결하여
+        각 에이전트 완료 즉시 이벤트를 클라이언트로 전송한다.
+        """
+        import asyncio
+        queue: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_event_loop()
+        final_report: dict = {}
+
+        # 승인 대기용 이벤트 등록 (스레드에서 wait, 승인 엔드포인트에서 set)
+        approval_event = threading.Event()
+        _approval_events[session_id] = approval_event
+
+        def _run_pipeline():
+            """동기 스레드에서 에이전트를 실행하며 완료마다 Queue에 이벤트를 넣는다."""
+            try:
+                for event in ai_dispatcher.dispatch_multi_agent(
+                    ai_provider, log_content, api_key,
+                    aws_credentials=aws_credentials,
+                ):
+                    # Human-in-the-loop: Triage CRITICAL 감지 시 실제 일시정지
+                    if (event["agent"] == "triage"
+                            and event["status"] == "done"
+                            and event["result"].get("severity") == "CRITICAL"):
+                        event["requires_approval"] = True
+                        event["session_id"] = session_id
+                        loop.call_soon_threadsafe(queue.put_nowait, event)
+                        # 사람이 승인하거나 5분 타임아웃까지 대기
+                        approved = approval_event.wait(timeout=300)
+                        if not approved:
+                            # 타임아웃 시 파이프라인 중단
+                            loop.call_soon_threadsafe(
+                                queue.put_nowait,
+                                {"agent": "error", "status": "error", "message": "승인 대기 시간이 초과되었습니다."},
+                            )
+                            return
+                        continue
+                    loop.call_soon_threadsafe(queue.put_nowait, event)
+            except Exception as e:
+                loop.call_soon_threadsafe(
+                    queue.put_nowait,
+                    {"agent": "error", "status": "error", "message": str(e)},
+                )
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)  # 종료 신호
+
+        import concurrent.futures
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        loop.run_in_executor(executor, _run_pipeline)
+
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                if event.get("agent") == "report" and event.get("status") == "done":
+                    final_report = event["result"]
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        finally:
+            # 세션 정리: 이벤트 딕셔너리에서 제거
+            _approval_events.pop(session_id, None)
+
+        if final_report:
+            report_content = report_generator.generate(final_report, log_filename, ai_provider)
+            past_incidents = None
+            try:
+                from services.rag_service import search_similar_incidents
+                past_incidents = search_similar_incidents(final_report)
+            except Exception as _rag_err:
+                logger.debug("[analyze/stream] RAG 검색 스킵: %s", _rag_err)
+
+            done_event = {
+                "agent": "done",
+                "status": "done",
+                "result": final_report,
+                "report_content": report_content,
+                "past_incidents": past_incidents,
+            }
+            yield f"data: {json.dumps(done_event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# ── Human-in-the-loop 승인 ─────────────────────────────────────────────────
+
+@router.post("/api/analyze/approve/{session_id}")
+def approve_analysis(session_id: str):
+    """Human-in-the-loop 게이트에서 분석 계속 진행을 승인한다.
+
+    Args:
+        session_id: 스트림 세션 UUID (SSE 이벤트의 session_id 필드)
+    Returns:
+        승인 처리 결과
+    """
+    event = _approval_events.get(session_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없거나 이미 만료되었습니다.")
+    event.set()
+    return {"ok": True, "session_id": session_id, "message": "분석을 계속 진행합니다."}
+
+
 # ── 이력 ──────────────────────────────────────────────────────────────────
 
 @router.get("/api/reports")
@@ -361,6 +518,163 @@ def generate_report(
         file_bytes=file_bytes,
         file_mime=file_mime,
         elapsed_seconds=_elapsed_gen,
+    )
+
+
+@router.post("/api/reports/{report_id}/generated/stream")
+async def generate_report_stream(
+    report_id: str, body: GenerateReportBody,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """보고서 생성 진행 상황을 SSE로 실시간 전송한다.
+
+    단계별 이벤트:
+        loading    — 양식/템플릿 로드 중
+        ai         — AI 작성 중 (chunk 포함)
+        converting — 파일 변환 중 (양식 파일 경로만)
+        saving     — DB 저장 중
+        done       — 완료 (report 객체 포함)
+        error      — 오류 발생
+
+    Args:
+        report_id: 장애 이력 UUID
+        body: report_type_id, ai_provider, use_template_file
+    """
+    import asyncio
+    import concurrent.futures
+
+    incident = db.get_incident(report_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="이력을 찾을 수 없습니다.")
+
+    report_type = db.get_report_type(body.report_type_id)
+    if not report_type:
+        raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
+
+    analysis_result = json.loads(incident["analysis_result"]) if incident.get("analysis_result") else {}
+    ai_provider = body.ai_provider or incident.get("ai_provider", "")
+
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"] if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    ) if ai_provider else None
+
+    async def _event_generator():
+        """보고서 생성 단계별 SSE 이벤트를 전송하는 비동기 제너레이터."""
+        queue: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_event_loop()
+
+        def _emit(event: dict):
+            loop.call_soon_threadsafe(queue.put_nowait, event)
+
+        def _run():
+            try:
+                _emit({"step": "loading", "message": "양식을 불러오는 중..."})
+
+                synthesis_list = db.get_synthesis_history(body.report_type_id)
+                synthesis = synthesis_list[0]["content"] if synthesis_list else None
+
+                _t0 = time.monotonic()
+
+                if body.use_template_file:
+                    tpl_data = db.get_template_bytes(body.report_type_id)
+                    if not tpl_data:
+                        _emit({"step": "error", "message": "등록된 양식 파일이 없습니다."})
+                        return
+                    template_text = report_parser.parse(tpl_data["file_bytes"], tpl_data["filename"])
+                    if not ai_provider or not api_key:
+                        _emit({"step": "error", "message": "양식 보고서 생성에는 AI 선택이 필요합니다."})
+                        return
+
+                    _emit({"step": "ai", "message": "AI가 보고서를 작성하는 중..."})
+                    content = ""
+                    for ev_type, text in ai_dispatcher.dispatch_fill_report_stream(
+                        ai_provider, template_text, analysis_result, api_key,
+                        synthesis=synthesis, type_id=body.report_type_id,
+                        aws_credentials=aws_credentials,
+                    ):
+                        if ev_type == "chunk":
+                            content += text
+                            _emit({"step": "ai", "chunk": text})
+                        else:
+                            content = text
+
+                    _emit({"step": "converting", "message": "파일로 변환하는 중..."})
+                    file_mime = tpl_data["file_mime"]
+                    file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
+                    file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
+                    _title = _extract_report_title(content) or (analysis_result.get("error_type") or "").strip()
+                    _slug = _re.sub(r'[\\/:*?"<>|]', "", _title)
+                    _slug = _re.sub(r"\s+", " ", _slug).strip()[:40]
+                    display_name = f"{_slug if _slug else report_type['name']}{file_ext}"
+
+                else:
+                    file_bytes = None
+                    file_mime = ""
+                    display_name = ""
+                    template_text = report_type.get("template_content", "")
+
+                    if ai_provider and api_key and template_text:
+                        _emit({"step": "ai", "message": "AI가 보고서를 작성하는 중..."})
+                        content = ""
+                        try:
+                            for ev_type, text in ai_dispatcher.dispatch_fill_report_stream(
+                                ai_provider, template_text, analysis_result, api_key,
+                                synthesis=synthesis, type_id=body.report_type_id,
+                                aws_credentials=aws_credentials,
+                            ):
+                                if ev_type == "chunk":
+                                    content += text
+                                    _emit({"step": "ai", "chunk": text})
+                                else:
+                                    content = text
+                        except Exception:
+                            content = report_generator.generate(
+                                analysis_result, incident["log_filename"], ai_provider,
+                                template=template_text,
+                            )
+                    else:
+                        content = report_generator.generate(
+                            analysis_result,
+                            incident["log_filename"],
+                            incident.get("ai_provider", ""),
+                            template=template_text,
+                        )
+
+                _elapsed = round(time.monotonic() - _t0, 1)
+                _emit({"step": "saving", "message": "저장하는 중..."})
+                result = db.create_generated_report(
+                    report_id, report_type["id"], report_type["name"], content,
+                    display_name=display_name, file_bytes=file_bytes,
+                    file_mime=file_mime, elapsed_seconds=_elapsed,
+                )
+                _emit({"step": "done", "report": result})
+
+            except Exception as e:
+                _emit({"step": "error", "message": str(e)})
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        loop.run_in_executor(executor, _run)
+
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        _event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
@@ -899,4 +1213,122 @@ def get_aws_credentials_status(
 def clear_aws_credentials(response: Response):
     """AWS 자격증명 쿠키를 삭제한다."""
     response.delete_cookie(_AWS_CRED_COOKIE, samesite="strict")
+    return {"ok": True}
+
+
+# ── 서버 메트릭 ──
+
+@router.get("/api/server-metrics/url")
+def get_server_metrics_url():
+    """저장된 서버 메트릭 엔드포인트 URL을 반환한다."""
+    return {"url": db.get_api_key("server_metrics_url") or ""}
+
+
+@router.post("/api/server-metrics/url")
+def save_server_metrics_url(body: dict):
+    """서버 메트릭 엔드포인트 URL을 저장한다.
+
+    Args:
+        body: {"url": "..."} — 빈 문자열이면 삭제
+    """
+    url = (body.get("url") or "").strip()
+    db.save_api_keys({"server_metrics_url": url})
+    return {"ok": True}
+
+
+@router.get("/api/server-metrics")
+async def get_server_metrics():
+    """Prometheus Query API에서 메트릭을 조회하여 평탄한 JSON으로 반환한다.
+
+    등록된 URL을 Prometheus 베이스 URL로 사용하고, /api/v1/query 엔드포인트를
+    통해 각 PromQL 식을 쿼리한다. 결과가 없는 메트릭은 조용히 건너뛴다.
+
+    Returns:
+        {"메트릭명": 수치, ...} 딕셔너리
+    Raises:
+        404: URL 미등록
+        502: Prometheus 연결 실패 또는 메트릭 없음
+    """
+    prom_url = db.get_api_key("server_metrics_url")
+    if not prom_url:
+        raise HTTPException(status_code=404, detail="Prometheus URL이 등록되지 않았습니다.")
+
+    prom_url = prom_url.rstrip("/")
+
+    # 수집할 PromQL 쿼리 목록 — 결과 없으면 자동 스킵
+    queries: dict[str, str] = {
+        "CPU 사용률 (%)":    'round(100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100, 0.1)',
+        "메모리 사용률 (%)": 'round((1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100, 0.1)',
+        "디스크 사용률 (%)": 'round((1 - avg(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}) / avg(node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100, 0.1)',
+        "JVM 힙 사용률 (%)": 'round(sum(jvm_memory_used_bytes{area="heap"}) / sum(jvm_memory_max_bytes{area="heap"}) * 100, 0.1)',
+        "JVM 스레드":        "sum(jvm_threads_live_threads)",
+        "분석 건수":         "sqlite_rows_total_incident_reports",
+        "DB 크기 (KB)":      "round(sqlite_file_size_bytes / 1024, 0.1)",
+    }
+
+    result: dict[str, float] = {}
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            for label, expr in queries.items():
+                try:
+                    resp = await client.get(
+                        f"{prom_url}/api/v1/query",
+                        params={"query": expr},
+                    )
+                    if not resp.is_success:
+                        continue
+                    data = resp.json()
+                    rows = data.get("data", {}).get("result", [])
+                    if rows:
+                        result[label] = round(float(rows[0]["value"][1]), 1)
+                except Exception:
+                    continue
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Prometheus 연결 실패: {e}")
+
+    if not result:
+        raise HTTPException(status_code=502, detail="Prometheus에서 수집된 메트릭이 없습니다. URL을 확인하세요.")
+
+    return result
+
+
+# ── Grafana 대시보드 ──
+
+class GrafanaDashboardBody(BaseModel):
+    """Grafana 대시보드 등록 요청 바디"""
+    name: str
+    url: str
+
+
+@router.get("/api/grafana-dashboards")
+def list_grafana_dashboards():
+    """등록된 Grafana 대시보드 목록을 반환한다."""
+    return db.get_grafana_dashboards()
+
+
+@router.post("/api/grafana-dashboards")
+def create_grafana_dashboard(body: GrafanaDashboardBody):
+    """새 Grafana 대시보드를 등록한다.
+
+    Args:
+        body: name, url 필드
+    Returns:
+        생성된 대시보드 딕셔너리
+    """
+    name = body.name.strip()
+    url = body.url.strip()
+    if not name or not url:
+        raise HTTPException(status_code=400, detail="이름과 URL을 입력하세요.")
+    return db.create_grafana_dashboard(name, url)
+
+
+@router.delete("/api/grafana-dashboards/{dash_id}")
+def delete_grafana_dashboard(dash_id: str):
+    """Grafana 대시보드를 삭제한다.
+
+    Args:
+        dash_id: 대시보드 UUID
+    """
+    if not db.delete_grafana_dashboard(dash_id):
+        raise HTTPException(status_code=404, detail="대시보드를 찾을 수 없습니다.")
     return {"ok": True}
