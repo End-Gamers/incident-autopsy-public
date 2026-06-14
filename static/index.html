@@ -401,6 +401,9 @@
         <!-- 현재 에이전트 출력 스트림 -->
         <div class="agent-output-panel" id="agentOutputPanel" style="display:none;">
           <div class="agent-output-label" id="agentOutputLabel"></div>
+          <div class="agent-stream-box" id="agentStreamBox" style="display:none;">
+            <pre class="agent-stream-text" id="agentStreamText"></pre>
+          </div>
           <div class="agent-output-content" id="agentOutputContent"></div>
         </div>
 
@@ -1761,10 +1764,27 @@ async function runAnalyze() {
           return;
         }
 
+        // 스트리밍 청크 처리: 에이전트 출력 패널에 실시간 타이핑
+        if (status === 'streaming' && event.chunk != null) {
+          const streamBox = document.getElementById('agentStreamBox');
+          const streamText = document.getElementById('agentStreamText');
+          const panel = document.getElementById('agentOutputPanel');
+          panel.style.display = 'block';
+          streamBox.style.display = 'block';
+          streamText.textContent += event.chunk;
+          // 자동 스크롤
+          streamBox.scrollTop = streamBox.scrollHeight;
+          continue;
+        }
+
         if (agent === 'triage') {
           if (status === 'running') {
             setAgentNodeStatus('triage', 'running', '분석 중...');
+            // 스트리밍 박스 초기화
+            document.getElementById('agentStreamText').textContent = '';
+            document.getElementById('agentStreamBox').style.display = 'none';
           } else if (status === 'done') {
+            document.getElementById('agentStreamBox').style.display = 'none';
             setAgentNodeStatus('triage', 'done', '✓ 완료');
             showAgentOutput('Triage Agent 결과', result, elapsed_ms);
             // Human-in-the-loop: CRITICAL 감지 시 승인 게이트 표시
@@ -1777,7 +1797,10 @@ async function runAnalyze() {
         if (agent === 'rca') {
           if (status === 'running') {
             setAgentNodeStatus('rca', 'running', '분석 중...');
+            document.getElementById('agentStreamText').textContent = '';
+            document.getElementById('agentStreamBox').style.display = 'none';
           } else if (status === 'done') {
+            document.getElementById('agentStreamBox').style.display = 'none';
             setAgentNodeStatus('rca', 'done', '✓ 완료');
             showAgentOutput('RCA Agent 결과', result, elapsed_ms);
           }
@@ -1786,7 +1809,10 @@ async function runAnalyze() {
         if (agent === 'report') {
           if (status === 'running') {
             setAgentNodeStatus('report', 'running', '작성 중...');
+            document.getElementById('agentStreamText').textContent = '';
+            document.getElementById('agentStreamBox').style.display = 'none';
           } else if (status === 'done') {
+            document.getElementById('agentStreamBox').style.display = 'none';
             setAgentNodeStatus('report', 'done', '✓ 완료');
             showAgentOutput('Report Agent 결과', result, elapsed_ms);
           }

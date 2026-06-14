@@ -124,20 +124,32 @@ class AIDispatcher:
         else:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
+        def _run_agent_streaming(agent_name, system_prompt, user_prompt, use_tools):
+            """에이전트를 스트리밍으로 실행하고 (chunk|done, text) 튜플을 yield한다."""
+            yield from self._stream_agent(
+                provider=provider,
+                client_obj=client_obj,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                api_key=api_key,
+                aws_credentials=aws_credentials,
+                use_tools=use_tools,
+            )
+
         # ── Agent 1: Triage ───────────────────────────────────────────────────
         yield {"agent": "triage", "status": "running", "result": {}}
 
         include_hint = provider == "groq"
         _t0 = time.monotonic()
-        triage_raw = self._call_agent(
-            provider=provider,
-            client_obj=client_obj,
-            system_prompt=TRIAGE_SYSTEM_PROMPT,
-            user_prompt=build_triage_prompt(log_content, include_hint),
-            api_key=api_key,
-            aws_credentials=aws_credentials,
-            use_tools=True,
-        )
+        triage_raw = ""
+        for event_type, text in _run_agent_streaming(
+            "triage", TRIAGE_SYSTEM_PROMPT, build_triage_prompt(log_content, include_hint), use_tools=True
+        ):
+            if event_type == "chunk":
+                triage_raw += text
+                yield {"agent": "triage", "status": "streaming", "chunk": text}
+            else:
+                triage_raw = text
         triage_elapsed = round((time.monotonic() - _t0) * 1000)
         triage_result = extract_json(triage_raw)
         logger.info("[MultiAgent] Triage 완료: severity=%s elapsed=%dms", triage_result.get("severity"), triage_elapsed)
@@ -147,15 +159,15 @@ class AIDispatcher:
         yield {"agent": "rca", "status": "running", "result": {}}
 
         _t0 = time.monotonic()
-        rca_raw = self._call_agent(
-            provider=provider,
-            client_obj=client_obj,
-            system_prompt=RCA_SYSTEM_PROMPT,
-            user_prompt=build_rca_prompt(log_content, triage_result),
-            api_key=api_key,
-            aws_credentials=aws_credentials,
-            use_tools=False,
-        )
+        rca_raw = ""
+        for event_type, text in _run_agent_streaming(
+            "rca", RCA_SYSTEM_PROMPT, build_rca_prompt(log_content, triage_result), use_tools=False
+        ):
+            if event_type == "chunk":
+                rca_raw += text
+                yield {"agent": "rca", "status": "streaming", "chunk": text}
+            else:
+                rca_raw = text
         rca_elapsed = round((time.monotonic() - _t0) * 1000)
         rca_result = extract_json(rca_raw)
         logger.info("[MultiAgent] RCA 완료: error_type=%s elapsed=%dms", rca_result.get("error_type"), rca_elapsed)
@@ -165,21 +177,21 @@ class AIDispatcher:
         yield {"agent": "report", "status": "running", "result": {}}
 
         _t0 = time.monotonic()
-        report_raw = self._call_agent(
-            provider=provider,
-            client_obj=client_obj,
-            system_prompt=REPORT_SYSTEM_PROMPT,
-            user_prompt=build_report_prompt(log_content, triage_result, rca_result),
-            api_key=api_key,
-            aws_credentials=aws_credentials,
-            use_tools=False,
-        )
+        report_raw = ""
+        for event_type, text in _run_agent_streaming(
+            "report", REPORT_SYSTEM_PROMPT, build_report_prompt(log_content, triage_result, rca_result), use_tools=False
+        ):
+            if event_type == "chunk":
+                report_raw += text
+                yield {"agent": "report", "status": "streaming", "chunk": text}
+            else:
+                report_raw = text
         report_elapsed = round((time.monotonic() - _t0) * 1000)
         report_result = extract_json(report_raw)
         logger.info("[MultiAgent] Report 완료: title=%s elapsed=%dms", report_result.get("title"), report_elapsed)
         yield {"agent": "report", "status": "done", "result": report_result, "elapsed_ms": report_elapsed}
 
-    def _call_agent(
+    def _stream_agent(
         self,
         provider: str,
         client_obj,
@@ -188,8 +200,8 @@ class AIDispatcher:
         api_key: str,
         aws_credentials: dict | None = None,
         use_tools: bool = True,
-    ) -> str:
-        """단일 에이전트 AI 호출을 실행하고 응답 텍스트를 반환한다.
+    ) -> Generator[tuple[str, str], None, None]:
+        """단일 에이전트 AI 호출을 스트리밍으로 실행하고 (type, text) 튜플을 yield한다.
 
         Args:
             provider: AI 제공사 식별자
@@ -198,10 +210,11 @@ class AIDispatcher:
             user_prompt: 에이전트 전용 사용자 프롬프트
             api_key: API 키
             aws_credentials: Bedrock 임시 자격증명 (선택)
-        Returns:
-            AI 응답 텍스트
+            use_tools: Tool Use 활성화 여부
+        Yields:
+            ("chunk", text) — 스트리밍 토큰 조각
+            ("done", full_text) — 최종 완성 텍스트 (tool_use 루프 포함)
         """
-        import anthropic as _anthropic
         from ai.tool_executor import execute_tool
         from ai.claude_client import _TOOLS as CLAUDE_TOOLS
 
@@ -217,15 +230,29 @@ class AIDispatcher:
 
             raw = ""
             for turn in range(10):
-                response = client_obj.client.messages.create(**create_kwargs, messages=messages)
-                if response.stop_reason == "end_turn":
-                    raw = response.content[0].text.strip()
+                # tool_use 이후 턴은 스트리밍하지 않고 일반 호출
+                if turn == 0:
+                    with client_obj.client.messages.stream(**create_kwargs, messages=messages) as stream:
+                        for chunk in stream.text_stream:
+                            raw += chunk
+                            yield ("chunk", chunk)
+                        final = stream.get_final_message()
+                    stop_reason = final.stop_reason
+                    content = final.content
+                else:
+                    resp = client_obj.client.messages.create(**create_kwargs, messages=messages)
+                    stop_reason = resp.stop_reason
+                    content = resp.content
+
+                if stop_reason == "end_turn":
+                    text_blocks = [b.text for b in content if hasattr(b, "text")]
+                    raw = text_blocks[0].strip() if text_blocks else raw.strip()
                     break
-                if response.stop_reason == "tool_use":
-                    messages.append({"role": "assistant", "content": response.content})
+                if stop_reason == "tool_use":
+                    messages.append({"role": "assistant", "content": content})
                     tool_results = []
-                    for block in response.content:
-                        if block.type != "tool_use":
+                    for block in content:
+                        if not hasattr(block, "type") or block.type != "tool_use":
                             continue
                         result = execute_tool(block.name, block.input)
                         tool_results.append({
@@ -234,10 +261,10 @@ class AIDispatcher:
                             "content": str(result),
                         })
                     messages.append({"role": "user", "content": tool_results})
-            return raw
+                    raw = ""  # tool 이후 새로 생성
+            yield ("done", raw)
 
         elif provider == "groq":
-            # Groq는 기존 analyze() 호출 방식을 재사용하되 프롬프트만 교체
             from groq import Groq
             from ai.groq_client import _TOOLS as GROQ_TOOLS
             groq_client = Groq(api_key=api_key)
@@ -256,23 +283,36 @@ class AIDispatcher:
 
             raw = ""
             for turn in range(10):
-                response = groq_client.chat.completions.create(**create_kwargs)
-                choice = response.choices[0]
-                if choice.finish_reason == "stop":
-                    raw = choice.message.content or ""
-                    break
-                if choice.finish_reason == "tool_calls" and choice.message.tool_calls:
-                    messages.append({"role": "assistant", "content": None, "tool_calls": [
-                        {"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                        for tc in choice.message.tool_calls
-                    ]})
-                    for tc in choice.message.tool_calls:
+                if turn == 0 and not (repo is not None and use_tools):
+                    # tool 없을 때만 스트리밍
+                    stream_kwargs = {**create_kwargs, "stream": True}
+                    stream = groq_client.chat.completions.create(**stream_kwargs)
+                    for chunk in stream:
+                        delta = chunk.choices[0].delta.content or ""
+                        if delta:
+                            raw += delta
+                            yield ("chunk", delta)
+                    yield ("done", raw.strip())
+                    return
+                else:
+                    response = groq_client.chat.completions.create(**create_kwargs)
+                    choice = response.choices[0]
+                    if choice.finish_reason == "stop":
+                        raw = choice.message.content or ""
+                        break
+                    if choice.finish_reason == "tool_calls" and choice.message.tool_calls:
                         import json as _json
-                        args = _json.loads(tc.function.arguments)
-                        result = execute_tool(tc.function.name, args)
-                        messages.append({"role": "tool", "tool_call_id": tc.id, "content": str(result)})
-            return raw
+                        messages.append({"role": "assistant", "content": None, "tool_calls": [
+                            {"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                            for tc in choice.message.tool_calls
+                        ]})
+                        for tc in choice.message.tool_calls:
+                            args = _json.loads(tc.function.arguments)
+                            result = execute_tool(tc.function.name, args)
+                            messages.append({"role": "tool", "tool_call_id": tc.id, "content": str(result)})
+            yield ("done", raw.strip())
 
         else:
-            # Bedrock: 기존 analyze() 로직 재사용
-            return client_obj._call_with_system(system_prompt, user_prompt)
+            # Bedrock: 스트리밍 미지원 → 일괄 호출 후 done만 반환
+            raw = client_obj._call_with_system(system_prompt, user_prompt)
+            yield ("done", raw)
