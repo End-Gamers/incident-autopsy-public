@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 import docx
 
-from fastapi import APIRouter, Cookie, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Cookie, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -313,9 +313,10 @@ async def analyze_stream(
 # ── 이력 ──────────────────────────────────────────────────────────────────
 
 @router.get("/api/reports")
-def get_reports():
+def get_reports(request: Request):
     """저장된 장애 분석 이력 목록을 최신순으로 반환한다 (생성된 보고서 건수 포함)."""
-    return db.get_incidents()
+    team_id = getattr(request.state, "team_id", "default")
+    return db.get_incidents(team_id=team_id)
 
 
 @router.get("/api/reports/{report_id}")
@@ -350,12 +351,13 @@ def delete_report(report_id: str):
 
 
 @router.post("/api/reports")
-def save_report(body: SaveReportBody):
+def save_report(body: SaveReportBody, request: Request):
     """분석 완료된 결과를 이력으로 저장하고 생성된 ID를 반환한다.
 
     Args:
         body: log_filename, ai_provider, analysis_result, report_content
     """
+    team_id = getattr(request.state, "team_id", "default")
     incident_id = db.create_incident({
         "log_filename": body.log_filename,
         "ai_provider": body.ai_provider,
@@ -365,7 +367,7 @@ def save_report(body: SaveReportBody):
         "rag_context": json.dumps(body.past_incidents, ensure_ascii=False)
                        if body.past_incidents else None,
         "elapsed_seconds": body.elapsed_seconds,
-    })
+    }, team_id=team_id)
     return {"id": incident_id}
 
 

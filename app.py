@@ -16,7 +16,7 @@ logging.basicConfig(
 )
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
@@ -54,6 +54,23 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+_TEAM_COOKIE = "team_id"
+_TEAM_COOKIE_MAX_AGE = 86400 * 30  # 30일
+
+
+class TeamMiddleware(BaseHTTPMiddleware):
+    """팀 워크스페이스 쿠키를 읽어 request.state.team_id에 주입하는 미들웨어"""
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        """쿠키에서 team_id를 읽어 요청 컨텍스트에 주입한다."""
+        team_id = request.cookies.get(_TEAM_COOKIE, "default")
+        # 유효하지 않은 team_id 방어 (영문자/숫자/하이픈만 허용)
+        if not re.match(r'^[a-zA-Z0-9가-힣_\-]{1,40}$', team_id):
+            team_id = "default"
+        request.state.team_id = team_id
+        return await call_next(request)
+
+
 # Bedrock 네이티브 API 키 검증 시 사용하는 모델 ID
 _BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
@@ -81,6 +98,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="incident-autopsy", lifespan=lifespan)
 app.add_middleware(SecurityMiddleware)
+app.add_middleware(TeamMiddleware)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 app.include_router(v1_router)
@@ -111,6 +129,32 @@ def index():
         "static/index.html",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/team")
+def get_team(request: StarletteRequest):
+    """현재 팀 워크스페이스 정보를 반환한다."""
+    return {"team_id": request.state.team_id}
+
+
+@app.post("/api/team")
+def set_team(request: StarletteRequest):
+    """팀 워크스페이스를 전환하고 쿠키를 설정한다."""
+    import json as _json
+    body = {}
+    # 동기 핸들러에서 body 읽기는 불가 — query param 방식 사용
+    team_id = request.query_params.get("team_id", "default")
+    if not re.match(r'^[a-zA-Z0-9가-힣_\-]{1,40}$', team_id):
+        return JSONResponse({"error": "유효하지 않은 팀 이름입니다."}, status_code=400)
+    response = JSONResponse({"team_id": team_id, "message": f"팀 '{team_id}'로 전환했습니다."})
+    response.set_cookie(
+        key=_TEAM_COOKIE,
+        value=team_id,
+        max_age=_TEAM_COOKIE_MAX_AGE,
+        httponly=False,  # JS에서 읽을 수 있도록
+        samesite="lax",
+    )
+    return response
 
 
 if __name__ == "__main__":

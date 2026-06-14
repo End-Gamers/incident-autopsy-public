@@ -126,6 +126,12 @@ class SQLiteRepo(BaseDBRepo):
                     conn.execute(f"ALTER TABLE {tbl} ADD COLUMN elapsed_seconds REAL DEFAULT NULL")
                 except Exception:
                     pass
+            # team_id 마이그레이션 — 멀티 테넌시(팀 워크스페이스) 지원
+            for tbl in ("incident_reports", "api_settings"):
+                try:
+                    conn.execute(f"ALTER TABLE {tbl} ADD COLUMN team_id TEXT NOT NULL DEFAULT 'default'")
+                except Exception:
+                    pass
 
     def _connect(self) -> sqlite3.Connection:
         """SQLite 연결을 반환한다."""
@@ -140,11 +146,12 @@ class SQLiteRepo(BaseDBRepo):
 
     # ── incident_reports ──
 
-    def create_incident(self, data: dict) -> str:
+    def create_incident(self, data: dict, team_id: str = "default") -> str:
         """장애 분석 이력을 생성하고 생성된 ID를 반환한다.
 
         Args:
             data: log_filename, ai_provider, status, analysis_result, report_content
+            team_id: 팀 워크스페이스 식별자 (기본값: 'default')
         Returns:
             생성된 이력 ID
         """
@@ -153,8 +160,8 @@ class SQLiteRepo(BaseDBRepo):
             conn.execute(
                 """INSERT INTO incident_reports
                    (id, created_at, log_filename, ai_provider, status,
-                    analysis_result, report_content, rag_context, elapsed_seconds)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    analysis_result, report_content, rag_context, elapsed_seconds, team_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     incident_id,
                     self._now(),
@@ -165,13 +172,16 @@ class SQLiteRepo(BaseDBRepo):
                     data.get("report_content"),
                     data.get("rag_context"),
                     data.get("elapsed_seconds"),
+                    team_id,
                 ),
             )
         return incident_id
 
-    def get_incidents(self) -> list:
+    def get_incidents(self, team_id: str = "default") -> list:
         """장애 분석 이력 목록을 최신순으로 반환한다 (보고서 건수 포함).
 
+        Args:
+            team_id: 팀 워크스페이스 식별자 (기본값: 'default')
         Returns:
             이력 딕셔너리 리스트
         """
@@ -181,8 +191,10 @@ class SQLiteRepo(BaseDBRepo):
                           COUNT(g.id) AS generated_report_count
                    FROM incident_reports r
                    LEFT JOIN generated_reports g ON g.incident_id = r.id
+                   WHERE r.team_id = ?
                    GROUP BY r.id
-                   ORDER BY r.created_at DESC"""
+                   ORDER BY r.created_at DESC""",
+                (team_id,)
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -230,7 +242,7 @@ class SQLiteRepo(BaseDBRepo):
     # ── api_settings ──
 
     def get_api_key(self, provider: str) -> str | None:
-        """특정 AI 제공사의 API 키를 반환한다.
+        """특정 AI 제공사의 API 키를 반환한다 (팀 공유).
 
         Args:
             provider: AI 제공사 식별자
