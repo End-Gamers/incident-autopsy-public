@@ -12,6 +12,27 @@ import os
 import threading
 from typing import AsyncGenerator
 
+
+def _make_guid_options_event(transactions: list[dict]) -> str:
+    """_parse_transaction_lines 결과를 guid_options SSE 이벤트 문자열로 변환한다.
+
+    Args:
+        transactions: chat_tools._parse_transaction_lines 반환값
+    Returns:
+        guid_options SSE 이벤트 문자열
+    """
+    options = [
+        {
+            "guid": t["guid"],
+            "time": t["timestamp"].split()[1][:8] if " " in t["timestamp"] else t["timestamp"][:8],
+            "result": t["result"],
+            "endpoint": t["endpoint"],
+            "status": t["status_code"],
+        }
+        for t in transactions
+    ]
+    return f"data: {json.dumps({'guid_options': options}, ensure_ascii=False)}\n\n"
+
 from fastapi import APIRouter, Cookie, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -46,6 +67,7 @@ _SYSTEM_PROMPT = (
 
 _TOOL_LABEL = {
     "search_loki": "Loki 로그 검색",
+    "search_transactions": "거래결과 조회",
     "search_incidents": "과거 이력 검색",
     "lookup_employee": "직원 정보 조회",
 }
@@ -141,8 +163,10 @@ async def _stream_claude(messages: list[dict], api_key: str) -> AsyncGenerator[s
                     continue
                 label = _TOOL_LABEL.get(block.name, block.name)
                 yield f"data: {json.dumps({'tool_call': block.name, 'label': label}, ensure_ascii=False)}\n\n"
-                result = await execute_chat_tool_async(block.name, block.input)
+                result, tx_items = await execute_chat_tool_async(block.name, block.input)
                 logger.debug("[Chat Claude] tool=%s result_len=%d", block.name, len(result))
+                if tx_items:
+                    yield _make_guid_options_event(tx_items)
                 tool_results.append({
                     "type": "tool_result",
                     "tool_use_id": block.id,
@@ -229,8 +253,10 @@ def _sync_groq_stream(messages: list[dict], api_key: str):
                     tool_input = json.loads(tc["arguments"]) if tc["arguments"] else {}
                 except json.JSONDecodeError:
                     tool_input = {}
-                result = execute_chat_tool_sync(tc["name"], tool_input)
+                result, tx_items = execute_chat_tool_sync(tc["name"], tool_input)
                 logger.debug("[Chat Groq] tool=%s result_len=%d", tc["name"], len(result))
+                if tx_items:
+                    yield _make_guid_options_event(tx_items)
                 full_msgs.append({
                     "role": "tool",
                     "tool_call_id": tc["id"],
@@ -421,8 +447,10 @@ def _sync_bedrock_stream(messages: list[dict], api_key: str, secret: str = "", t
             for block in assistant_content:
                 if block.get("type") != "tool_use":
                     continue
-                result = execute_chat_tool_sync(block["name"], block.get("input", {}))
+                result, tx_items = execute_chat_tool_sync(block["name"], block.get("input", {}))
                 logger.debug("[Chat Bedrock] tool=%s result_len=%d", block["name"], len(result))
+                if tx_items:
+                    yield _make_guid_options_event(tx_items)
                 tool_results.append({
                     "type": "tool_result",
                     "tool_use_id": block["id"],

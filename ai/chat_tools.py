@@ -1,6 +1,6 @@
 """채팅 전용 Tool 정의 및 실행기.
 
-채팅 AI가 호출할 수 있는 Tool(search_loki, search_incidents, lookup_employee)의
+채팅 AI가 호출할 수 있는 Tool(search_loki, search_transactions, search_incidents, lookup_employee)의
 스펙 정의와 동기/비동기 실행 함수를 제공한다.
 """
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 
 import httpx
@@ -35,6 +36,29 @@ CHAT_TOOLS_CLAUDE = [
                 "identifier": {
                     "type": "string",
                     "description": "검색할 식별자 (GUID, 직원ID X026091, 고객번호 등)",
+                },
+                "hours": {
+                    "type": "integer",
+                    "description": "조회 시간 범위(시간 단위). 기본값 12",
+                },
+            },
+            "required": ["identifier"],
+        },
+    },
+    {
+        "name": "search_transactions",
+        "description": (
+            "직원ID 또는 고객번호로 Loki 로그를 검색하여 ##TRANSACTION## 마커가 있는 "
+            "거래결과 라인만 추출합니다. GUID별로 거래 성공/실패 여부, 엔드포인트, "
+            "HTTP 상태코드를 구조화하여 반환합니다. "
+            "거래결과 목록을 파악할 때 사용하고, 특정 GUID의 상세 추적은 search_loki를 사용하세요."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "identifier": {
+                    "type": "string",
+                    "description": "검색할 식별자 (직원ID X026091, 고객번호 등)",
                 },
                 "hours": {
                     "type": "integer",
@@ -94,6 +118,30 @@ CHAT_TOOLS_GROQ = [
                     "identifier": {
                         "type": "string",
                         "description": "검색할 식별자",
+                    },
+                    "hours": {
+                        "type": "integer",
+                        "description": "조회 시간 범위(시간 단위). 기본값 12",
+                    },
+                },
+                "required": ["identifier"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_transactions",
+            "description": (
+                "직원ID 또는 고객번호로 Loki 로그를 검색하여 ##TRANSACTION## 마커 라인만 추출합니다. "
+                "GUID별 거래 성공/실패, 엔드포인트, 상태코드를 구조화하여 반환합니다."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "identifier": {
+                        "type": "string",
+                        "description": "검색할 식별자 (직원ID, 고객번호 등)",
                     },
                     "hours": {
                         "type": "integer",
@@ -236,6 +284,187 @@ async def _search_loki_async(identifier: str, hours: int = 12) -> str:
     return f"로그 {len(lines)}줄 조회됨:\n" + "\n".join(preview) + suffix
 
 
+# ##TRANSACTION## 마커 파싱 패턴
+# 예: 2026-06-15 12:20:56.198[CO01][ERROR][{guid}][{guid}][X026001][/path][logger] [##TRANSACTION##ERROR##][FAIL][status:500]
+_TX_PATTERN = re.compile(
+    r"^(\S+ \S+)"                                   # 타임스탬프
+    r"\[[^\]]*\]"                                   # 코드 (CO01 등)
+    r"\[[^\]]*\]"                                   # 로그레벨
+    r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]"  # GUID
+    r".*?"
+    r"\[##TRANSACTION##(ERROR|SUCCESS)##\]"         # 거래결과 마커
+    r"\[([^\]]*)\]"                                 # FAIL/SUCCESS 상세
+    r"\[status:(\d+)\]",                            # HTTP 상태코드
+    re.IGNORECASE,
+)
+_ENDPOINT_PATTERN = re.compile(r"\[(/[^\]]+)\]")   # 엔드포인트 추출용
+
+
+def _parse_transaction_lines(lines: list[str]) -> list[dict]:
+    """로그 라인 목록에서 ##TRANSACTION## 마커가 있는 거래결과를 파싱한다.
+
+    Args:
+        lines: 로그 라인 목록
+    Returns:
+        거래결과 딕셔너리 리스트 (timestamp, guid, result, status_code, endpoint)
+    """
+    results = []
+    for line in lines:
+        m = _TX_PATTERN.search(line)
+        if not m:
+            continue
+        timestamp, guid, result, detail, status_code = m.group(1, 2, 3, 4, 5)
+        # 엔드포인트는 / 로 시작하는 첫 번째 브라켓 값
+        ep_match = _ENDPOINT_PATTERN.search(line)
+        endpoint = ep_match.group(1) if ep_match else ""
+        results.append({
+            "timestamp": timestamp,
+            "guid": guid,
+            "result": result.upper(),       # ERROR | SUCCESS
+            "detail": detail,               # FAIL | SUCCESS 등
+            "status_code": status_code,
+            "endpoint": endpoint,
+        })
+    return results
+
+
+def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, list[dict]]:
+    """Loki에서 식별자로 로그를 검색하고 ##TRANSACTION## 거래결과 라인만 파싱하여 반환한다.
+
+    Args:
+        identifier: 검색할 식별자 (직원ID, 고객번호 등)
+        hours: 조회 시간 범위
+    Returns:
+        (AI에 전달할 텍스트, 파싱된 거래결과 딕셔너리 리스트) 튜플.
+        오류 시 빈 리스트 반환.
+    """
+    now_ns = int(time.time() * 1e9)
+    start_ns = int((time.time() - hours * 3600) * 1e9)
+    params = {
+        "query": f'{{job="{_LOKI_JOB}"}} |= "{identifier}"',
+        "start": str(start_ns),
+        "end": str(now_ns),
+        "limit": 500,
+        "direction": "forward",
+    }
+    logger.info("[ChatTools] 거래결과 조회: identifier=%s hours=%d url=%s",
+                identifier, hours, LOKI_URL)
+    try:
+        resp = httpx.get(
+            f"{LOKI_URL}/loki/api/v1/query_range",
+            params=params,
+            timeout=15,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.ConnectError:
+        return f"Loki 서버({LOKI_URL})에 연결할 수 없습니다.", []
+    except Exception as exc:
+        return f"Loki 조회 오류: {exc}", []
+
+    entries: list[tuple[int, str]] = []
+    for stream in data.get("data", {}).get("result", []):
+        for ns_str, line in stream.get("values", []):
+            entries.append((int(ns_str), line))
+    entries.sort(key=lambda x: x[0])
+    all_lines = [text for _, text in entries]
+
+    if not all_lines:
+        return f"'{identifier}'에 해당하는 로그를 찾을 수 없습니다. (조회 범위: {hours}시간)", []
+
+    transactions = _parse_transaction_lines(all_lines)
+    if not transactions:
+        return (
+            f"'{identifier}' 로그 {len(all_lines)}줄 조회됨. "
+            f"##TRANSACTION## 마커 라인 없음 (조회 범위: {hours}시간)",
+            [],
+        )
+
+    error_count = sum(1 for t in transactions if t["result"] == "ERROR")
+    success_count = len(transactions) - error_count
+
+    lines_out = [
+        f"거래결과 {len(transactions)}건 (성공: {success_count}, 실패: {error_count})\n"
+    ]
+    for t in transactions:
+        icon = "❌" if t["result"] == "ERROR" else "✅"
+        lines_out.append(
+            f"{icon} [{t['timestamp']}] {t['result']} | "
+            f"GUID: {t['guid']} | "
+            f"endpoint: {t['endpoint']} | "
+            f"status: {t['status_code']}"
+        )
+    return "\n".join(lines_out), transactions
+
+
+async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[str, list[dict]]:
+    """비동기로 Loki에서 ##TRANSACTION## 거래결과를 조회한다.
+
+    Args:
+        identifier: 검색할 식별자 (직원ID, 고객번호 등)
+        hours: 조회 시간 범위
+    Returns:
+        (AI에 전달할 텍스트, 파싱된 거래결과 딕셔너리 리스트) 튜플.
+        오류 시 빈 리스트 반환.
+    """
+    now_ns = int(time.time() * 1e9)
+    start_ns = int((time.time() - hours * 3600) * 1e9)
+    params = {
+        "query": f'{{job="{_LOKI_JOB}"}} |= "{identifier}"',
+        "start": str(start_ns),
+        "end": str(now_ns),
+        "limit": 500,
+        "direction": "forward",
+    }
+    logger.info("[ChatTools] 거래결과 조회: identifier=%s hours=%d url=%s",
+                identifier, hours, LOKI_URL)
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(
+                f"{LOKI_URL}/loki/api/v1/query_range", params=params
+            )
+            resp.raise_for_status()
+            data = resp.json()
+    except httpx.ConnectError:
+        return f"Loki 서버({LOKI_URL})에 연결할 수 없습니다.", []
+    except Exception as exc:
+        return f"Loki 조회 오류: {exc}", []
+
+    entries: list[tuple[int, str]] = []
+    for stream in data.get("data", {}).get("result", []):
+        for ns_str, line in stream.get("values", []):
+            entries.append((int(ns_str), line))
+    entries.sort(key=lambda x: x[0])
+    all_lines = [text for _, text in entries]
+
+    if not all_lines:
+        return f"'{identifier}'에 해당하는 로그를 찾을 수 없습니다. (조회 범위: {hours}시간)", []
+
+    transactions = _parse_transaction_lines(all_lines)
+    if not transactions:
+        return (
+            f"'{identifier}' 로그 {len(all_lines)}줄 조회됨. "
+            f"##TRANSACTION## 마커 라인 없음 (조회 범위: {hours}시간)",
+            [],
+        )
+
+    error_count = sum(1 for t in transactions if t["result"] == "ERROR")
+    success_count = len(transactions) - error_count
+
+    lines_out = [
+        f"거래결과 {len(transactions)}건 (성공: {success_count}, 실패: {error_count})\n"
+    ]
+    for t in transactions:
+        icon = "❌" if t["result"] == "ERROR" else "✅"
+        lines_out.append(
+            f"{icon} [{t['timestamp']}] {t['result']} | "
+            f"GUID: {t['guid']} | "
+            f"endpoint: {t['endpoint']} | "
+            f"status: {t['status_code']}"
+        )
+    return "\n".join(lines_out), transactions
+
+
 def _search_incidents_sync(query: str) -> str:
     """과거 장애 이력을 자연어 키워드로 검색하고 결과 텍스트를 반환한다.
 
@@ -271,53 +500,69 @@ def _search_incidents_sync(query: str) -> str:
 
 # ── 실행기 ─────────────────────────────────────────────────────────────────────
 
-def execute_chat_tool_sync(name: str, input_data: dict) -> str:
-    """채팅 Tool을 동기로 실행하고 결과 문자열을 반환한다. Groq/Bedrock 스레드에서 사용.
+def execute_chat_tool_sync(name: str, input_data: dict) -> tuple[str, list[dict] | None]:
+    """채팅 Tool을 동기로 실행하고 (결과 텍스트, 추가 메타데이터) 튜플을 반환한다.
+
+    search_transactions는 파싱된 거래결과 리스트를 두 번째 원소로 반환한다.
+    나머지 Tool은 두 번째 원소가 None이다. Groq/Bedrock 스레드에서 사용.
 
     Args:
-        name: Tool 이름 (search_loki / search_incidents / lookup_employee)
+        name: Tool 이름 (search_loki / search_transactions / search_incidents / lookup_employee)
         input_data: Tool 입력 파라미터 딕셔너리
     Returns:
-        Tool 실행 결과 문자열
+        (결과 텍스트, 거래결과 리스트 또는 None) 튜플
     """
     try:
         if name == "search_loki":
             return _search_loki_sync(
                 input_data.get("identifier", ""),
                 int(input_data.get("hours", 12)),
+            ), None
+        if name == "search_transactions":
+            return _search_transactions_sync(
+                input_data.get("identifier", ""),
+                int(input_data.get("hours", 12)),
             )
         if name == "search_incidents":
-            return _search_incidents_sync(input_data.get("query", ""))
+            return _search_incidents_sync(input_data.get("query", "")), None
         if name == "lookup_employee":
             result = _execute_ref_tool("lookup_employee", input_data)
-            return json.dumps(result, ensure_ascii=False)
-        return f"알 수 없는 Tool: {name}"
+            return json.dumps(result, ensure_ascii=False), None
+        return f"알 수 없는 Tool: {name}", None
     except Exception as exc:
         logger.error("[ChatTools sync] %s 오류: %s", name, exc)
-        return f"Tool 실행 오류: {exc}"
+        return f"Tool 실행 오류: {exc}", None
 
 
-async def execute_chat_tool_async(name: str, input_data: dict) -> str:
-    """채팅 Tool을 비동기로 실행하고 결과 문자열을 반환한다. Claude async 경로에서 사용.
+async def execute_chat_tool_async(name: str, input_data: dict) -> tuple[str, list[dict] | None]:
+    """채팅 Tool을 비동기로 실행하고 (결과 텍스트, 추가 메타데이터) 튜플을 반환한다.
+
+    search_transactions는 파싱된 거래결과 리스트를 두 번째 원소로 반환한다.
+    나머지 Tool은 두 번째 원소가 None이다. Claude async 경로에서 사용.
 
     Args:
-        name: Tool 이름 (search_loki / search_incidents / lookup_employee)
+        name: Tool 이름 (search_loki / search_transactions / search_incidents / lookup_employee)
         input_data: Tool 입력 파라미터 딕셔너리
     Returns:
-        Tool 실행 결과 문자열
+        (결과 텍스트, 거래결과 리스트 또는 None) 튜플
     """
     try:
         if name == "search_loki":
             return await _search_loki_async(
                 input_data.get("identifier", ""),
                 int(input_data.get("hours", 12)),
+            ), None
+        if name == "search_transactions":
+            return await _search_transactions_async(
+                input_data.get("identifier", ""),
+                int(input_data.get("hours", 12)),
             )
         if name == "search_incidents":
-            return _search_incidents_sync(input_data.get("query", ""))
+            return _search_incidents_sync(input_data.get("query", "")), None
         if name == "lookup_employee":
             result = _execute_ref_tool("lookup_employee", input_data)
-            return json.dumps(result, ensure_ascii=False)
-        return f"알 수 없는 Tool: {name}"
+            return json.dumps(result, ensure_ascii=False), None
+        return f"알 수 없는 Tool: {name}", None
     except Exception as exc:
         logger.error("[ChatTools async] %s 오류: %s", name, exc)
-        return f"Tool 실행 오류: {exc}"
+        return f"Tool 실행 오류: {exc}", None

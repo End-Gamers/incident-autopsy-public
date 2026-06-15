@@ -348,6 +348,96 @@
       0%, 100% { opacity: 1; transform: scale(1); }
       50% { opacity: 0.4; transform: scale(0.7); }
     }
+
+    /* ── GUID 선택 옵션 ── */
+    .guid-options-wrap {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border, rgba(8,8,20,.08));
+    }
+    .guid-options-header {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted, rgba(8,8,20,.52));
+      margin-bottom: 8px;
+    }
+    .guid-options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .guid-option-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--surface-raised, #F2F2F6);
+      border: 1px solid var(--border, rgba(8,8,20,.08));
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      text-align: left;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .guid-option-btn:hover {
+      background: rgba(91,33,182,.07);
+      border-color: rgba(91,33,182,.25);
+    }
+    .guid-option-num {
+      flex-shrink: 0;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: var(--accent, #5B21B6);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      align-self: flex-start;
+      margin-top: 1px;
+    }
+    .guid-option-body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .guid-option-meta {
+      font-size: 12px;
+      color: var(--text-muted, rgba(8,8,20,.6));
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .guid-option-meta .status-error { color: #DC2626; font-weight: 600; }
+    .guid-option-meta .status-ok    { color: #16A34A; font-weight: 600; }
+    .guid-option-value {
+      font-family: 'Consolas', monospace;
+      font-size: 11px;
+      color: var(--text, rgba(8,8,20,.7));
+    }
+    .guid-pager {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .guid-pager-btn {
+      padding: 5px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-bright, rgba(8,8,20,.14));
+      background: var(--surface, #fff);
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .guid-pager-btn:hover { background: var(--surface-raised, #F2F2F6); }
+    .guid-pager-info {
+      font-size: 12px;
+      color: var(--text-muted, rgba(8,8,20,.52));
+    }
   </style>
 </head>
 <body>
@@ -502,15 +592,112 @@
     }
   }
 
-  /** 채팅 입력을 전송하고 SSE 스트리밍으로 AI 응답을 수신한다. */
-  async function sendMessage() {
+  /**
+   * GUID 목록을 페이징 선택 버튼으로 렌더링한다. search_transactions 결과 후 호출된다.
+   * @param {HTMLElement} aiBubble - AI 메시지 버블 요소
+   * @param {string[]} guids - 백엔드 guid_options 이벤트로 수신한 GUID 배열
+   */
+  function renderGuidOptions(aiBubble, guids) {
+    if (!guids || guids.length === 0) return;
+
+    const PAGE_SIZE = 10;
+    let page = 0;
+
+    function draw() {
+      const existing = aiBubble.querySelector('.guid-options-wrap');
+      if (existing) existing.remove();
+
+      const wrap = document.createElement('div');
+      wrap.className = 'guid-options-wrap';
+
+      const header = document.createElement('div');
+      header.className = 'guid-options-header';
+      header.textContent = `🔍 GUID 선택하여 상세 분석 (총 ${guids.length}건)`;
+      wrap.appendChild(header);
+
+      const list = document.createElement('div');
+      list.className = 'guid-options-list';
+
+      const start = page * PAGE_SIZE;
+      const end = Math.min(start + PAGE_SIZE, guids.length);
+      for (let i = start; i < end; i++) {
+        const item = guids[i];
+        // 문자열(구형) 또는 객체(신형) 양쪽 호환
+        const guid     = typeof item === 'string' ? item : item.guid;
+        const time     = typeof item === 'string' ? '' : item.time;
+        const endpoint = typeof item === 'string' ? '' : item.endpoint;
+        const status   = typeof item === 'string' ? '' : item.status;
+        const result   = typeof item === 'string' ? '' : item.result;
+
+        const isError = result === 'ERROR';
+        const icon = isError ? '❌' : '✅';
+        const statusCls = isError ? 'status-error' : 'status-ok';
+
+        const metaParts = [
+          time ? `<span class="${statusCls}">${icon} ${time}</span>` : '',
+          endpoint ? `<span>${endpoint}</span>` : '',
+          status ? `<span class="${statusCls}">${status}</span>` : '',
+        ].filter(Boolean).join(' <span style="opacity:.4">·</span> ');
+
+        const btn = document.createElement('button');
+        btn.className = 'guid-option-btn';
+        btn.innerHTML =
+          `<span class="guid-option-num">${i + 1}</span>` +
+          `<div class="guid-option-body">` +
+          (metaParts ? `<div class="guid-option-meta">${metaParts}</div>` : '') +
+          `<div class="guid-option-value">${guid}</div>` +
+          `</div>`;
+        btn.addEventListener('click', () => {
+          wrap.remove();
+          sendMessage(`GUID \`${guid}\` 상세 로그 분석해줘`);
+        });
+        list.appendChild(btn);
+      }
+      wrap.appendChild(list);
+
+      if (guids.length > PAGE_SIZE) {
+        const pager = document.createElement('div');
+        pager.className = 'guid-pager';
+        if (page > 0) {
+          const prevBtn = document.createElement('button');
+          prevBtn.className = 'guid-pager-btn';
+          prevBtn.textContent = '← 이전';
+          prevBtn.addEventListener('click', () => { page--; draw(); });
+          pager.appendChild(prevBtn);
+        }
+        const info = document.createElement('span');
+        info.className = 'guid-pager-info';
+        info.textContent = `${page + 1} / ${Math.ceil(guids.length / PAGE_SIZE)}`;
+        pager.appendChild(info);
+        if (end < guids.length) {
+          const nextBtn = document.createElement('button');
+          nextBtn.className = 'guid-pager-btn';
+          nextBtn.textContent = '다음 →';
+          nextBtn.addEventListener('click', () => { page++; draw(); });
+          pager.appendChild(nextBtn);
+        }
+        wrap.appendChild(pager);
+      }
+
+      aiBubble.appendChild(wrap);
+      scrollToBottom();
+    }
+
+    draw();
+  }
+
+  /** 채팅 입력을 전송하고 SSE 스트리밍으로 AI 응답을 수신한다.
+   * @param {string} [prefillText] - 문자열 전달 시 input 내용 대신 사용 (GUID 선택 버튼 등)
+   */
+  async function sendMessage(prefillText) {
     if (_streaming) {
       _abortController?.abort();
       return;
     }
 
+    const isTextParam = typeof prefillText === 'string';
     const input = document.getElementById('chatInput');
-    const text = input.value.trim();
+    const text = (isTextParam ? prefillText : input.value).trim();
     if (!text) return;
 
     const provider = document.getElementById('providerSelect').value;
@@ -527,8 +714,10 @@
     const { row: userRow } = createMsgRow('user', text);
     area.appendChild(userRow);
 
-    input.value = '';
-    input.style.height = 'auto';
+    if (!isTextParam) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
     scrollToBottom();
 
     // AI 메시지 버블 (스트리밍 중)
@@ -541,7 +730,8 @@
 
     _abortController = new AbortController();
     let fullText = '';
-    const toolPills = [];  // 호출된 도구 라벨 목록
+    const toolPills = [];   // 호출된 도구 라벨 목록
+    let guidOptions = [];   // search_transactions guid_options 이벤트로 수신한 GUID 배열
 
     try {
       const res = await fetch('/api/chat/stream', {
@@ -575,6 +765,9 @@
           try {
             const parsed = JSON.parse(payload);
             if (parsed.error) throw new Error(parsed.error);
+            if (parsed.guid_options) {
+              guidOptions = parsed.guid_options;
+            }
             if (parsed.tool_call) {
               const label = parsed.label || parsed.tool_call;
               toolPills.push(label);
@@ -608,6 +801,10 @@
       if (fullText) {
         renderAiBubble(aiBubble, toolPills, fullText);
         _history.push({ role: 'assistant', content: fullText });
+        // search_transactions guid_options 이벤트로 받은 GUID가 있으면 선택 버튼 표시
+        if (guidOptions.length > 0) {
+          renderGuidOptions(aiBubble, guidOptions);
+        }
       } else if (!document.getElementById('messagesArea').contains(aiRow)) {
         // 이미 제거됨 (에러 케이스)
       } else if (aiRow.contains(aiBubble)) {
