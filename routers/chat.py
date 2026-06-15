@@ -242,103 +242,175 @@ def _sync_groq_stream(messages: list[dict], api_key: str):
 
 # ── Bedrock — 동기 스트리밍 + Tool Use 이벤트 파싱 ─────────────────────────────
 
+def _iter_native_events(response):
+    """ABSK httpx 스트리밍 응답의 Amazon EventStream 이진 프레임을 파싱한다.
+
+    각 프레임의 payload를 base64 디코딩하여 boto3의 event["chunk"]["bytes"]와
+    동일한 형식의 bytes를 생성한다.
+
+    Args:
+        response: httpx.stream() 컨텍스트 내의 응답 객체
+    Yields:
+        Bedrock 스트리밍 이벤트 JSON bytes
+    """
+    import base64
+    import struct
+
+    buffer = b""
+    for data in response.iter_bytes():
+        buffer += data
+        while True:
+            if len(buffer) < 12:
+                break
+            total_len = struct.unpack_from(">I", buffer, 0)[0]
+            if len(buffer) < total_len:
+                break
+            frame = buffer[:total_len]
+            buffer = buffer[total_len:]
+            header_len = struct.unpack_from(">I", frame, 4)[0]
+            payload_start = 12 + header_len
+            payload_end = total_len - 4
+            if payload_start >= payload_end:
+                continue
+            payload = frame[payload_start:payload_end]
+            try:
+                envelope = json.loads(payload)
+                raw_bytes = base64.b64decode(envelope.get("bytes", ""))
+                if raw_bytes:
+                    yield raw_bytes
+            except Exception:
+                continue
+
+
+def _yield_bedrock_events(raw_iter):
+    """Bedrock 스트리밍 이벤트 bytes 이터레이터를 처리하는 공통 파서.
+
+    IAM(boto3)과 ABSK(httpx) 양쪽에서 동일하게 사용한다.
+    SSE 청크를 yield하고, 완료 시 (stop_reason, assistant_content)를 반환한다.
+
+    Args:
+        raw_iter: Bedrock 스트리밍 이벤트 JSON bytes 이터레이터
+    Yields:
+        SSE 청크 문자열
+    Returns:
+        (stop_reason, assistant_content) 튜플
+    """
+    stop_reason = "end_turn"
+    tool_blocks: dict[int, dict] = {}
+    block_types: dict[int, str] = {}
+    assistant_content: list[dict] = []
+    text_buffer: dict[int, str] = {}
+
+    for raw in raw_iter:
+        chunk = json.loads(raw)
+        t = chunk.get("type", "")
+
+        if t == "content_block_start":
+            idx = chunk.get("index", 0)
+            cb = chunk.get("content_block", {})
+            cb_type = cb.get("type", "")
+            block_types[idx] = cb_type
+            if cb_type == "tool_use":
+                name = cb.get("name", "")
+                label = _TOOL_LABEL.get(name, name)
+                tool_blocks[idx] = {"id": cb.get("id", ""), "name": name, "input_json": ""}
+                yield f"data: {json.dumps({'tool_call': name, 'label': label}, ensure_ascii=False)}\n\n"
+            elif cb_type == "text":
+                text_buffer[idx] = ""
+
+        elif t == "content_block_delta":
+            idx = chunk.get("index", 0)
+            delta = chunk.get("delta", {})
+            dtype = delta.get("type", "")
+            if dtype == "text_delta":
+                text = delta.get("text", "")
+                if text:
+                    text_buffer[idx] = text_buffer.get(idx, "") + text
+                    yield f"data: {json.dumps({'text': text}, ensure_ascii=False)}\n\n"
+            elif dtype == "input_json_delta":
+                if idx in tool_blocks:
+                    tool_blocks[idx]["input_json"] += delta.get("partial_json", "")
+
+        elif t == "content_block_stop":
+            idx = chunk.get("index", 0)
+            bt = block_types.get(idx, "")
+            if bt == "tool_use" and idx in tool_blocks:
+                tb = tool_blocks[idx]
+                try:
+                    tool_input = json.loads(tb["input_json"]) if tb["input_json"] else {}
+                except json.JSONDecodeError:
+                    tool_input = {}
+                assistant_content.append({
+                    "type": "tool_use",
+                    "id": tb["id"],
+                    "name": tb["name"],
+                    "input": tool_input,
+                })
+            elif bt == "text":
+                txt = text_buffer.get(idx, "")
+                if txt:
+                    assistant_content.append({"type": "text", "text": txt})
+
+        elif t == "message_delta":
+            stop_reason = chunk.get("delta", {}).get("stop_reason", "end_turn")
+
+    return stop_reason, assistant_content
+
+
 def _sync_bedrock_stream(messages: list[dict], api_key: str, secret: str = "", token: str | None = None):
-    """Bedrock invoke_model_with_response_stream으로 채팅을 스트리밍하며
-    Tool Use 이벤트를 파싱해 루프를 처리한다. (스레드에서 실행)
+    """Bedrock으로 채팅을 스트리밍하며 Tool Use 루프를 처리한다. (스레드에서 실행)
+
+    BedrockClient를 통해 자격증명 방식을 분기한다.
+    - ABSK... (네이티브 장기/단기 키): httpx Basic Auth + EventStream 실시간 스트리밍
+    - AKIA.../ASIA... (IAM 장기/MFA 임시): boto3 invoke_model_with_response_stream 스트리밍
+    이벤트 파싱은 _yield_bedrock_events()로 양쪽 경로가 공유한다.
 
     Args:
         messages: 대화 이력 리스트
-        api_key: AWS Access Key ID
-        secret: AWS Secret Access Key
+        api_key: AWS Access Key ID 또는 Bedrock 네이티브 API 키(ABSK)
+        secret: AWS Secret Access Key (IAM 모드)
         token: AWS Session Token (MFA 임시 자격증명)
     Yields:
         SSE 청크
     """
-    import boto3
-    region = os.getenv("BEDROCK_REGION", os.getenv("AWS_REGION", "us-east-1"))
+    import httpx
+    from ai.bedrock_client import BedrockClient
 
-    client = boto3.client(
-        "bedrock-runtime",
-        aws_access_key_id=api_key,
-        aws_secret_access_key=secret,
-        aws_session_token=token,
-        region_name=region,
-    )
+    bc = BedrockClient(api_key, secret, token)
+    model_id = "us.anthropic.claude-sonnet-4-6"
 
     for _ in range(10):
-        body = json.dumps({
+        request_body = json.dumps({
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": 4096,
             "system": _SYSTEM_PROMPT,
             "messages": messages,
-            "tools": CHAT_TOOLS_CLAUDE,   # Anthropic 형식 그대로 사용
+            "tools": CHAT_TOOLS_CLAUDE,
         })
 
-        response = client.invoke_model_with_response_stream(
-            modelId="us.anthropic.claude-sonnet-4-6",
-            body=body,
-        )
-
-        stop_reason = "end_turn"
-        # index → {"id", "name", "input_json", "type"}
-        tool_blocks: dict[int, dict] = {}
-        # index → "text" | "tool_use"
-        block_types: dict[int, str] = {}
-        assistant_content: list[dict] = []
-        text_buffer: dict[int, str] = {}
-
-        for event in response["body"]:
-            chunk = json.loads(event["chunk"]["bytes"])
-            t = chunk.get("type", "")
-
-            if t == "content_block_start":
-                idx = chunk.get("index", 0)
-                cb = chunk.get("content_block", {})
-                cb_type = cb.get("type", "")
-                block_types[idx] = cb_type
-                if cb_type == "tool_use":
-                    name = cb.get("name", "")
-                    label = _TOOL_LABEL.get(name, name)
-                    tool_blocks[idx] = {"id": cb.get("id", ""), "name": name, "input_json": ""}
-                    yield f"data: {json.dumps({'tool_call': name, 'label': label}, ensure_ascii=False)}\n\n"
-                elif cb_type == "text":
-                    text_buffer[idx] = ""
-
-            elif t == "content_block_delta":
-                idx = chunk.get("index", 0)
-                delta = chunk.get("delta", {})
-                dtype = delta.get("type", "")
-                if dtype == "text_delta":
-                    text = delta.get("text", "")
-                    if text:
-                        text_buffer[idx] = text_buffer.get(idx, "") + text
-                        yield f"data: {json.dumps({'text': text}, ensure_ascii=False)}\n\n"
-                elif dtype == "input_json_delta":
-                    if idx in tool_blocks:
-                        tool_blocks[idx]["input_json"] += delta.get("partial_json", "")
-
-            elif t == "content_block_stop":
-                idx = chunk.get("index", 0)
-                bt = block_types.get(idx, "")
-                if bt == "tool_use" and idx in tool_blocks:
-                    tb = tool_blocks[idx]
-                    try:
-                        tool_input = json.loads(tb["input_json"]) if tb["input_json"] else {}
-                    except json.JSONDecodeError:
-                        tool_input = {}
-                    assistant_content.append({
-                        "type": "tool_use",
-                        "id": tb["id"],
-                        "name": tb["name"],
-                        "input": tool_input,
-                    })
-                elif bt == "text":
-                    txt = text_buffer.get(idx, "")
-                    if txt:
-                        assistant_content.append({"type": "text", "text": txt})
-
-            elif t == "message_delta":
-                stop_reason = chunk.get("delta", {}).get("stop_reason", "end_turn")
+        if bc._native_api_key:
+            # ABSK: httpx Basic Auth 실시간 스트리밍 → EventStream 파싱
+            url = (
+                f"https://bedrock-runtime.{bc._region}.amazonaws.com"
+                f"/model/{model_id}/invoke-with-response-stream"
+            )
+            with httpx.stream("POST", url, content=request_body, headers={
+                "Authorization": f"Basic {bc._native_api_key}",
+                "Content-Type": "application/json",
+            }, timeout=300) as resp:
+                resp.raise_for_status()
+                stop_reason, assistant_content = yield from _yield_bedrock_events(
+                    _iter_native_events(resp)
+                )
+        else:
+            # IAM (AKIA/ASIA/EC2 Role): boto3 SigV4 스트리밍
+            response = bc.client.invoke_model_with_response_stream(
+                modelId=model_id,
+                body=request_body,
+            )
+            stop_reason, assistant_content = yield from _yield_bedrock_events(
+                event["chunk"]["bytes"] for event in response["body"]
+            )
 
         if stop_reason == "end_turn":
             break
