@@ -17,3 +17,5 @@ json-repair
 mcp>=1.27.1
 # RAG: 한국어 포함 다국어 임베딩 모델
 sentence-transformers>=2.7.0
+# PDF 생성
+fpdf2==2.8.3

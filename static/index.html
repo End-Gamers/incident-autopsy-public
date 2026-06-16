@@ -479,6 +479,15 @@
         <div id="metricsGaugeGrid" class="metrics-gauge-grid"></div>
         <div id="metricsError" class="error-box" style="display:none;margin-top:8px;"></div>
       </div>
+
+      <!-- 유사 사례 매칭 패널 (RAG 검색 결과 있을 때만 표시) -->
+      <div class="card" id="similarCasesPanel" style="display:none;">
+        <div class="result-block-header">
+          <span class="result-block-title">🔍 유사 사례 매칭</span>
+          <span id="similarCasesCount" class="result-meta" style="font-size:11px;"></span>
+        </div>
+        <div id="similarCasesList"></div>
+      </div>
     </div>
 
     <!-- 분석 실패 -->
@@ -1373,6 +1382,46 @@ function renderPastIncidents(pastIncidents) {
   </div>`;
 }
 
+/** 유사 사례 매칭 패널(#similarCasesPanel)을 채우고 표시/숨김을 결정한다.
+ * @param {Array|null} pastIncidents - RAG 검색 결과 배열 (similarity_pct 포함)
+ */
+function renderSimilarCasesPanel(pastIncidents) {
+  const panel = document.getElementById('similarCasesPanel');
+  const list  = document.getElementById('similarCasesList');
+  const count = document.getElementById('similarCasesCount');
+  if (!panel) return;
+
+  if (!pastIncidents || !pastIncidents.length) {
+    panel.style.display = 'none';
+    list.innerHTML = '';
+    return;
+  }
+
+  const escape = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  list.innerHTML = pastIncidents.map(p => {
+    const sevClass = (p.severity || '').toLowerCase();
+    const comps = (p.affected_components || [])
+      .map(c => `<span class="component-chip">${escape(c)}</span>`).join('');
+    const h = renderGuideLinksHtml(p.guide_links || p.guide_url);
+    return `<div class="past-incident-card">
+      <div class="past-incident-header">
+        <span class="badge badge-${sevClass}">${escape(p.severity)}</span>
+        <span class="past-incident-title">${escape(p.title)}</span>
+        <span class="past-incident-sim">${p.similarity_pct}% 유사</span>
+        ${p.resolver_role ? `<span class="resolver-role-badge">${escape(p.resolver_role)}</span>` : ''}
+        ${p.resolved_at   ? `<span class="past-incident-date-tag">${p.resolved_at}</span>` : ''}
+      </div>
+      <div class="past-incident-row"><span class="past-incident-label">원인</span><span>${escape(p.cause)}</span></div>
+      ${comps ? `<div class="past-incident-row"><span class="past-incident-label">컴포넌트</span><div class="component-chips">${comps}</div></div>` : ''}
+      <div class="past-incident-row"><span class="past-incident-label">실제 조치</span><span class="past-incident-resolution">${escape(p.resolution)}</span></div>
+      ${h ? `<div class="past-incident-row"><span class="past-incident-label">참고문서</span><div style="display:flex;gap:6px;flex-wrap:wrap">${h}</div></div>` : ''}
+    </div>`;
+  }).join('');
+
+  count.textContent = `${pastIncidents.length}건 매칭`;
+  panel.style.display = 'block';
+}
+
 /** 참고문서 링크 행을 DOM에 렌더링한다.
  * @param {string} incidentId - 인시던트 UUID
  */
@@ -1910,16 +1959,18 @@ async function runAnalyze() {
             report_content: event.report_content,
             past_incidents: event.past_incidents,
             elapsed_seconds: parseFloat(elapsed),
+            server_metrics: null,
           };
           document.getElementById('analyzingBox').style.display = 'none';
           document.getElementById('resultSection').style.display = 'block';
           document.getElementById('resultMeta').textContent =
             `${file.name}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
-          document.getElementById('resultAnalysis').innerHTML =
-            renderAnalysisGrid(result) + renderPastIncidents(event.past_incidents);
+          document.getElementById('resultAnalysis').innerHTML = renderAnalysisGrid(result);
+          renderSimilarCasesPanel(event.past_incidents);
 
-          // 서버 메트릭 패널 (URL 등록 시 자동 표시)
-          loadServerMetrics(result.severity);
+          // 서버 메트릭 패널 (URL 등록 시 자동 표시) + 저장용 스냅샷
+          const fetchedMetrics = await loadServerMetrics(result.severity);
+          if (fetchedMetrics) currentAnalysisData.server_metrics = fetchedMetrics;
 
           if (document.getElementById('autoSaveCheck')?.checked) {
             await saveIncident();
@@ -1962,7 +2013,9 @@ async function saveIncident() {
       log_filename: currentAnalysisData.log_filename,
       ai_provider: currentAnalysisData.ai_provider,
       analysis_result: currentAnalysisData.analysis_result,
+      past_incidents: currentAnalysisData.past_incidents ?? null,
       elapsed_seconds: currentAnalysisData.elapsed_seconds ?? null,
+      server_metrics: currentAnalysisData.server_metrics ?? null,
     }),
   });
 
@@ -2019,7 +2072,7 @@ async function loadServerMetrics(severity) {
   const panel = document.getElementById('serverMetricsPanel');
   const grid = document.getElementById('metricsGaugeGrid');
   const errEl = document.getElementById('metricsError');
-  if (!panel) return;
+  if (!panel) return null;
 
   panel.style.display = 'block';
   grid.innerHTML = '<div class="result-meta" style="padding:4px 0;">메트릭 조회 중...</div>';
@@ -2028,7 +2081,7 @@ async function loadServerMetrics(severity) {
   try {
     const res = await fetch('/api/server-metrics');
     if (!res.ok) {
-      if (res.status === 404) { panel.style.display = 'none'; return; }
+      if (res.status === 404) { panel.style.display = 'none'; return null; }
       const d = await res.json().catch(() => ({}));
       throw new Error(d.detail || '메트릭 조회 실패');
     }
@@ -2037,10 +2090,12 @@ async function loadServerMetrics(severity) {
       '조회 시각 ' + new Date().toLocaleTimeString('ko-KR');
     const isCritical = (severity || '').toLowerCase() === 'critical';
     grid.innerHTML = renderMetricsGauges(metrics, isCritical);
+    return metrics;
   } catch (e) {
     grid.innerHTML = '';
     errEl.textContent = e.message;
     errEl.style.display = 'block';
+    return null;
   }
 }
 
@@ -2212,6 +2267,8 @@ function resetAnalyze() {
   document.getElementById('analyzeFailBox').style.display = 'none';
   const smpEl = document.getElementById('serverMetricsPanel');
   if (smpEl) smpEl.style.display = 'none';
+  const scpEl = document.getElementById('similarCasesPanel');
+  if (scpEl) { scpEl.style.display = 'none'; document.getElementById('similarCasesList').innerHTML = ''; }
   document.getElementById('analyzeBtn').disabled = true;
   document.getElementById('saveBtn').disabled = false;
   document.getElementById('saveBtn').textContent = '이력에 저장';
@@ -2402,7 +2459,7 @@ async function openDetail(incidentId, status) {
       <select id="reportTypeSelect-${incidentId}"><option value="">보고서 타입 선택</option></select>
       <select id="generateAiSelect-${incidentId}">${_genAutoOpt}${_genProvOpts}</select>
       <button class="btn-secondary" onclick="generateReport('${incidentId}')">PDF 보고서 생성</button>
-      <button class="btn-primary" onclick="generateTemplateReport('${incidentId}')">양식 보고서 생성</button>
+      <button class="btn-primary" onclick="generateTemplateReport('${incidentId}')">docx 보고서 생성</button>
     </div>
     <div id="generateError-${incidentId}"></div>` : '';
 
@@ -2411,6 +2468,21 @@ async function openDetail(incidentId, status) {
     try { return incident.rag_context ? JSON.parse(incident.rag_context) : null; }
     catch { return null; }
   })();
+
+  // 저장된 서버 메트릭 파싱
+  const savedMetrics = (() => {
+    try { return incident.server_metrics ? JSON.parse(incident.server_metrics) : null; }
+    catch { return null; }
+  })();
+  const savedMetricsHTML = savedMetrics ? (() => {
+    const isCritical = (ar?.severity || '').toLowerCase() === 'critical';
+    const gaugesHTML = renderMetricsGauges(savedMetrics, isCritical);
+    return `<hr class="modal-divider">
+      <div class="modal-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>서버 메트릭 (장애 당시 스냅샷)</span>
+      </div>
+      <div class="metrics-gauge-grid">${gaugesHTML}</div>`;
+  })() : '';
 
   // 조치 결과 입력 섹션: completed 상태에서만 표시
   const existingResolution   = incident.resolution    || '';
@@ -2485,6 +2557,7 @@ async function openDetail(incidentId, status) {
     <hr class="modal-divider">
     <div class="modal-section-title">AI 분석 결과</div>
     ${analysisHTML}
+    ${savedMetricsHTML}
     ${renderPastIncidents(pastIncidents)}
     ${generateSection}
     ${resolutionSection}`;
@@ -4158,9 +4231,9 @@ async function lokiAnalyze() {
       return;
     }
 
-    currentAnalysisData = data;
-    document.getElementById('resultAnalysis').innerHTML =
-      renderAnalysisGrid(data.analysis_result) + renderPastIncidents(data.past_incidents);
+    currentAnalysisData = { ...data, server_metrics: null };
+    document.getElementById('resultAnalysis').innerHTML = renderAnalysisGrid(data.analysis_result);
+    renderSimilarCasesPanel(data.past_incidents);
     document.getElementById('resultMeta').textContent =
       `${data.log_filename}  ·  ${providerLabel(provider)}  ·  ${elapsed}초`;
     document.getElementById('saveBtn').disabled = false;
@@ -4169,6 +4242,9 @@ async function lokiAnalyze() {
     document.getElementById('resultSection').style.display = 'block';
     document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
     showToast('분석이 완료되었습니다.');
+
+    const fetchedMetrics = await loadServerMetrics(data.analysis_result?.severity);
+    if (fetchedMetrics) currentAnalysisData.server_metrics = fetchedMetrics;
 
     if (document.getElementById('autoSaveCheck')?.checked) {
       await saveIncident();

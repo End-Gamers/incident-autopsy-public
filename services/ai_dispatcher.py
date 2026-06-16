@@ -6,8 +6,8 @@ from ai.bedrock_client import BedrockClient
 from ai.claude_client import ClaudeClient
 from ai.groq_client import GroqClient
 from ai.prompts import (
-    TRIAGE_SYSTEM_PROMPT, RCA_SYSTEM_PROMPT, REPORT_SYSTEM_PROMPT,
-    build_triage_prompt, build_rca_prompt, build_report_prompt,
+    TRIAGE_SYSTEM_PROMPT, RCA_REPORT_SYSTEM_PROMPT,
+    build_triage_prompt, build_rca_report_prompt,
 )
 from ai.base import extract_json
 from ai.tool_executor import repo
@@ -231,41 +231,27 @@ class AIDispatcher:
         logger.info("[MultiAgent] Triage 완료: severity=%s elapsed=%dms", triage_result.get("severity"), triage_elapsed)
         yield {"agent": "triage", "status": "done", "result": triage_result, "elapsed_ms": triage_elapsed}
 
-        # ── Agent 2: RCA ──────────────────────────────────────────────────────
+        # ── Agent 2: RCA + Report 통합 (API 호출 1회로 RCA·Report 동시 처리) ──────
         yield {"agent": "rca", "status": "running", "result": {}}
 
         _t0 = time.monotonic()
-        rca_raw = ""
+        rca_report_raw = ""
         for event_type, text in _run_agent_streaming(
-            "rca", RCA_SYSTEM_PROMPT, build_rca_prompt(log_content, triage_result), use_tools=False
+            "rca_report", RCA_REPORT_SYSTEM_PROMPT,
+            build_rca_report_prompt(triage_result), use_tools=False
         ):
             if event_type == "chunk":
-                rca_raw += text
+                rca_report_raw += text
                 yield {"agent": "rca", "status": "streaming", "chunk": text}
             else:
-                rca_raw = text
-        rca_elapsed = round((time.monotonic() - _t0) * 1000)
-        rca_result = extract_json(rca_raw)
-        logger.info("[MultiAgent] RCA 완료: error_type=%s elapsed=%dms", rca_result.get("error_type"), rca_elapsed)
-        yield {"agent": "rca", "status": "done", "result": rca_result, "elapsed_ms": rca_elapsed}
+                rca_report_raw = text
+        elapsed = round((time.monotonic() - _t0) * 1000)
+        rca_report_result = extract_json(rca_report_raw)
+        logger.info("[MultiAgent] RCA+Report 완료: elapsed=%dms", elapsed)
 
-        # ── Agent 3: Report ───────────────────────────────────────────────────
-        yield {"agent": "report", "status": "running", "result": {}}
-
-        _t0 = time.monotonic()
-        report_raw = ""
-        for event_type, text in _run_agent_streaming(
-            "report", REPORT_SYSTEM_PROMPT, build_report_prompt(log_content, triage_result, rca_result), use_tools=False
-        ):
-            if event_type == "chunk":
-                report_raw += text
-                yield {"agent": "report", "status": "streaming", "chunk": text}
-            else:
-                report_raw = text
-        report_elapsed = round((time.monotonic() - _t0) * 1000)
-        report_result = extract_json(report_raw)
-        logger.info("[MultiAgent] Report 완료: title=%s elapsed=%dms", report_result.get("title"), report_elapsed)
-        yield {"agent": "report", "status": "done", "result": report_result, "elapsed_ms": report_elapsed}
+        # 프론트엔드 호환: rca done → report done 순서로 동일 결과 yield
+        yield {"agent": "rca", "status": "done", "result": rca_report_result, "elapsed_ms": elapsed}
+        yield {"agent": "report", "status": "done", "result": rca_report_result, "elapsed_ms": 0}
 
     def _stream_agent(
         self,
@@ -305,7 +291,7 @@ class AIDispatcher:
                 create_kwargs["tools"] = CLAUDE_TOOLS
 
             raw = ""
-            for turn in range(10):
+            for turn in range(4):
                 # tool_use 이후 턴은 스트리밍하지 않고 일반 호출
                 if turn == 0:
                     with client_obj.client.messages.stream(**create_kwargs, messages=messages) as stream:
@@ -358,7 +344,7 @@ class AIDispatcher:
                 create_kwargs["tool_choice"] = "auto"
 
             raw = ""
-            for turn in range(10):
+            for turn in range(4):
                 if turn == 0 and not (repo is not None and use_tools):
                     # tool 없을 때만 스트리밍
                     stream_kwargs = {**create_kwargs, "stream": True}
@@ -389,6 +375,5 @@ class AIDispatcher:
             yield ("done", raw.strip())
 
         else:
-            # Bedrock: 스트리밍 미지원 → 일괄 호출 후 done만 반환
-            raw = client_obj._call_with_system(system_prompt, user_prompt)
-            yield ("done", raw)
+            # Bedrock: converse_stream 지원 (IAM 경로) / 네이티브 키는 비스트리밍 폴백
+            yield from client_obj.stream_with_system(system_prompt, user_prompt, use_tools=use_tools)
