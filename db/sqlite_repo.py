@@ -104,7 +104,7 @@ class SQLiteRepo(BaseDBRepo):
                 );
             """)
             # 기존 DB 마이그레이션 — 컬럼이 이미 존재하면 무시
-            for col in ("resolution", "rag_context", "resolver_role", "resolved_at", "guide_url"):
+            for col in ("resolution", "rag_context", "resolver_role", "resolved_at", "guide_url", "server_metrics"):
                 try:
                     conn.execute(
                         f"ALTER TABLE incident_reports ADD COLUMN {col} TEXT DEFAULT NULL"
@@ -160,8 +160,8 @@ class SQLiteRepo(BaseDBRepo):
             conn.execute(
                 """INSERT INTO incident_reports
                    (id, created_at, log_filename, ai_provider, status,
-                    analysis_result, report_content, rag_context, elapsed_seconds)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    analysis_result, report_content, rag_context, elapsed_seconds, server_metrics)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     incident_id,
                     self._now(),
@@ -172,6 +172,7 @@ class SQLiteRepo(BaseDBRepo):
                     data.get("report_content"),
                     data.get("rag_context"),
                     data.get("elapsed_seconds"),
+                    data.get("server_metrics"),
                 ),
             )
         return incident_id
