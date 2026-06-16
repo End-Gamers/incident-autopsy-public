@@ -71,8 +71,9 @@ _TOOL_CONFIG = {
     ]
 }
 
-# cross-region inference profile ID (Claude Sonnet 4.6)
-_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
+# cross-region inference profile ID (Haiku 4.5 — 속도 우선; 권한 오류 시 Sonnet 4.6 폴백)
+_MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+_MODEL_ID_FALLBACK = "us.anthropic.claude-sonnet-4-6"
 
 # Bedrock 네이티브 API 키 접두사 (콘솔에서 발급한 장기/단기 키)
 _NATIVE_KEY_PREFIX = "ABSK"
@@ -149,6 +150,7 @@ class BedrockClient(BaseAIClient):
 
     def _call_converse(self, converse_kwargs: dict, messages: list) -> dict:
         """인증 방식에 따라 Converse API를 호출하고 응답 딕셔너리를 반환한다.
+        Haiku 4.5 권한 오류(AccessDeniedException) 발생 시 Sonnet 4.6으로 자동 폴백한다.
 
         Args:
             converse_kwargs: modelId, system, inferenceConfig, toolConfig 등을 담은 dict
@@ -158,7 +160,50 @@ class BedrockClient(BaseAIClient):
         """
         if self._native_api_key:
             return self._call_converse_native(converse_kwargs, messages)
-        return self.client.converse(**converse_kwargs, messages=messages)
+        try:
+            return self.client.converse(**converse_kwargs, messages=messages)
+        except (
+            self.client.exceptions.AccessDeniedException,
+            self.client.exceptions.ValidationException,
+        ):
+            if converse_kwargs.get("modelId") == _MODEL_ID and _MODEL_ID != _MODEL_ID_FALLBACK:
+                logger.warning("[Bedrock] Haiku 4.5 불가, Sonnet 4.6으로 폴백")
+                converse_kwargs = {**converse_kwargs, "modelId": _MODEL_ID_FALLBACK}
+                return self.client.converse(**converse_kwargs, messages=messages)
+            raise
+
+    def _stream_converse(self, converse_kwargs: dict, messages: list):
+        """boto3 converse_stream으로 Bedrock 응답을 스트리밍하고 텍스트 청크를 yield한다.
+        Haiku 4.5 권한 오류 시 Sonnet 4.6으로 자동 폴백한다.
+
+        Args:
+            converse_kwargs: modelId, system, inferenceConfig 등을 담은 dict
+            messages: Converse API 메시지 리스트
+        Yields:
+            str: 스트리밍 텍스트 청크
+        """
+        def _do_stream(kwargs):
+            """주어진 kwargs로 converse_stream을 호출하고 텍스트 청크를 yield한다."""
+            resp = self.client.converse_stream(**kwargs, messages=messages)
+            for event in resp["stream"]:
+                if "contentBlockDelta" in event:
+                    delta = event["contentBlockDelta"].get("delta", {})
+                    text = delta.get("text", "")
+                    if text:
+                        yield text
+
+        try:
+            yield from _do_stream(converse_kwargs)
+        except (
+            self.client.exceptions.AccessDeniedException,
+            self.client.exceptions.ValidationException,
+        ):
+            if converse_kwargs.get("modelId") == _MODEL_ID and _MODEL_ID != _MODEL_ID_FALLBACK:
+                logger.warning("[Bedrock] Haiku 4.5 스트리밍 불가, Sonnet 4.6으로 폴백")
+                fallback_kwargs = {**converse_kwargs, "modelId": _MODEL_ID_FALLBACK}
+                yield from _do_stream(fallback_kwargs)
+            else:
+                raise
 
     def _call_converse_native(self, converse_kwargs: dict, messages: list) -> dict:
         """Bedrock 네이티브 API 키로 Converse API를 httpx Basic Auth로 직접 호출한다.
@@ -214,7 +259,7 @@ class BedrockClient(BaseAIClient):
 
         raw = ""
 
-        for turn in range(10):  # 최대 10회 루프 (무한루프 방지)
+        for turn in range(4):  # 최대 4회 루프 (무한루프 방지)
             response = self._call_converse(converse_kwargs, messages)
             stop_reason = response["stopReason"]
             output_msg = response["output"]["message"]
@@ -247,7 +292,7 @@ class BedrockClient(BaseAIClient):
 
         return extract_json(raw)
 
-    def _call_with_system(self, system_prompt: str, user_prompt: str) -> str:
+    def _call_with_system(self, system_prompt: str, user_prompt: str, use_tools: bool = True) -> str:
         """주어진 시스템 프롬프트와 사용자 프롬프트로 Bedrock을 단순 호출하고 텍스트를 반환한다.
 
         멀티 에이전트 파이프라인에서 에이전트별 시스템 프롬프트를 교체할 때 사용한다.
@@ -255,6 +300,7 @@ class BedrockClient(BaseAIClient):
         Args:
             system_prompt: 에이전트 전용 시스템 프롬프트
             user_prompt: 에이전트 전용 사용자 프롬프트
+            use_tools: Tool Use 활성화 여부 (False면 toolConfig 포함 안 함)
         Returns:
             AI 응답 텍스트
         """
@@ -263,13 +309,13 @@ class BedrockClient(BaseAIClient):
             "system": [{"text": system_prompt}],
             "inferenceConfig": {"maxTokens": 4096},
         }
-        if repo is not None:
+        if repo is not None and use_tools:
             converse_kwargs["toolConfig"] = _TOOL_CONFIG
 
         messages = [{"role": "user", "content": [{"text": user_prompt}]}]
         raw = ""
 
-        for turn in range(10):
+        for turn in range(4):
             response = self._call_converse(converse_kwargs, messages)
             stop_reason = response["stopReason"]
             output_msg = response["output"]["message"]
@@ -295,6 +341,89 @@ class BedrockClient(BaseAIClient):
                 messages.append({"role": "user", "content": tool_results})
 
         return raw
+
+    def stream_with_system(self, system_prompt: str, user_prompt: str, use_tools: bool = True):
+        """멀티 에이전트 파이프라인용 Bedrock 스트리밍 호출. 텍스트 청크를 yield한 뒤 최종 텍스트를 반환한다.
+
+        tool_use가 발생한 경우 tool 처리 후 다음 턴은 비스트리밍으로 호출하고 done을 반환한다.
+        boto3 경로(IAM 자격증명)에서만 스트리밍 지원. 네이티브 API 키 모드는 비스트리밍 폴백.
+
+        Args:
+            system_prompt: 에이전트 전용 시스템 프롬프트
+            user_prompt: 에이전트 전용 사용자 프롬프트
+            use_tools: Tool Use 활성화 여부
+        Yields:
+            ("chunk", str): 스트리밍 텍스트 조각
+            ("done", str): 최종 완성 텍스트
+        """
+        converse_kwargs: dict = {
+            "modelId": _MODEL_ID,
+            "system": [{"text": system_prompt}],
+            "inferenceConfig": {"maxTokens": 4096},
+        }
+        if repo is not None and use_tools:
+            converse_kwargs["toolConfig"] = _TOOL_CONFIG
+
+        messages = [{"role": "user", "content": [{"text": user_prompt}]}]
+
+        # 네이티브 API 키이거나 tool_use 활성 시 비스트리밍 폴백
+        # (tool_use 활성이면 모델이 텍스트를 먼저 출력 후 tool_use 신호를 보내는데,
+        #  스트리밍은 stop_reason을 알 수 없어 텍스트만 있어도 end_turn으로 오판하기 때문)
+        if self._native_api_key or (repo is not None and use_tools):
+            raw = self._call_with_system(system_prompt, user_prompt, use_tools=use_tools)
+            yield ("done", raw)
+            return
+
+        raw = ""
+        for turn in range(4):
+            if turn == 0:
+                # 첫 번째 턴만 스트리밍 시도. 권한 없으면 비스트리밍 폴백.
+                try:
+                    for chunk in self._stream_converse(converse_kwargs, messages):
+                        raw += chunk
+                        yield ("chunk", chunk)
+                except (
+                    self.client.exceptions.AccessDeniedException,
+                    self.client.exceptions.ValidationException,
+                ):
+                    logger.warning("[Bedrock] 스트리밍 권한 없음, 비스트리밍으로 폴백")
+                    raw = self._call_with_system(system_prompt, user_prompt, use_tools=use_tools)
+                    yield ("done", raw)
+                    return
+                # 스트리밍 후 stop_reason을 알기 위해 비스트리밍으로 한 번 더 확인 없이
+                # raw에 텍스트가 담기면 end_turn으로 간주 (tool_use는 텍스트 없음)
+                if raw.strip():
+                    break
+                # raw가 비어 있으면 tool_use 가능성 → 비스트리밍으로 재호출해 tool 처리
+                response = self._call_converse(converse_kwargs, messages)
+            else:
+                response = self._call_converse(converse_kwargs, messages)
+
+            stop_reason = response["stopReason"]
+            output_msg = response["output"]["message"]
+            messages.append(output_msg)
+
+            if stop_reason == "end_turn":
+                raw = output_msg["content"][0]["text"].strip()
+                break
+
+            if stop_reason == "tool_use":
+                tool_results = []
+                for block in output_msg["content"]:
+                    if "toolUse" not in block:
+                        continue
+                    tu = block["toolUse"]
+                    result = execute_tool(tu["name"], tu["input"])
+                    tool_results.append({
+                        "toolResult": {
+                            "toolUseId": tu["toolUseId"],
+                            "content": [{"json": result}],
+                        }
+                    })
+                messages.append({"role": "user", "content": tool_results})
+                raw = ""
+
+        yield ("done", raw.strip())
 
     def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
         """Bedrock Converse API로 보고서 양식을 채워 완성 보고서를 반환한다.
