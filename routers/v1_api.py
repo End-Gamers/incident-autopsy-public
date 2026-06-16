@@ -56,11 +56,16 @@ def _extract_report_title(filled_text: str) -> str:
         stripped = line.strip()
         if not stripped:
             continue
+        # 코드 블록 마커 / HTML 태그 / Markdown 헤더 제거
+        if stripped.startswith("```") or stripped.startswith("<") or stripped.startswith("#"):
+            continue
         if _re.search(r"[─═=\-]{3,}", stripped):
             continue
         if ":" in stripped or "｜" in stripped or "|" in stripped:
             continue
         if _re.search(r"\d{4}[\.\-/년]", stripped):
+            continue
+        if stripped.startswith("{") or stripped.endswith("}"):
             continue
         if len(stripped) < 5 or len(stripped) > 50:
             continue
@@ -71,6 +76,29 @@ def _extract_report_title(filled_text: str) -> str:
             continue
         return stripped
     return ""
+
+
+def _make_display_name(content: str, analysis_result: dict, fallback_name: str, file_ext: str) -> str:
+    """보고서 다운로드 파일명을 결정한다. 보고서 제목 → 분석 제목 → 폴백 순으로 시도한다.
+
+    Args:
+        content: AI가 채운 보고서 전문
+        analysis_result: 1차 AI 분석 결과 딕셔너리
+        fallback_name: 제목을 추출할 수 없을 때 사용할 기본 이름
+        file_ext: 파일 확장자 (예: ".docx", ".pdf")
+    Returns:
+        파일명 문자열 (확장자 포함)
+    """
+    title = _extract_report_title(content)
+    if not title:
+        title = (analysis_result.get("title") or "").strip()[:40]
+    if not title:
+        title = (analysis_result.get("error_type") or "").strip()[:40]
+    slug = _re.sub(r'[\\/:*?"<>|`]', "", title)
+    slug = _re.sub(r"\s+", " ", slug).strip()[:40]
+    return f"{slug if slug else fallback_name}{file_ext}"
+
+
 log_parser = LogParser()
 report_parser = ReportParser()
 report_type_analyzer = ReportTypeAnalyzer()
@@ -105,6 +133,7 @@ class SaveReportBody(BaseModel):
     report_content: str | None = None
     past_incidents: list | None = None
     elapsed_seconds: float | None = None
+    server_metrics: dict | None = None
 
 
 class GenerateReportBody(BaseModel):
@@ -410,6 +439,8 @@ def save_report(body: SaveReportBody):
         "rag_context": json.dumps(body.past_incidents, ensure_ascii=False)
                        if body.past_incidents else None,
         "elapsed_seconds": body.elapsed_seconds,
+        "server_metrics": json.dumps(body.server_metrics, ensure_ascii=False)
+                          if body.server_metrics else None,
     })
     return {"id": incident_id}
 
@@ -471,21 +502,21 @@ def generate_report(
             aws_credentials=aws_credentials,
         )
         _elapsed_gen = round(time.monotonic() - _t0, 1)
-        # 실제 파일 포맷(docx)으로 변환
-        file_mime = tpl_data["file_mime"]
-        file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
-        file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
-        # 양식 보고서: 보고서 제목을 파일명으로 사용
-        _title = _extract_report_title(content) or (analysis_result.get("error_type") or "").strip()
-        _slug = _re.sub(r'[\\/:*?"<>|]', "", _title)
-        _slug = _re.sub(r"\s+", " ", _slug).strip()[:40]
-        display_name = f"{_slug if _slug else report_type['name']}{file_ext}"
+        # 항상 .docx로 출력 — 원본 양식이 docx면 서식 보존, 아니면 새 docx 생성
+        _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        _tpl_bytes = tpl_data["file_bytes"] if "wordprocessingml" in tpl_data["file_mime"] else None
+        file_bytes, file_mime = report_file_generator.generate(content, _DOCX_MIME, _tpl_bytes)
+        # 파일명: @{양식 파일명 베이스}.docx (예: @운영반영후 오류발생대처.docx)
+        _tpl_base = os.path.splitext(tpl_data["filename"])[0]
+        display_name = f"@{_tpl_base}.docx"
     else:
-        file_bytes = None
-        file_mime = ""
-        display_name = ""
         # AI 채우기 가능 시 AI로 양식 채움, 불가 시 단순 치환 폴백
         template_text = report_type.get("template_content", "")
+        # template_content가 없으면 등록된 양식 파일(md/txt)에서 텍스트 추출
+        if not template_text:
+            _tpl = db.get_template_bytes(body.report_type_id)
+            if _tpl and _tpl.get("file_bytes") and "wordprocessingml" not in _tpl.get("file_mime", ""):
+                template_text = report_parser.parse(_tpl["file_bytes"], _tpl["filename"])
         if ai_provider and api_key and template_text:
             _t0 = time.monotonic()
             try:
@@ -509,6 +540,9 @@ def generate_report(
                 incident.get("ai_provider", ""),
                 template=template_text,
             )
+        # PDF 보고서: 실제 PDF 바이너리 생성
+        file_bytes, file_mime = report_file_generator.generate(content, "application/pdf")
+        display_name = _make_display_name(content, analysis_result, report_type["name"], ".pdf")
     return db.create_generated_report(
         report_id,
         report_type["id"],
@@ -607,19 +641,19 @@ async def generate_report_stream(
                             content = text
 
                     _emit({"step": "converting", "message": "파일로 변환하는 중..."})
-                    file_mime = tpl_data["file_mime"]
-                    file_bytes, file_mime = report_file_generator.generate(content, file_mime, tpl_data["file_bytes"])
-                    file_ext = os.path.splitext(tpl_data["filename"])[1].lower() or ".txt"
-                    _title = _extract_report_title(content) or (analysis_result.get("error_type") or "").strip()
-                    _slug = _re.sub(r'[\\/:*?"<>|]', "", _title)
-                    _slug = _re.sub(r"\s+", " ", _slug).strip()[:40]
-                    display_name = f"{_slug if _slug else report_type['name']}{file_ext}"
+                    _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    _tpl_bytes = tpl_data["file_bytes"] if "wordprocessingml" in tpl_data["file_mime"] else None
+                    file_bytes, file_mime = report_file_generator.generate(content, _DOCX_MIME, _tpl_bytes)
+                    _tpl_base = os.path.splitext(tpl_data["filename"])[0]
+                    display_name = f"@{_tpl_base}.docx"
 
                 else:
-                    file_bytes = None
-                    file_mime = ""
-                    display_name = ""
                     template_text = report_type.get("template_content", "")
+                    # template_content가 없으면 등록된 양식 파일(md/txt)에서 텍스트 추출
+                    if not template_text:
+                        _tpl = db.get_template_bytes(body.report_type_id)
+                        if _tpl and _tpl.get("file_bytes") and "wordprocessingml" not in _tpl.get("file_mime", ""):
+                            template_text = report_parser.parse(_tpl["file_bytes"], _tpl["filename"])
 
                     if ai_provider and api_key and template_text:
                         _emit({"step": "ai", "message": "AI가 보고서를 작성하는 중..."})
@@ -647,6 +681,10 @@ async def generate_report_stream(
                             incident.get("ai_provider", ""),
                             template=template_text,
                         )
+                    # PDF 보고서: 실제 PDF 바이너리 생성
+                    _emit({"step": "converting", "message": "PDF로 변환하는 중..."})
+                    file_bytes, file_mime = report_file_generator.generate(content, "application/pdf")
+                    display_name = _make_display_name(content, analysis_result, report_type["name"], ".pdf")
 
                 _elapsed = round(time.monotonic() - _t0, 1)
                 _emit({"step": "saving", "message": "저장하는 중..."})
@@ -813,69 +851,32 @@ async def create_report_type(
     ai_provider: str = Form(...),
     aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
-    """보고서 양식 파일을 업로드하여 AI로 분석하고 보고서 타입을 등록한다.
+    """보고서 양식 파일을 업로드하여 보고서 타입을 즉시 등록한다.
+    양식 분석(AI 호출)은 생략하고 빈 분석값으로 저장한다.
+    세부 분석은 완료 보고서 업로드 시 종합 분석을 통해 점진적으로 누적된다.
 
     Args:
         name: 보고서 타입명
         file: 빈 양식 파일 (.md, .txt, .docx)
-        ai_provider: 분석에 사용할 AI 제공사 식별자
+        ai_provider: AI 제공사 식별자 (현재 미사용, 호환성 유지용)
     """
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="보고서 타입명을 입력해주세요.")
     if db.get_type_name_exists(name):
         raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
-    if not ai_provider:
-        raise HTTPException(status_code=400, detail="AI를 선택해주세요.")
-
-
-    aws_credentials = None
-    if ai_provider == "bedrock" and aws_cred:
-        try:
-            aws_credentials = aws_cred_service.decrypt(aws_cred)
-        except Exception:
-            pass
-
-    api_key = (
-        aws_credentials["access_key_id"]
-        if aws_credentials
-        else settings_service.get_api_key(ai_provider)
-    )
-    if not api_key:
-        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
     file_bytes = await file.read()
     ext = os.path.splitext(file.filename)[1].lower()
     file_mime = MIME_MAP.get(ext, "application/octet-stream")
 
     try:
-        text = report_parser.parse(file_bytes, file.filename)
+        report_parser.parse(file_bytes, file.filename)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    _t0 = time.monotonic()
-    try:
-        analysis = await run_in_threadpool(
-            report_type_analyzer.analyze_template,
-            text, ai_provider, api_key,
-            aws_credentials=aws_credentials,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail={
-            "message": "보고서 분석 중 오류가 발생했습니다.",
-            "error_type": type(e).__name__,
-            "error": str(e),
-        })
-    _elapsed_template = round(time.monotonic() - _t0, 1)
-
-    if analysis.get("notes") == "분석 실패":
-        raise HTTPException(status_code=500, detail="AI가 양식을 분석하지 못했습니다. 다시 시도해주세요.")
-
-    if not analysis.get("is_blank_form", True):
-        raise HTTPException(
-            status_code=400,
-            detail="내용이 입력된 파일은 등록할 수 없습니다. 빈 양식 파일을 업로드해주세요.",
-        )
+    # AI 분석 없이 즉시 등록 — 빈 분석값으로 저장
+    analysis = {"is_blank_form": True, "purpose": "", "requirements": [], "notes": ""}
 
     type_id, _ = db.create_report_type_with_template(
         name, file_bytes, file_mime, file.filename, analysis
