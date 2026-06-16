@@ -375,7 +375,21 @@ async def chat_stream(body: ChatRequest, aws_cred: str = Cookie(default=None)):
         각 청크: {"text":"..."} | {"tool_call":"...", "label":"..."} | [DONE]
     """
     db = SQLiteRepo()
-    api_key = SettingsService(db).get_api_key(body.ai_provider)
+
+    # Bedrock: 쿠키 자격증명 우선 복호화 (api_key 할당 전에 수행해야 access_key_id를 반영 가능)
+    aws_credentials: dict | None = None
+    if body.ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = _aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    # Bedrock은 쿠키의 access_key_id 우선, 없으면 DB/env 폴백 (incident.py와 동일 패턴)
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else SettingsService(db).get_api_key(body.ai_provider)
+    )
     if not api_key:
         raise HTTPException(
             status_code=400,
@@ -383,14 +397,6 @@ async def chat_stream(body: ChatRequest, aws_cred: str = Cookie(default=None)):
         )
 
     messages = [{"role": m.role, "content": m.content} for m in body.messages]
-
-    # Bedrock용 aws_cred 쿠키 복호화 (쿠키 없으면 .env 폴백)
-    aws_credentials: dict | None = None
-    if body.ai_provider == "bedrock" and aws_cred:
-        try:
-            aws_credentials = _aws_cred_service.decrypt(aws_cred)
-        except Exception:
-            pass
 
     if body.ai_provider == "claude":
         gen = _stream_claude(messages, api_key)

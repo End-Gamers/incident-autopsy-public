@@ -93,7 +93,7 @@ class ClaudeClient(BaseAIClient):
 
         raw = ""
 
-        for turn in range(10):  # 최대 10회 루프 (무한루프 방지)
+        for turn in range(4):  # 최대 4회 루프 (무한루프 방지)
             response = self.client.messages.create(**create_kwargs, messages=messages)
             stop_reason = response.stop_reason
 

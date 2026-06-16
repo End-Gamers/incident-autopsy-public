@@ -64,6 +64,8 @@ TRIAGE_SYSTEM_PROMPT = """\
 - 장애 발생 시각과 영향 범위를 1차 추정한다.
 - 심각도(CRITICAL/HIGH/MEDIUM/LOW)를 판단하고 근거를 명시한다.
 - 직원 ID, 거래코드, 도메인 ID가 보이면 Tool을 호출하여 컨텍스트를 보강한다.
+- key_log_lines: 근본 원인 파악에 결정적인 로그 줄(예외 발생 줄, 최초 오류 줄, 핵심 스택트레이스)을
+  타임스탬프 포함 원문 그대로 최대 10개 추출한다. 요약하거나 변형하지 말고 로그 원문을 그대로 복사할 것.
 
 [응답 규칙]
 반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요.
@@ -86,6 +88,7 @@ TRIAGE_JSON_SCHEMA = """\
   "incident_time": "장애 발생 추정 시각 (YYYY-MM-DD HH:MM, 확인 불가 시 빈 문자열)",
   "error_patterns": ["발견된 핵심 에러 패턴 1", "패턴 2", "패턴 3"],
   "key_evidence": ["타임스탬프·에러코드·스택트레이스 직접 인용 1", "인용 2", "인용 3"],
+  "key_log_lines": ["근본 원인 파악에 결정적인 로그 원문 1 (타임스탬프 포함)", "원문 2", "... 최대 10줄"],
   "affected_components": ["서비스명 또는 클래스명만 (예: PaymentService, OrderDB). 설명·파일경로·괄호 금지"],
   "employee_context": "조회된 직원 정보 (없으면 빈 문자열)",
   "transaction_context": "조회된 거래코드 정보 (없으면 빈 문자열)",
@@ -200,6 +203,63 @@ def build_report_prompt(log_content: str, triage_result: dict, rca_result: dict)
         f"위 두 에이전트의 분석을 종합하여 최종 장애 보고서를 다음 JSON 형식으로만 작성하세요.\n\n"
         f"{REPORT_JSON_SCHEMA}\n\n[원본 로그]\n{log_content}"
     )
+
+
+RCA_REPORT_SYSTEM_PROMPT = """\
+당신은 근본 원인 분석 및 장애 보고서 작성 전문 에이전트입니다.
+Triage Agent가 추출한 1차 분석 결과와 원본 로그 핵심 라인을 바탕으로 근본 원인을 심층 분석하고 최종 보고서를 생성합니다.
+
+[역할]
+- [핵심 로그 라인]을 직접 읽고 실제 예외·스택트레이스·타임스탬프를 보고서에 인용한다.
+- 단순 증상 기술이 아닌 왜(Why) 장애가 발생했는지 연쇄 실패 흐름을 규명한다.
+
+[필드별 작성 지침]
+- cause: "X에서 [오류] 발생 → Y로 전파 → Z 서비스 실패" 형태의 연쇄 흐름으로 2~3문장 작성.
+  즉각적 원인(무엇이 실패했는지), 근본 원인(왜 실패했는지), 연쇄 영향(어디까지 퍼졌는지) 순서로 서술.
+- evidence: [핵심 로그 라인]에서 아래 유형 순서로 3~5개 직접 인용.
+  ① 예외 발생 로그 (타임스탬프 + 예외 메시지 원문)
+  ② 직후 상태 확인 로그 (쿼리 결과, FETCH 행 수 등)
+  ③ 연쇄 영향 로그 (다운스트림 오류, 0건 반환, 후속 실패 등)
+- summary: 비기술적 이해관계자가 이해할 수 있도록 현상·범위·상태를 2~3문장으로 기술.
+- priority_actions: 정확히 3개, 시간 기준으로 작성.
+  "[즉시 0~5분] ..." 형태로 각 항목 앞에 시간 라벨 명시.
+  첫 번째: 장애 확산 차단, 두 번째: 원인 확인 및 임시 복구, 세 번째: 근본 원인 해소 및 검증.
+- recommendation: 두 단락으로 구분하여 작성.
+  "단기(24시간 내): ..." — 재발 방지를 위한 즉시 설정·코드 변경.
+  "장기(1주일 이상): ..." — 모니터링 강화·아키텍처 개선.
+
+[응답 규칙]
+반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요."""
+
+
+def build_rca_report_prompt(triage_result: dict) -> str:
+    """RCA+Report 통합 에이전트용 프롬프트를 생성한다.
+    triage_result의 key_log_lines를 별도 섹션으로 분리해 로그 원문 컨텍스트를 제공한다.
+
+    Args:
+        triage_result: Triage Agent 분석 결과 딕셔너리 (key_log_lines 포함)
+    Returns:
+        완성된 사용자 프롬프트 문자열
+    """
+    import json
+
+    # key_log_lines를 별도 섹션으로 분리 (triage 요약과 로그 원문을 분리해 가독성·품질 향상)
+    key_lines = triage_result.get("key_log_lines", [])
+    triage_without_lines = {k: v for k, v in triage_result.items() if k != "key_log_lines"}
+    triage_summary = json.dumps(triage_without_lines, ensure_ascii=False, indent=2)
+
+    parts = [
+        f"[Triage Agent 분석 결과]\n{triage_summary}\n\n",
+    ]
+    if key_lines:
+        raw_lines = "\n".join(f"  {line}" for line in key_lines)
+        parts.append(f"[핵심 로그 라인 — 원문 그대로]\n{raw_lines}\n\n")
+    parts.append(
+        "위 트리아지 결과와 핵심 로그 라인을 바탕으로 근본 원인을 분석하고 "
+        "최종 장애 보고서를 다음 JSON 형식으로만 작성하세요.\n\n"
+        f"{REPORT_JSON_SCHEMA}"
+    )
+    return "".join(parts)
 
 
 def build_tool_user_prompt(log_content: str, include_tool_hint: bool = False) -> str:
