@@ -10,23 +10,45 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# ── sentence-transformers 싱글턴 (tool_executor.py와 동일한 폴백 패턴) ─────────
-# 패키지 미설치 또는 모델 다운로드 실패 시 RAG 비활성화 (분석은 정상 진행)
-try:
-    from sentence_transformers import SentenceTransformer
-    _model = SentenceTransformer("paraphrase-multilingual-mpnet-base-v2")
-    logger.info("[RAGService] SentenceTransformer 모델 로드 완료")
-except Exception as _e:
-    _model = None
-    logger.warning("[RAGService] sentence-transformers 사용 불가 — RAG 비활성화 (%s)", _e)
+# ── 지연 초기화 — 실제 호출 시점에 모델 로드 (첫 실행 시 다운로드 블로킹 방지) ──
+_model = None
+_model_load_attempted = False
 
 # ── ChromaDB 래퍼 가용성 확인 ─────────────────────────────────────────────────
 try:
-    from db.vector_store import upsert_incident, query_similar
+    from db.vector_store import upsert_incident, query_similar, get_count
     _store_available = True
 except Exception as _e:
     _store_available = False
     logger.warning("[RAGService] VectorStore 사용 불가 (%s)", _e)
+
+
+def _ensure_model() -> bool:
+    """SentenceTransformer 모델을 처음 필요할 때 로드한다. 성공 여부를 반환한다."""
+    global _model, _model_load_attempted
+    if _model is not None:
+        return True
+    if _model_load_attempted:
+        return False
+    _model_load_attempted = True
+    try:
+        from sentence_transformers import SentenceTransformer
+        _model = SentenceTransformer("paraphrase-multilingual-mpnet-base-v2")
+        logger.info("[RAGService] SentenceTransformer 모델 로드 완료")
+        return True
+    except Exception as _e:
+        logger.warning("[RAGService] sentence-transformers 사용 불가 — RAG 비활성화 (%s)", _e)
+        return False
+
+
+def _collection_has_docs() -> bool:
+    """ChromaDB 컬렉션에 문서가 1건 이상 있는지 확인한다."""
+    if not _store_available:
+        return False
+    try:
+        return get_count() > 0
+    except Exception:
+        return False
 
 # 코사인 거리 임계값: 이 값 미만인 결과만 반환 (유사도 약 60% 이상)
 _DISTANCE_THRESHOLD = 0.4
@@ -92,7 +114,7 @@ def index_resolution(incident_id: str, analysis: dict, resolution: str,
         resolved_at: 등록 일시 (YYYY-MM-DD HH:MM)
         guide_links: 참고문서 리스트 [{name: str, url: str}, ...]
     """
-    if _model is None or not _store_available:
+    if not _store_available or not _ensure_model():
         logger.info("[RAGService] 비활성화 — 인덱싱 스킵 (%s)", incident_id)
         return
 
@@ -135,7 +157,7 @@ def search_similar_context(query_analysis: dict,
     Returns:
         프롬프트 주입용 컨텍스트 문자열 또는 None (유사 이력 없음)
     """
-    if _model is None or not _store_available:
+    if not _store_available or not _collection_has_docs() or not _ensure_model():
         return None
 
     query_text = _build_query_text(query_analysis)
@@ -193,7 +215,7 @@ def search_similar_incidents(query_analysis: dict,
         [{incident_id, title, cause, resolution, severity,
           affected_components, similarity_pct, created_at}, ...] 또는 None
     """
-    if _model is None or not _store_available:
+    if not _store_available or not _collection_has_docs() or not _ensure_model():
         return None
 
     query_text = _build_query_text(query_analysis)
