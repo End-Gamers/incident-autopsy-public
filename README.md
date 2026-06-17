@@ -34,12 +34,12 @@
 |------|------|
 | **멀티 AI 지원** | Claude · Groq · AWS Bedrock 중 선택 |
 | **다중 소스 로그 분석** | Jennifer APM · Spring Boot · KB Framework · Log4j 로그 업로드 → AI 교차 분석 → 원인·증거·영향도·권고사항 구조화 반환 |
-| **멀티 에이전트 파이프라인** | Orchestrator → Triage / RCA / Report 에이전트가 단계별로 분석, SSE로 실시간 노드 상태 시각화 |
+| **멀티 에이전트 파이프라인** | Triage → RCA+Report 통합 에이전트 2단계로 분석 (API 호출 30회 → 14회), SSE로 실시간 노드 상태 시각화 |
 | **Human-in-the-loop** | 분석 결과를 검토·승인한 뒤 보고서 생성 단계로 진행하는 승인 게이트 |
-| **보고서 관리** | PDF 보고서 생성 / 등록된 양식 파일(docx)을 AI로 채운 양식 보고서 생성·저장·삭제 |
+| **보고서 관리** | PDF 보고서 생성 (KB 스타일 레이아웃) / 등록된 양식 파일(docx)을 AI로 채운 양식 보고서 생성·저장·삭제 |
 | **오류 이력** | 전체 분석 이력, AI 제공사별 도넛 차트, 심각도 분포, 7일 추이 라인 차트 |
-| **모니터링** | Grafana 대시보드 임베드 + Prometheus 서버 메트릭(CPU·메모리·JVM 등) 자동 수집 |
-| **조치 이력 관리** | ChromaDB RAG — 과거 유사 장애 사례를 새 분석에 자동 참조 |
+| **모니터링** | Grafana 대시보드 임베드 + Prometheus 서버 메트릭(CPU·메모리·JVM 등) 자동 수집 및 스냅샷 저장 |
+| **유사 사례 검색** | ChromaDB RAG — 과거 유사 장애 사례를 새 분석에 자동 참조, 유사도·원인·조치를 카드 패널로 시각화 |
 | **MCP 레퍼런스 서버** | 로그 내 직원 ID · 거래코드 · 도메인 ID 실시간 조회 (Claude Code 자동 연결) |
 
 ---
@@ -52,7 +52,8 @@
 - `DB_TYPE` 환경변수 하나로 SQLite(로컬) ↔ DynamoDB(AWS) 런타임 전환
 
 **AI**
-- Anthropic Claude · Groq · AWS Bedrock
+- Anthropic Claude · Groq · AWS Bedrock (Haiku 4.5 기본 / Sonnet 4.6 폴백)
+- RCA+Report 통합 에이전트로 API 호출 횟수 최소화
 - v3 목표: Groq 1차 전처리 → Bedrock 2차 정밀 분석 (토큰 ~90% 절감)
 
 **Frontend**
@@ -76,15 +77,17 @@ Browser (HTML/JS)
     ▼
 app.py (FastAPI)
     │
-    ├── services/log_parser.py        ← 로그 파싱
-    ├── services/ai_dispatcher.py     ← Strategy Pattern, AI 선택·호출
-    ├── services/report_generator.py  ← 보고서 포맷 생성
-    ├── services/settings_service.py  ← API 키 CRUD (DB ↔ .env 우선순위)
+    ├── services/log_parser.py            ← 로그 파싱
+    ├── services/ai_dispatcher.py         ← Strategy Pattern, AI 선택·호출
+    ├── services/report_generator.py      ← 보고서 포맷 생성
+    ├── services/report_file_generator.py ← PDF·docx 파일 생성 (KB 스타일)
+    ├── services/rag_service.py           ← ChromaDB 유사 사례 검색 (지연 초기화)
+    ├── services/settings_service.py      ← API 키 CRUD (DB ↔ .env 우선순위)
     │
     ├── ai/{claude,groq,bedrock}_client.py
     │
-    ├── db/sqlite_repo.py             ← 로컬
-    └── db/dynamo_repo.py             ← AWS
+    ├── db/sqlite_repo.py                 ← 로컬 (server_metrics 컬럼 포함)
+    └── db/dynamo_repo.py                 ← AWS
 ```
 
 ---
@@ -113,6 +116,9 @@ python app.py   # http://localhost:8000
 v1 (완료)     로컬 실행 · SQLite · 동기 분석 · RAG 조치 이력 관리
 v2 (완료)     멀티 에이전트 파이프라인 · Human-in-the-loop · SSE 실시간 스트리밍
               모니터링 탭(Grafana + Prometheus) · 신뢰도 점수 · 감사 로그
+              RCA+Report 통합 에이전트 · Bedrock Haiku 4.5 스트리밍
+              PDF·Word 보고서 KB 스타일 레이아웃 · 서버 메트릭 스냅샷 저장
+              유사 사례 패널 UI · RAG 지연 초기화
 v3 (계획)     AWS 배포 · Groq 전처리 + Bedrock 정밀 분석 · Jira 자동 등록
 ```
 
