@@ -107,6 +107,17 @@ def analyze_log_task(
 
         notify_analysis_complete_task.delay(incident_id, result.get("cause", ""))
 
+        from tasks.notify_task import notify_interim_report_task
+        affected = result.get("affected_components", [])
+        if isinstance(affected, str):
+            affected = [affected]
+        notify_interim_report_task.delay(
+            incident_id,
+            result.get("cause", ""),
+            affected,
+            "AI 분석 완료 — RCA 검토 중",
+        )
+
         return result
 
     except Exception as exc:

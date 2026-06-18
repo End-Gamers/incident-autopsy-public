@@ -6,6 +6,8 @@
 .claude/settings.local.json
 
 ### Project Specific ###
+.env
+docker-compose.override.yml
 incident_autopsy.db
 chroma_db/
 screenshots/

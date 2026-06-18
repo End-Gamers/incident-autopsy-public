@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from db.sqlite_repo import SQLiteRepo
 from storage.s3_client import S3Client
-from tasks.notify_task import notify_rca_approved_task
+from tasks.notify_task import notify_rca_approved_task, notify_final_report_task
 
 logger = logging.getLogger(__name__)
 
@@ -71,15 +71,40 @@ def approve_rca(incident_id: str, body: RCAApproveBody):
     notify_rca_approved_task.delay(incident_id, body.approver, body.channels)
 
     s3 = S3Client()
+    # 최종보고용 분석 결과 파싱
+    import json as _json
+    from datetime import datetime
+    _raw = incident.get("analysis_result")
+    _analysis = {}
+    if _raw:
+        try:
+            _analysis = _json.loads(_raw) if isinstance(_raw, str) else _raw
+        except Exception:
+            pass
     report = s3.get_report(incident_id, version=1) or {}
     report.update({
         "rca_approver": body.approver,
         "rca_channels": body.channels,
         "rca_notes": body.notes,
     })
+    report_url = None
     try:
         s3.save_report(incident_id, report, version=RCA_FINAL_VERSION)
+        report_url = s3.generate_presigned_url(
+            f"reports/{incident_id}/report_v{RCA_FINAL_VERSION}.json"
+        )
     except Exception:
         logger.warning("RCA 최종 보고서 S3 저장 실패 — 승인 처리는 완료됨", exc_info=True)
+
+    resolved_at = incident.get("resolved_at") or datetime.now().isoformat()
+    notify_final_report_task.delay(
+        incident_id,
+        _analysis.get("cause", ""),
+        resolved_at,
+        body.approver,
+        _analysis.get("recommendation", ""),
+        body.channels,
+        report_url,
+    )
 
     return {"ok": True, "incident_id": incident_id, "approver": body.approver}
