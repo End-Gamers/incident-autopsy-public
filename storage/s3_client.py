@@ -164,6 +164,21 @@ class S3Client:
         """
         return self._get_json(self._report_key(incident_id, version))
 
+    def upload_pdf(self, incident_id: str, pdf_bytes: bytes) -> str:
+        """RCA 최종 보고서 PDF를 S3에 업로드한다.
+
+        Args:
+            incident_id: 인시던트 ID
+            pdf_bytes: PDF 파일 바이트
+        Returns:
+            S3 오브젝트 키
+        """
+        key = f"reports/{incident_id}/rca_report.pdf"
+        self.client.put_object(
+            Bucket=self.bucket, Key=key, Body=pdf_bytes, ContentType="application/pdf"
+        )
+        return key
+
     def generate_presigned_url(self, key: str, expires: int = 3600) -> str | None:
         """S3 오브젝트에 대한 서명된 다운로드 URL을 생성한다.
 

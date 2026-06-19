@@ -56,8 +56,9 @@ class SlackNotifier:
         if self.bot_token and channels:
             # 리스트 컴프리헨션으로 모든 채널에 전송 후 결과 집계 (any()의 단락평가 방지)
             results = [self._post_to_channel(ch, payload) for ch in channels]
-            return any(results)
-        # Bot Token 없음 → Webhook 폴백 (채널 무시, Webhook 설정 채널로 전송)
+            if any(results):
+                return True
+            # Bot API 전부 실패(권한 부족 등) → Webhook 폴백
         return self._send(payload)
 
     def _resolve_channels(self, extra: list[str] | None) -> list[str]:

@@ -90,9 +90,25 @@ def approve_rca(incident_id: str, body: RCAApproveBody):
     report_url = None
     try:
         s3.save_report(incident_id, report, version=RCA_FINAL_VERSION)
-        report_url = s3.generate_presigned_url(
-            f"reports/{incident_id}/report_v{RCA_FINAL_VERSION}.json"
+
+        # PDF 생성 후 S3 업로드 → presigned URL
+        from services.report_generator import ReportGenerator
+        from services.report_file_generator import ReportFileGenerator
+        log_filename = incident.get("log_filename", "")
+        ai_provider = incident.get("ai_provider", "")
+        report_text = ReportGenerator().generate(_analysis, log_filename, ai_provider)
+        # RCA 정보 추가
+        report_text += (
+            f"\n\n═══════════════════════════════\n"
+            f"[RCA 승인]\n"
+            f"승인자: {body.approver}\n"
+            f"승인 메모: {body.notes or '없음'}\n"
+            f"전파 채널: {', '.join(body.channels) or '없음'}\n"
+            f"═══════════════════════════════"
         )
+        pdf_bytes, _ = ReportFileGenerator().generate(report_text, "application/pdf")
+        pdf_key = s3.upload_pdf(incident_id, pdf_bytes)
+        report_url = s3.generate_presigned_url(pdf_key)
     except Exception:
         logger.warning("RCA 최종 보고서 S3 저장 실패 — 승인 처리는 완료됨", exc_info=True)
 
