@@ -12,7 +12,7 @@ DB_PATH = "incident_autopsy.db"
 _INCIDENT_UPDATE_COLS = frozenset({
     "status", "analysis_result", "report_content",
     "resolution", "rag_context",
-    "resolver_role", "resolved_at", "guide_url",
+    "resolver_role", "resolved_at", "guide_url", "reported_at",
 })
 _IMPROVEMENT_UPDATE_COLS = frozenset({"title", "description", "assignee", "due_date", "status"})
 
@@ -104,7 +104,7 @@ class SQLiteRepo(BaseDBRepo):
                 );
             """)
             # 기존 DB 마이그레이션 — 컬럼이 이미 존재하면 무시
-            for col in ("resolution", "rag_context", "resolver_role", "resolved_at", "guide_url", "server_metrics"):
+            for col in ("resolution", "rag_context", "resolver_role", "resolved_at", "guide_url", "server_metrics", "reported_at"):
                 try:
                     conn.execute(
                         f"ALTER TABLE incident_reports ADD COLUMN {col} TEXT DEFAULT NULL"

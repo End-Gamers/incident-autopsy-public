@@ -164,6 +164,24 @@ class S3Client:
         """
         return self._get_json(self._report_key(incident_id, version))
 
+    def generate_presigned_url(self, key: str, expires: int = 3600) -> str | None:
+        """S3 오브젝트에 대한 서명된 다운로드 URL을 생성한다.
+
+        Args:
+            key: S3 오브젝트 키 (예: reports/{id}/report_v999.json)
+            expires: URL 유효 시간(초), 기본 1시간
+        Returns:
+            Presigned URL 문자열, 실패 시 None
+        """
+        try:
+            return self.client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.bucket, "Key": key},
+                ExpiresIn=expires,
+            )
+        except Exception:
+            return None
+
     def report_exists(self, incident_id: str, version: int = 1) -> bool:
         """보고서 존재 여부를 확인한다 (데이터 미다운로드).
 

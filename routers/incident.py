@@ -14,7 +14,7 @@ from services.log_parser import LogParser
 from services.settings_service import SettingsService
 from storage.s3_client import S3Client
 from tasks.analyze_task import analyze_log_task
-from tasks.notify_task import notify_analysis_started_task
+from tasks.notify_task import notify_analysis_started_task, notify_initial_report_task
 from tasks.celery_app import REDIS_URL
 
 logger = logging.getLogger(__name__)
@@ -122,7 +122,15 @@ async def pull_incident_by_guid(guid: str, ai_provider: str = "claude"):
         "report_content": None,
     })
 
+    from datetime import datetime
+    recognized_at = datetime.now().isoformat()
+    db.update_incident(incident_id, {"reported_at": recognized_at})
+
     notify_analysis_started_task.delay(incident_id, filename)
+    notify_initial_report_task.delay(
+        incident_id, filename, recognized_at,
+        assignee=os.getenv("INCIDENT_ASSIGNEE"),
+    )
     analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
 
     logger.info("pull by guid: %s → incident_id=%s", guid[:16], incident_id[:8])
@@ -189,7 +197,15 @@ async def upload_incident(
         "report_content": None,
     })
 
+    from datetime import datetime
+    recognized_at = datetime.now().isoformat()
+    db.update_incident(incident_id, {"reported_at": recognized_at})
+
     notify_analysis_started_task.delay(incident_id, file.filename)
+    notify_initial_report_task.delay(
+        incident_id, file.filename, recognized_at,
+        assignee=os.getenv("INCIDENT_ASSIGNEE"),
+    )
     analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, aws_credentials)
 
     return {"incident_id": incident_id, "status": "pending"}
