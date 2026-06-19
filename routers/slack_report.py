@@ -18,6 +18,7 @@ class InterimReportBody(BaseModel):
     """수동 중간보고 요청 바디"""
     response_status: str
     estimated_recovery: str | None = None
+    channels: list[str] | None = None  # 추가 전파 채널 (SLACK_REPORT_CHANNEL에 합산)
 
 
 @router.post("/incidents/{incident_id}/slack/interim")
@@ -60,13 +61,15 @@ def send_interim_report(incident_id: str, body: InterimReportBody):
     from tasks.celery_app import is_redis_available
     if is_redis_available(timeout=0.3):
         notify_interim_report_task.delay(
-            incident_id, cause, affected, body.response_status, body.estimated_recovery,
+            incident_id, cause, affected, body.response_status,
+            body.estimated_recovery, body.channels,
         )
     else:
         # Redis/Celery 미실행 시 직접 동기 전송으로 폴백
         from integrations.slack import SlackNotifier
         SlackNotifier().notify_interim_report(
-            incident_id, cause, affected, body.response_status, body.estimated_recovery,
+            incident_id, cause, affected, body.response_status,
+            body.estimated_recovery, body.channels,
         )
 
     logger.info("수동 중간보고 전송 — incident_id=%s", incident_id[:8])
