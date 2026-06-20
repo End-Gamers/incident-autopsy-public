@@ -14,8 +14,11 @@ import time
 import httpx
 
 from ai.tool_executor import execute_tool as _execute_ref_tool
+from reference_mcp.repositories.json_repo import JsonReferenceRepo
 
 logger = logging.getLogger(__name__)
+
+_ref_repo = JsonReferenceRepo()   # 앱 기동 시 1회 로드, O(1) 조회
 
 LOKI_URL = os.getenv("LOKI_URL", "http://localhost:3100")
 _LOKI_JOB = "banking-app"
@@ -361,7 +364,7 @@ async def _search_loki_async(identifier: str, hours: int = 12) -> str:
 # ##TRANSACTION## 마커 파싱 패턴
 # 예: 2026-06-20 16:58:43.312[CO01][ERROR][{xOrgGuid}][{xGuid}][X026002][ACCT010001][logger] [##TRANSACTION##ERROR##][FAIL][status:500]
 _TX_PATTERN = re.compile(
-    r"^(\S+ \S+)"                                                            # 타임스탬프
+    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)"                         # 타임스탬프 (역추적 방지)
     r"\[([A-Za-z0-9]+)\]"                                                    # 도메인코드 (CO01 등)
     r"\[[^\]]*\]"                                                             # 로그레벨
     r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]"  # xOrgGuid
@@ -374,7 +377,6 @@ _TX_PATTERN = re.compile(
     r"\[status:(\d+)\]",                                                      # HTTP 상태코드
     re.IGNORECASE,
 )
-_ENDPOINT_PATTERN = re.compile(r"\[(/[^\]]+)\]")   # 엔드포인트 추출용
 
 
 def _parse_transaction_lines(lines: list[str]) -> list[dict]:
@@ -383,7 +385,7 @@ def _parse_transaction_lines(lines: list[str]) -> list[dict]:
     Args:
         lines: 로그 라인 목록
     Returns:
-        거래결과 딕셔너리 리스트 (timestamp, guid, domain_code, tran_cd, result, status_code, endpoint)
+        거래결과 딕셔너리 리스트 (timestamp, guid, domain_code, tran_cd, result, status_code)
     """
     results = []
     for line in lines:
@@ -391,9 +393,6 @@ def _parse_transaction_lines(lines: list[str]) -> list[dict]:
         if not m:
             continue
         timestamp, domain_code, guid, tran_cd, result, detail, status_code = m.group(1, 2, 3, 4, 5, 6, 7)
-        # 엔드포인트는 / 로 시작하는 첫 번째 브라켓 값
-        ep_match = _ENDPOINT_PATTERN.search(line)
-        endpoint = ep_match.group(1) if ep_match else ""
         results.append({
             "timestamp": timestamp,
             "guid": guid,
@@ -402,12 +401,11 @@ def _parse_transaction_lines(lines: list[str]) -> list[dict]:
             "result": result.upper(),       # ERROR | SUCCESS
             "detail": detail,               # FAIL | SUCCESS 등
             "status_code": status_code,
-            "endpoint": endpoint,
         })
     return results
 
 
-def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, list[dict]]:
+def _search_transactions_sync(identifier: str, hours: int = 2) -> tuple[str, list[dict]]:
     """Loki에서 식별자로 로그를 검색하고 ##TRANSACTION## 거래결과 라인만 파싱하여 반환한다.
 
     Args:
@@ -424,7 +422,7 @@ def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, li
         "start": str(start_ns),
         "end": str(now_ns),
         "limit": 500,
-        "direction": "forward",
+        "direction": "backward",
     }
     logger.info("[ChatTools] 거래결과 조회: identifier=%s hours=%d url=%s",
                 identifier, hours, LOKI_URL)
@@ -459,6 +457,15 @@ def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, li
             [],
         )
 
+    # 유니크 거래코드만 1회씩 조회하여 한글명 보강
+    unique_codes = {t["tran_cd"] for t in transactions}
+    code_names = {
+        c: (_ref_repo.find_transaction_code(c) or {}).get("name", "")
+        for c in unique_codes
+    }
+    for t in transactions:
+        t["tran_name"] = code_names.get(t["tran_cd"], "")
+
     error_count = sum(1 for t in transactions if t["result"] == "ERROR")
     success_count = len(transactions) - error_count
 
@@ -467,16 +474,17 @@ def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, li
     ]
     for t in transactions:
         icon = "❌" if t["result"] == "ERROR" else "✅"
+        name_suffix = f" ({t['tran_name']})" if t["tran_name"] else ""
         lines_out.append(
             f"{icon} [{t['timestamp']}] {t['result']} | "
             f"GUID: {t['guid']} | "
-            f"endpoint: {t['endpoint']} | "
+            f"[{t['domain_code']}] {t['tran_cd']}{name_suffix} | "
             f"status: {t['status_code']}"
         )
     return "\n".join(lines_out), transactions
 
 
-async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[str, list[dict]]:
+async def _search_transactions_async(identifier: str, hours: int = 2) -> tuple[str, list[dict]]:
     """비동기로 Loki에서 ##TRANSACTION## 거래결과를 조회한다.
 
     Args:
@@ -493,7 +501,7 @@ async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[
         "start": str(start_ns),
         "end": str(now_ns),
         "limit": 500,
-        "direction": "forward",
+        "direction": "backward",
     }
     logger.info("[ChatTools] 거래결과 조회: identifier=%s hours=%d url=%s",
                 identifier, hours, LOKI_URL)
@@ -527,6 +535,15 @@ async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[
             [],
         )
 
+    # 유니크 거래코드만 1회씩 조회하여 한글명 보강
+    unique_codes = {t["tran_cd"] for t in transactions}
+    code_names = {
+        c: (_ref_repo.find_transaction_code(c) or {}).get("name", "")
+        for c in unique_codes
+    }
+    for t in transactions:
+        t["tran_name"] = code_names.get(t["tran_cd"], "")
+
     error_count = sum(1 for t in transactions if t["result"] == "ERROR")
     success_count = len(transactions) - error_count
 
@@ -535,10 +552,11 @@ async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[
     ]
     for t in transactions:
         icon = "❌" if t["result"] == "ERROR" else "✅"
+        name_suffix = f" ({t['tran_name']})" if t["tran_name"] else ""
         lines_out.append(
             f"{icon} [{t['timestamp']}] {t['result']} | "
             f"GUID: {t['guid']} | "
-            f"endpoint: {t['endpoint']} | "
+            f"[{t['domain_code']}] {t['tran_cd']}{name_suffix} | "
             f"status: {t['status_code']}"
         )
     return "\n".join(lines_out), transactions

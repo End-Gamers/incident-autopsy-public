@@ -27,8 +27,8 @@ def _make_guid_options_event(transactions: list[dict]) -> str:
             "time": t["timestamp"].split()[1][:8] if " " in t["timestamp"] else t["timestamp"][:8],
             "domain": t.get("domain_code", ""),
             "tran_cd": t.get("tran_cd", ""),
+            "tran_name": t.get("tran_name", ""),
             "result": t["result"],
-            "endpoint": t["endpoint"],
             "status": t["status_code"],
         }
         for t in transactions

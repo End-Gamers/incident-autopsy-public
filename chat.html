@@ -653,15 +653,17 @@
         // 문자열(구형) 또는 객체(신형) 양쪽 호환
         const guid    = typeof item === 'string' ? item : item.guid;
         const time    = typeof item === 'string' ? '' : item.time;
-        const domain  = typeof item === 'string' ? '' : (item.domain || '');
-        const tran_cd = typeof item === 'string' ? '' : (item.tran_cd || '');
-        const status  = typeof item === 'string' ? '' : item.status;
-        const result  = typeof item === 'string' ? '' : item.result;
+        const domain    = typeof item === 'string' ? '' : (item.domain || '');
+        const tran_cd   = typeof item === 'string' ? '' : (item.tran_cd || '');
+        const tran_name = typeof item === 'string' ? '' : (item.tran_name || '');
+        const status    = typeof item === 'string' ? '' : item.status;
+        const result    = typeof item === 'string' ? '' : item.result;
 
         const isError = result === 'ERROR';
         const icon = isError ? '❌' : '✅';
         const statusCls = isError ? 'status-error' : 'status-ok';
-        const codeLabel = (domain || tran_cd) ? `[${domain}] ${tran_cd}` : '';
+        const nameStr = tran_name ? ` · ${tran_name}` : '';
+        const codeLabel = (domain || tran_cd) ? `[${domain}] ${tran_cd}${nameStr}` : '';
 
         const metaParts = [
           time ? `<span class="${statusCls}">${icon} ${time}</span>` : '',
