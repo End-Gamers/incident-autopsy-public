@@ -1,50 +1,515 @@
 [
   {
-    "code": "TXN_TRANSFER",
-    "name": "계좌이체",
-    "system": "뱅킹코어",
-    "description": "내/외부 계좌 간 자금 이체 처리",
+    "code": "CUST010001",
+    "name": "Party 등록",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "POST",
+    "endpoint": "/PartyReferenceDataDirectory/Register",
+    "description": "신규 Party(개인/법인) 기본 정보를 원장에 등록한다",
     "criticality": "HIGH",
-    "avg_response_ms": 800
+    "avg_response_ms": 450,
+    "contact": {
+      "name": "담당자D (팀장)",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 301)",
+      "email": "ty.kim@company.com",
+      "scope": "Party/고객 등록·전환 오류 문의, 원장 데이터 정합성 검토"
+    }
   },
   {
-    "code": "TXN_INQUIRY",
-    "name": "잔액조회",
-    "system": "뱅킹코어",
-    "description": "계좌 잔액 및 거래 내역 조회",
-    "criticality": "LOW",
-    "avg_response_ms": 200
-  },
-  {
-    "code": "TXN_PAYMENT",
-    "name": "결제처리",
-    "system": "결제게이트웨이",
-    "description": "카드/모바일 결제 승인 및 취소",
+    "code": "CUST010002",
+    "name": "고객 전환 등록",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "POST",
+    "endpoint": "/CustomerRelationship/Initiate",
+    "description": "Party를 정식 고객으로 전환하고 고객관계 원장을 개설한다",
     "criticality": "HIGH",
-    "avg_response_ms": 500
+    "avg_response_ms": 520,
+    "contact": {
+      "name": "담당자D (팀장)",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 301)",
+      "email": "ty.kim@company.com",
+      "scope": "Party/고객 등록·전환 오류 문의, 원장 데이터 정합성 검토"
+    }
   },
   {
-    "code": "TXN_LOAN_APPLY",
-    "name": "대출신청",
-    "system": "여신시스템",
-    "description": "신규 대출 신청 및 심사 요청",
+    "code": "CUST020001",
+    "name": "고객 등급·상태 변경",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "PUT",
+    "endpoint": "/CustomerRelationship/Update",
+    "description": "고객 등급, 거래 상태, 관계 속성을 갱신한다",
     "criticality": "MEDIUM",
-    "avg_response_ms": 3000
+    "avg_response_ms": 280,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 등급·상태 변경 오류, 고객관계 데이터 수정 문의"
+    }
   },
   {
-    "code": "TXN_AUTH",
-    "name": "본인인증",
-    "system": "인증서버",
-    "description": "공동인증서 / OTP 기반 사용자 인증",
-    "criticality": "HIGH",
-    "avg_response_ms": 1000
+    "code": "CUST020002",
+    "name": "Party 상세정보 수정",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "PUT",
+    "endpoint": "/PartyDataManagement/Update",
+    "description": "Party의 주소·연락처·식별정보 등 상세 데이터를 등록 또는 수정한다",
+    "criticality": "MEDIUM",
+    "avg_response_ms": 310,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 등급·상태 변경 오류, 고객관계 데이터 수정 문의"
+    }
   },
   {
-    "code": "TXN_BATCH_SETTLE",
-    "name": "일괄정산",
-    "system": "정산시스템",
-    "description": "영업일 종료 후 일괄 거래 정산 배치",
+    "code": "CUST040001",
+    "name": "고객 단건 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "GET",
+    "endpoint": "/CustomerRelationship/Retrieve",
+    "description": "고객 ID로 고객관계 정보를 단건 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 120,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 조회 오류, Party 데이터 조회 문의"
+    }
+  },
+  {
+    "code": "CUST040002",
+    "name": "고객 목록 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "GET",
+    "endpoint": "/CustomerRelationship/RetrieveAll",
+    "description": "조건에 맞는 고객 목록을 페이지 단위로 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 250,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 조회 오류, Party 데이터 조회 문의"
+    }
+  },
+  {
+    "code": "CUST040003",
+    "name": "Party 단건 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "GET",
+    "endpoint": "/PartyReferenceDataDirectory/Retrieve",
+    "description": "Party ID로 기본 정보를 단건 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 110,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 조회 오류, Party 데이터 조회 문의"
+    }
+  },
+  {
+    "code": "CUST040004",
+    "name": "Party 목록 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "GET",
+    "endpoint": "/PartyReferenceDataDirectory/RetrieveAll",
+    "description": "조건에 맞는 Party 목록을 페이지 단위로 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 220,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 조회 오류, Party 데이터 조회 문의"
+    }
+  },
+  {
+    "code": "CUST040005",
+    "name": "Party 상세정보 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "CUST",
+    "http_method": "GET",
+    "endpoint": "/PartyDataManagement/Retrieve",
+    "description": "Party의 주소·연락처·식별정보 등 상세 데이터를 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 130,
+    "contact": {
+      "name": "담당자E",
+      "department": "고객관리팀",
+      "phone": "02-1234-5678 (내선 302)",
+      "email": "jh.park@company.com",
+      "scope": "고객 조회 오류, Party 데이터 조회 문의"
+    }
+  },
+  {
+    "code": "PDIR010001",
+    "name": "상품 등록",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "PDIR",
+    "http_method": "POST",
+    "endpoint": "/ProductDirectory/Register",
+    "description": "신규 금융 상품 정보를 상품 원장에 등록한다",
+    "criticality": "MEDIUM",
+    "avg_response_ms": 380,
+    "contact": {
+      "name": "담당자F",
+      "department": "상품개발팀",
+      "phone": "02-1234-5678 (내선 401)",
+      "email": "sh.lee@company.com",
+      "scope": "상품 등록·조회 오류, 상품 원장 데이터 정합성 문의"
+    }
+  },
+  {
+    "code": "PDIR040001",
+    "name": "상품 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "PDIR",
+    "http_method": "GET",
+    "endpoint": "/ProductDirectory/Retrieve",
+    "description": "상품 코드로 금융 상품 정보를 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 100,
+    "contact": {
+      "name": "담당자F",
+      "department": "상품개발팀",
+      "phone": "02-1234-5678 (내선 401)",
+      "email": "sh.lee@company.com",
+      "scope": "상품 등록·조회 오류, 상품 원장 데이터 정합성 문의"
+    }
+  },
+  {
+    "code": "ACCT010001",
+    "name": "입출금 계좌 개설",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "POST",
+    "endpoint": "/CurrentAccount/Initiate",
+    "description": "고객에게 입출금(요구불) 계좌를 신규 개설한다",
     "criticality": "HIGH",
-    "avg_response_ms": 0
+    "avg_response_ms": 600,
+    "contact": {
+      "name": "담당자G (팀장)",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 501)",
+      "email": "ms.choi@company.com",
+      "scope": "계좌 개설·폐쇄 오류, 계좌 상태 이상 긴급 대응"
+    }
+  },
+  {
+    "code": "ACCT010002",
+    "name": "입금 기록",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "POST",
+    "endpoint": "/CurrentAccount/Deposit/Record",
+    "description": "입출금 계좌에 입금 거래 내역을 기록하고 잔액을 갱신한다",
+    "criticality": "HIGH",
+    "avg_response_ms": 350,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "입출금 처리 오류, 잔액 불일치, 거래 기록 누락 문의"
+    }
+  },
+  {
+    "code": "ACCT010003",
+    "name": "지급 실행",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "POST",
+    "endpoint": "/CurrentAccount/Payment/Execute",
+    "description": "입출금 계좌에서 지급(출금) 거래를 실행하고 잔액을 차감한다",
+    "criticality": "HIGH",
+    "avg_response_ms": 420,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "입출금 처리 오류, 잔액 불일치, 거래 기록 누락 문의"
+    }
+  },
+  {
+    "code": "ACCT010004",
+    "name": "적금 계좌 개설",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "POST",
+    "endpoint": "/SavingsAccount/Initiate",
+    "description": "고객에게 적금 계좌를 신규 개설하고 납입 조건을 설정한다",
+    "criticality": "HIGH",
+    "avg_response_ms": 580,
+    "contact": {
+      "name": "담당자G (팀장)",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 501)",
+      "email": "ms.choi@company.com",
+      "scope": "계좌 개설·폐쇄 오류, 계좌 상태 이상 긴급 대응"
+    }
+  },
+  {
+    "code": "ACCT010005",
+    "name": "적금 납입 실행",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "POST",
+    "endpoint": "/SavingsAccount/Deposit/Execute",
+    "description": "적금 계좌에 월 납입금을 실행하고 납입 이력을 기록한다",
+    "criticality": "HIGH",
+    "avg_response_ms": 400,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "입출금 처리 오류, 잔액 불일치, 거래 기록 누락 문의"
+    }
+  },
+  {
+    "code": "ACCT020001",
+    "name": "계좌 정보 변경",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "PUT",
+    "endpoint": "/CurrentAccount/Update",
+    "description": "입출금 계좌의 별칭·상태·한도 등 속성 정보를 변경한다",
+    "criticality": "MEDIUM",
+    "avg_response_ms": 260,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "입출금 처리 오류, 잔액 불일치, 거래 기록 누락 문의"
+    }
+  },
+  {
+    "code": "ACCT040001",
+    "name": "입출금 계좌 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "GET",
+    "endpoint": "/CurrentAccount/Retrieve",
+    "description": "계좌번호로 입출금 계좌 정보와 현재 잔액을 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 140,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "계좌 조회 오류, 잔액 불일치 확인 문의"
+    }
+  },
+  {
+    "code": "ACCT040002",
+    "name": "입출금 계좌 목록 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "GET",
+    "endpoint": "/CurrentAccount/RetrieveAll",
+    "description": "고객 ID로 보유 중인 입출금 계좌 목록을 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 200,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "계좌 조회 오류, 잔액 불일치 확인 문의"
+    }
+  },
+  {
+    "code": "ACCT040003",
+    "name": "적금 계좌 조회",
+    "system": "core-app",
+    "server_port": 8080,
+    "domain": "ACCT",
+    "http_method": "GET",
+    "endpoint": "/SavingsAccount/Retrieve",
+    "description": "계좌번호로 적금 계좌 정보와 납입 현황을 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 150,
+    "contact": {
+      "name": "담당자H",
+      "department": "계좌서비스팀",
+      "phone": "02-1234-5678 (내선 502)",
+      "email": "de.jung@company.com",
+      "scope": "계좌 조회 오류, 잔액 불일치 확인 문의"
+    }
+  },
+  {
+    "code": "NOTI010001",
+    "name": "고객 알림 발송",
+    "system": "core-customer-notification",
+    "server_port": 8083,
+    "domain": "NOTI",
+    "http_method": "POST",
+    "endpoint": "/CustomerNotification/Initiate",
+    "description": "고객에게 SMS·앱푸시·이메일 등 채널별 알림을 발송한다",
+    "criticality": "MEDIUM",
+    "avg_response_ms": 500,
+    "contact": {
+      "name": "담당자C",
+      "department": "디지털채널팀",
+      "phone": "02-1234-5678 (내선 601)",
+      "email": "jh.park2@company.com",
+      "scope": "알림 발송 실패·지연, 채널별 발송 오류 문의, 수신 거부 처리"
+    }
+  },
+  {
+    "code": "NOTI040001",
+    "name": "알림 단건 조회",
+    "system": "core-customer-notification",
+    "server_port": 8083,
+    "domain": "NOTI",
+    "http_method": "GET",
+    "endpoint": "/CustomerNotification/Retrieve",
+    "description": "알림 ID로 발송 이력 및 수신 상태를 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 120,
+    "contact": {
+      "name": "담당자C",
+      "department": "디지털채널팀",
+      "phone": "02-1234-5678 (내선 601)",
+      "email": "jh.park2@company.com",
+      "scope": "알림 발송 실패·지연, 채널별 발송 오류 문의, 수신 거부 처리"
+    }
+  },
+  {
+    "code": "SETL010001",
+    "name": "결제 원자적 실행",
+    "system": "core-payment-execution",
+    "server_port": 8082,
+    "domain": "SETL",
+    "http_method": "POST",
+    "endpoint": "/PaymentExecution/Execute",
+    "description": "Debit·Credit 두 계좌의 잔액을 원자적으로 처리하는 핵심 결제 거래",
+    "criticality": "HIGH",
+    "avg_response_ms": 850,
+    "contact": {
+      "name": "담당자I (팀장)",
+      "department": "결제원장팀",
+      "phone": "02-1234-5678 (내선 701)",
+      "email": "ys.kim@company.com",
+      "scope": "결제 실패·이중출금·잔액 불일치 긴급 대응, 결제 원장 정합성 검토"
+    }
+  },
+  {
+    "code": "SETL010002",
+    "name": "포지션 원장 개설",
+    "system": "core-position-keeping",
+    "server_port": 8081,
+    "domain": "SETL",
+    "http_method": "POST",
+    "endpoint": "/PositionKeeping/Initiate",
+    "description": "새 계좌·상품에 대응하는 포지션(잔액) 원장을 개설한다",
+    "criticality": "HIGH",
+    "avg_response_ms": 480,
+    "contact": {
+      "name": "담당자B",
+      "department": "결제원장팀",
+      "phone": "02-1234-5678 (내선 702)",
+      "email": "jm.seo@company.com",
+      "scope": "포지션 원장 개설·갱신 오류, 잔액 갱신 실패, 원장 조회 오류 문의"
+    }
+  },
+  {
+    "code": "SETL010003",
+    "name": "거래 기록 및 잔액 갱신",
+    "system": "core-position-keeping",
+    "server_port": 8081,
+    "domain": "SETL",
+    "http_method": "POST",
+    "endpoint": "/PositionKeeping/TransactionRecord/Record",
+    "description": "거래 발생 시 포지션 원장에 거래를 기록하고 잔액을 갱신한다",
+    "criticality": "HIGH",
+    "avg_response_ms": 320,
+    "contact": {
+      "name": "담당자B",
+      "department": "결제원장팀",
+      "phone": "02-1234-5678 (내선 702)",
+      "email": "jm.seo@company.com",
+      "scope": "포지션 원장 개설·갱신 오류, 잔액 갱신 실패, 원장 조회 오류 문의"
+    }
+  },
+  {
+    "code": "SETL020001",
+    "name": "포지션 정보 변경",
+    "system": "core-position-keeping",
+    "server_port": 8081,
+    "domain": "SETL",
+    "http_method": "PUT",
+    "endpoint": "/PositionKeeping/Update",
+    "description": "포지션 원장의 한도·상태 등 속성 정보를 변경한다",
+    "criticality": "MEDIUM",
+    "avg_response_ms": 270,
+    "contact": {
+      "name": "담당자B",
+      "department": "결제원장팀",
+      "phone": "02-1234-5678 (내선 702)",
+      "email": "jm.seo@company.com",
+      "scope": "포지션 원장 개설·갱신 오류, 잔액 갱신 실패, 원장 조회 오류 문의"
+    }
+  },
+  {
+    "code": "SETL040001",
+    "name": "포지션 원장 조회",
+    "system": "core-position-keeping",
+    "server_port": 8081,
+    "domain": "SETL",
+    "http_method": "GET",
+    "endpoint": "/PositionKeeping/Retrieve",
+    "description": "포지션 ID로 원장 정보와 현재 잔액을 조회한다",
+    "criticality": "LOW",
+    "avg_response_ms": 130,
+    "contact": {
+      "name": "담당자B",
+      "department": "결제원장팀",
+      "phone": "02-1234-5678 (내선 702)",
+      "email": "jm.seo@company.com",
+      "scope": "포지션 원장 개설·갱신 오류, 잔액 갱신 실패, 원장 조회 오류 문의"
+    }
   }
 ]
