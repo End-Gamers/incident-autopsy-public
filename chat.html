@@ -338,6 +338,15 @@
       margin: 0 0 8px;
       width: fit-content;
     }
+    .tool-indicator-count {
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(91,33,182,.12);
+      color: var(--accent, #5B21B6);
+      border-radius: 4px;
+      padding: 1px 4px;
+      margin-left: 3px;
+    }
     .tool-indicator-dot {
       width: 6px; height: 6px; border-radius: 50%;
       background: var(--accent, #5B21B6);
@@ -412,6 +421,12 @@
     }
     .guid-option-meta .status-error { color: #DC2626; font-weight: 600; }
     .guid-option-meta .status-ok    { color: #16A34A; font-weight: 600; }
+    .guid-option-meta .guid-option-codes {
+      font-family: 'Consolas', monospace;
+      font-size: 11px;
+      color: var(--text-primary, rgba(8,8,20,.85));
+      font-weight: 600;
+    }
     .guid-option-value {
       font-family: 'Consolas', monospace;
       font-size: 11px;
@@ -582,8 +597,21 @@
    * @param {string} text - 현재까지 받은 응답 텍스트
    */
   function renderAiBubble(bubble, pills, text) {
-    const pillsHtml = pills.map(l =>
-      `<div class="tool-indicator"><span class="tool-indicator-dot"></span>${l}</div>`
+    // 중복 라벨을 첫 등장 순서 유지하면서 카운트로 집계
+    const grouped = [];
+    const indexMap = new Map();
+    for (const label of pills) {
+      if (indexMap.has(label)) {
+        grouped[indexMap.get(label)].count++;
+      } else {
+        indexMap.set(label, grouped.length);
+        grouped.push({ label, count: 1 });
+      }
+    }
+    const pillsHtml = grouped.map(({ label, count }) =>
+      `<div class="tool-indicator"><span class="tool-indicator-dot"></span>${label}` +
+      (count > 1 ? `<span class="tool-indicator-count">×${count}</span>` : '') +
+      `</div>`
     ).join('');
     if (text) {
       bubble.innerHTML = pillsHtml + marked.parse(text);
@@ -623,19 +651,23 @@
       for (let i = start; i < end; i++) {
         const item = guids[i];
         // 문자열(구형) 또는 객체(신형) 양쪽 호환
-        const guid     = typeof item === 'string' ? item : item.guid;
-        const time     = typeof item === 'string' ? '' : item.time;
-        const endpoint = typeof item === 'string' ? '' : item.endpoint;
-        const status   = typeof item === 'string' ? '' : item.status;
-        const result   = typeof item === 'string' ? '' : item.result;
+        const guid    = typeof item === 'string' ? item : item.guid;
+        const time    = typeof item === 'string' ? '' : item.time;
+        const domain    = typeof item === 'string' ? '' : (item.domain || '');
+        const tran_cd   = typeof item === 'string' ? '' : (item.tran_cd || '');
+        const tran_name = typeof item === 'string' ? '' : (item.tran_name || '');
+        const status    = typeof item === 'string' ? '' : item.status;
+        const result    = typeof item === 'string' ? '' : item.result;
 
         const isError = result === 'ERROR';
         const icon = isError ? '❌' : '✅';
         const statusCls = isError ? 'status-error' : 'status-ok';
+        const nameStr = tran_name ? ` · ${tran_name}` : '';
+        const codeLabel = (domain || tran_cd) ? `[${domain}] ${tran_cd}${nameStr}` : '';
 
         const metaParts = [
           time ? `<span class="${statusCls}">${icon} ${time}</span>` : '',
-          endpoint ? `<span>${endpoint}</span>` : '',
+          codeLabel ? `<span class="guid-option-codes">${codeLabel}</span>` : '',
           status ? `<span class="${statusCls}">${status}</span>` : '',
         ].filter(Boolean).join(' <span style="opacity:.4">·</span> ');
 

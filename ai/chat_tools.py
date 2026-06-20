@@ -14,8 +14,11 @@ import time
 import httpx
 
 from ai.tool_executor import execute_tool as _execute_ref_tool
+from reference_mcp.repositories.json_repo import JsonReferenceRepo
 
 logger = logging.getLogger(__name__)
+
+_ref_repo = JsonReferenceRepo()   # 앱 기동 시 1회 로드, O(1) 조회
 
 LOKI_URL = os.getenv("LOKI_URL", "http://localhost:3100")
 _LOKI_JOB = "banking-app"
@@ -97,6 +100,40 @@ CHAT_TOOLS_CLAUDE = [
                 },
             },
             "required": ["employee_id"],
+        },
+    },
+    {
+        "name": "lookup_domain",
+        "description": (
+            "로그에 등장하는 도메인 코드로 시스템명·담당팀·담당자를 조회합니다. "
+            "로그 라인에서 [CO01], [PK01], [CN01] 형태의 도메인 코드를 발견하면 호출하세요."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "domain_id": {
+                    "type": "string",
+                    "description": "도메인 코드 (예: CO01, PK01, CN01)",
+                },
+            },
+            "required": ["domain_id"],
+        },
+    },
+    {
+        "name": "lookup_transaction_code",
+        "description": (
+            "로그에 등장하는 거래코드로 거래명·담당 시스템·엔드포인트·담당자를 조회합니다. "
+            "로그 라인에서 ACCT010002, SETL010001 등 10자리 거래코드를 발견하면 호출하세요."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "description": "거래코드 (예: ACCT010002, CUST010001)",
+                },
+            },
+            "required": ["code"],
         },
     },
 ]
@@ -186,6 +223,46 @@ CHAT_TOOLS_GROQ = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "lookup_domain",
+            "description": (
+                "로그에 등장하는 도메인 코드로 시스템명·담당팀·담당자를 조회합니다. "
+                "로그 라인에서 [CO01], [PK01], [CN01] 형태의 도메인 코드를 발견하면 호출하세요."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "domain_id": {
+                        "type": "string",
+                        "description": "도메인 코드 (예: CO01, PK01, CN01)",
+                    },
+                },
+                "required": ["domain_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "lookup_transaction_code",
+            "description": (
+                "로그에 등장하는 거래코드로 거래명·담당 시스템·엔드포인트·담당자를 조회합니다. "
+                "로그 라인에서 ACCT010002, SETL010001 등 10자리 거래코드를 발견하면 호출하세요."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "거래코드 (예: ACCT010002, CUST010001)",
+                    },
+                },
+                "required": ["code"],
+            },
+        },
+    },
 ]
 
 
@@ -206,10 +283,10 @@ def _search_loki_sync(identifier: str, hours: int = 12) -> str:
         "query": f'{{job="{_LOKI_JOB}"}} |= "{identifier}"',
         "start": str(start_ns),
         "end": str(now_ns),
-        "limit": 100,
-        "direction": "forward",
+        "limit": 5000,
+        "direction": "backward",  # 최신 로그부터 5000줄 수집
     }
-    logger.info("[ChatTools] Loki 조회: identifier=%s hours=%d url=%s",
+    logger.info("[ChatTools] Loki 조회 sync: identifier=%s hours=%d url=%s",
                 identifier, hours, LOKI_URL)
     try:
         resp = httpx.get(
@@ -228,13 +305,13 @@ def _search_loki_sync(identifier: str, hours: int = 12) -> str:
     for stream in data.get("data", {}).get("result", []):
         for ns_str, line in stream.get("values", []):
             entries.append((int(ns_str), line))
-    entries.sort(key=lambda x: x[0])
+    entries.sort(key=lambda x: x[0])  # 타임스탬프 오름차순 재정렬 (AI 가독성)
     lines = [text for _, text in entries]
 
     if not lines:
         return f"'{identifier}'에 해당하는 로그를 찾을 수 없습니다. (조회 범위: {hours}시간)"
-    preview = lines[:50]
-    suffix = f"\n... (총 {len(lines)}줄 중 50줄 표시)" if len(lines) > 50 else ""
+    preview = lines[-500:]  # 가장 최근 500줄
+    suffix = f"\n... (총 {len(lines)}줄 중 최근 500줄 표시)" if len(lines) > 500 else ""
     return f"로그 {len(lines)}줄 조회됨:\n" + "\n".join(preview) + suffix
 
 
@@ -253,10 +330,10 @@ async def _search_loki_async(identifier: str, hours: int = 12) -> str:
         "query": f'{{job="{_LOKI_JOB}"}} |= "{identifier}"',
         "start": str(start_ns),
         "end": str(now_ns),
-        "limit": 100,
-        "direction": "forward",
+        "limit": 5000,
+        "direction": "backward",  # 최신 로그부터 5000줄 수집
     }
-    logger.info("[ChatTools] Loki 조회: identifier=%s hours=%d url=%s",
+    logger.info("[ChatTools] Loki 조회 async: identifier=%s hours=%d url=%s",
                 identifier, hours, LOKI_URL)
     try:
         async with httpx.AsyncClient(timeout=15) as client:
@@ -274,30 +351,32 @@ async def _search_loki_async(identifier: str, hours: int = 12) -> str:
     for stream in data.get("data", {}).get("result", []):
         for ns_str, line in stream.get("values", []):
             entries.append((int(ns_str), line))
-    entries.sort(key=lambda x: x[0])
+    entries.sort(key=lambda x: x[0])  # 타임스탬프 오름차순 재정렬 (AI 가독성)
     lines = [text for _, text in entries]
 
     if not lines:
         return f"'{identifier}'에 해당하는 로그를 찾을 수 없습니다. (조회 범위: {hours}시간)"
-    preview = lines[:50]
-    suffix = f"\n... (총 {len(lines)}줄 중 50줄 표시)" if len(lines) > 50 else ""
+    preview = lines[-500:]  # 가장 최근 500줄
+    suffix = f"\n... (총 {len(lines)}줄 중 최근 500줄 표시)" if len(lines) > 500 else ""
     return f"로그 {len(lines)}줄 조회됨:\n" + "\n".join(preview) + suffix
 
 
 # ##TRANSACTION## 마커 파싱 패턴
-# 예: 2026-06-15 12:20:56.198[CO01][ERROR][{guid}][{guid}][X026001][/path][logger] [##TRANSACTION##ERROR##][FAIL][status:500]
+# 예: 2026-06-20 16:58:43.312[CO01][ERROR][{xOrgGuid}][{xGuid}][X026002][ACCT010001][logger] [##TRANSACTION##ERROR##][FAIL][status:500]
 _TX_PATTERN = re.compile(
-    r"^(\S+ \S+)"                                   # 타임스탬프
-    r"\[[^\]]*\]"                                   # 코드 (CO01 등)
-    r"\[[^\]]*\]"                                   # 로그레벨
-    r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]"  # GUID
+    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)"                         # 타임스탬프 (역추적 방지)
+    r"\[([A-Za-z0-9]+)\]"                                                    # 도메인코드 (CO01 등)
+    r"\[[^\]]*\]"                                                             # 로그레벨
+    r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]"  # xOrgGuid
+    r"\[[^\]]*\]"                                                             # xGuid (skip)
+    r"\[[^\]]*\]"                                                             # xUserId (skip)
+    r"\[([^\]]+)\]"                                                           # 거래코드 (xTranCd)
     r".*?"
-    r"\[##TRANSACTION##(ERROR|SUCCESS)##\]"         # 거래결과 마커
-    r"\[([^\]]*)\]"                                 # FAIL/SUCCESS 상세
-    r"\[status:(\d+)\]",                            # HTTP 상태코드
+    r"\[##TRANSACTION##(ERROR|SUCCESS)##\]"                                   # 거래결과 마커
+    r"\[([^\]]*)\]"                                                           # FAIL/SUCCESS 상세
+    r"\[status:(\d+)\]",                                                      # HTTP 상태코드
     re.IGNORECASE,
 )
-_ENDPOINT_PATTERN = re.compile(r"\[(/[^\]]+)\]")   # 엔드포인트 추출용
 
 
 def _parse_transaction_lines(lines: list[str]) -> list[dict]:
@@ -306,29 +385,27 @@ def _parse_transaction_lines(lines: list[str]) -> list[dict]:
     Args:
         lines: 로그 라인 목록
     Returns:
-        거래결과 딕셔너리 리스트 (timestamp, guid, result, status_code, endpoint)
+        거래결과 딕셔너리 리스트 (timestamp, guid, domain_code, tran_cd, result, status_code)
     """
     results = []
     for line in lines:
         m = _TX_PATTERN.search(line)
         if not m:
             continue
-        timestamp, guid, result, detail, status_code = m.group(1, 2, 3, 4, 5)
-        # 엔드포인트는 / 로 시작하는 첫 번째 브라켓 값
-        ep_match = _ENDPOINT_PATTERN.search(line)
-        endpoint = ep_match.group(1) if ep_match else ""
+        timestamp, domain_code, guid, tran_cd, result, detail, status_code = m.group(1, 2, 3, 4, 5, 6, 7)
         results.append({
             "timestamp": timestamp,
             "guid": guid,
+            "domain_code": domain_code,     # 도메인코드 (CO01 등)
+            "tran_cd": tran_cd,             # 거래코드 (ACCT010001 등)
             "result": result.upper(),       # ERROR | SUCCESS
             "detail": detail,               # FAIL | SUCCESS 등
             "status_code": status_code,
-            "endpoint": endpoint,
         })
     return results
 
 
-def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, list[dict]]:
+def _search_transactions_sync(identifier: str, hours: int = 2) -> tuple[str, list[dict]]:
     """Loki에서 식별자로 로그를 검색하고 ##TRANSACTION## 거래결과 라인만 파싱하여 반환한다.
 
     Args:
@@ -345,7 +422,7 @@ def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, li
         "start": str(start_ns),
         "end": str(now_ns),
         "limit": 500,
-        "direction": "forward",
+        "direction": "backward",
     }
     logger.info("[ChatTools] 거래결과 조회: identifier=%s hours=%d url=%s",
                 identifier, hours, LOKI_URL)
@@ -380,6 +457,15 @@ def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, li
             [],
         )
 
+    # 유니크 거래코드만 1회씩 조회하여 한글명 보강
+    unique_codes = {t["tran_cd"] for t in transactions}
+    code_names = {
+        c: (_ref_repo.find_transaction_code(c) or {}).get("name", "")
+        for c in unique_codes
+    }
+    for t in transactions:
+        t["tran_name"] = code_names.get(t["tran_cd"], "")
+
     error_count = sum(1 for t in transactions if t["result"] == "ERROR")
     success_count = len(transactions) - error_count
 
@@ -388,16 +474,17 @@ def _search_transactions_sync(identifier: str, hours: int = 12) -> tuple[str, li
     ]
     for t in transactions:
         icon = "❌" if t["result"] == "ERROR" else "✅"
+        name_suffix = f" ({t['tran_name']})" if t["tran_name"] else ""
         lines_out.append(
             f"{icon} [{t['timestamp']}] {t['result']} | "
             f"GUID: {t['guid']} | "
-            f"endpoint: {t['endpoint']} | "
+            f"[{t['domain_code']}] {t['tran_cd']}{name_suffix} | "
             f"status: {t['status_code']}"
         )
     return "\n".join(lines_out), transactions
 
 
-async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[str, list[dict]]:
+async def _search_transactions_async(identifier: str, hours: int = 2) -> tuple[str, list[dict]]:
     """비동기로 Loki에서 ##TRANSACTION## 거래결과를 조회한다.
 
     Args:
@@ -414,7 +501,7 @@ async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[
         "start": str(start_ns),
         "end": str(now_ns),
         "limit": 500,
-        "direction": "forward",
+        "direction": "backward",
     }
     logger.info("[ChatTools] 거래결과 조회: identifier=%s hours=%d url=%s",
                 identifier, hours, LOKI_URL)
@@ -448,6 +535,15 @@ async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[
             [],
         )
 
+    # 유니크 거래코드만 1회씩 조회하여 한글명 보강
+    unique_codes = {t["tran_cd"] for t in transactions}
+    code_names = {
+        c: (_ref_repo.find_transaction_code(c) or {}).get("name", "")
+        for c in unique_codes
+    }
+    for t in transactions:
+        t["tran_name"] = code_names.get(t["tran_cd"], "")
+
     error_count = sum(1 for t in transactions if t["result"] == "ERROR")
     success_count = len(transactions) - error_count
 
@@ -456,10 +552,11 @@ async def _search_transactions_async(identifier: str, hours: int = 12) -> tuple[
     ]
     for t in transactions:
         icon = "❌" if t["result"] == "ERROR" else "✅"
+        name_suffix = f" ({t['tran_name']})" if t["tran_name"] else ""
         lines_out.append(
             f"{icon} [{t['timestamp']}] {t['result']} | "
             f"GUID: {t['guid']} | "
-            f"endpoint: {t['endpoint']} | "
+            f"[{t['domain_code']}] {t['tran_cd']}{name_suffix} | "
             f"status: {t['status_code']}"
         )
     return "\n".join(lines_out), transactions
@@ -528,6 +625,12 @@ def execute_chat_tool_sync(name: str, input_data: dict) -> tuple[str, list[dict]
         if name == "lookup_employee":
             result = _execute_ref_tool("lookup_employee", input_data)
             return json.dumps(result, ensure_ascii=False), None
+        if name == "lookup_domain":
+            result = _execute_ref_tool("lookup_domain", input_data)
+            return json.dumps(result, ensure_ascii=False), None
+        if name == "lookup_transaction_code":
+            result = _execute_ref_tool("lookup_transaction_code", input_data)
+            return json.dumps(result, ensure_ascii=False), None
         return f"알 수 없는 Tool: {name}", None
     except Exception as exc:
         logger.error("[ChatTools sync] %s 오류: %s", name, exc)
@@ -561,6 +664,12 @@ async def execute_chat_tool_async(name: str, input_data: dict) -> tuple[str, lis
             return _search_incidents_sync(input_data.get("query", "")), None
         if name == "lookup_employee":
             result = _execute_ref_tool("lookup_employee", input_data)
+            return json.dumps(result, ensure_ascii=False), None
+        if name == "lookup_domain":
+            result = _execute_ref_tool("lookup_domain", input_data)
+            return json.dumps(result, ensure_ascii=False), None
+        if name == "lookup_transaction_code":
+            result = _execute_ref_tool("lookup_transaction_code", input_data)
             return json.dumps(result, ensure_ascii=False), None
         return f"알 수 없는 Tool: {name}", None
     except Exception as exc:

@@ -25,8 +25,10 @@ def _make_guid_options_event(transactions: list[dict]) -> str:
         {
             "guid": t["guid"],
             "time": t["timestamp"].split()[1][:8] if " " in t["timestamp"] else t["timestamp"][:8],
+            "domain": t.get("domain_code", ""),
+            "tran_cd": t.get("tran_cd", ""),
+            "tran_name": t.get("tran_name", ""),
             "result": t["result"],
-            "endpoint": t["endpoint"],
             "status": t["status_code"],
         }
         for t in transactions
@@ -54,15 +56,24 @@ _aws_cred_service = AwsCredentialsService()
 # 장애 분석 전문 어시스턴트 시스템 프롬프트
 _SYSTEM_PROMPT = (
     "당신은 금융 뱅킹 시스템 장애 분석 전문 어시스턴트입니다.\n"
-    "제니퍼 AMP 로그 분석, 장애 원인 파악, 영향도 분석, 조치 방안 제시에 특화되어 있습니다.\n"
+    "로그 분석, 장애 원인 파악, 영향도 분석, 조치 방안 제시에 특화되어 있습니다.\n"
     "한국어로 친절하고 명확하게 답변해 주세요.\n\n"
-    "주요 역할:\n"
-    "- 장애 로그 해석 및 원인 분석\n"
-    "- GUID 기반 트랜잭션 추적 (search_loki 도구로 직원ID·고객번호로 Loki 로그 검색 가능)\n"
-    "- 과거 유사 장애 이력 조회 (search_incidents 도구 활용)\n"
-    "- 직원 정보 조회 (lookup_employee 도구 활용)\n"
-    "- 장애 보고서 작성 지원\n\n"
-    "도구를 활용해 실제 데이터를 조회한 뒤 답변하세요."
+    "## 로그 구조\n"
+    "실제 로그 라인에는 다음 정보가 포함되어 있습니다:\n"
+    "- 도메인 코드: [CO01](코어앱), [PK01](포지션원장), [CN01](고객알림) — lookup_domain 도구로 조회\n"
+    "- 거래코드: ACCT010002, SETL010001 등 10자리 코드 — lookup_transaction_code 도구로 조회\n"
+    "- 직원ID: [X026001] 등 X로 시작하는 6자리 — lookup_employee 도구로 조회\n\n"
+    "## 사용 가능한 도구\n"
+    "- search_loki: GUID·직원ID·고객번호로 Loki 로그 검색\n"
+    "- search_transactions: 직원ID·고객번호로 ##TRANSACTION## 거래결과만 추출\n"
+    "- search_incidents: 자연어로 과거 유사 장애 이력 검색\n"
+    "- lookup_employee: 직원ID → 이름·부서·역할\n"
+    "- lookup_domain: 도메인코드 → 시스템명·담당팀·담당자\n"
+    "- lookup_transaction_code: 거래코드 → 거래명·엔드포인트·담당자\n\n"
+    "## 답변 방식\n"
+    "- 도구 조회 결과는 핵심 정보(이름·담당팀·연락처)만 간략히 전달하세요.\n"
+    "- 사용자가 더 알고 싶어할 때만 상세 내용을 추가 안내하세요.\n"
+    "- 모든 필드를 한꺼번에 나열하지 마세요."
 )
 
 _TOOL_LABEL = {
@@ -70,6 +81,8 @@ _TOOL_LABEL = {
     "search_transactions": "거래결과 조회",
     "search_incidents": "과거 이력 검색",
     "lookup_employee": "직원 정보 조회",
+    "lookup_domain": "도메인 정보 조회",
+    "lookup_transaction_code": "거래코드 조회",
 }
 
 
