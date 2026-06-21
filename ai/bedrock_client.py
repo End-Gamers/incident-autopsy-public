@@ -425,6 +425,22 @@ class BedrockClient(BaseAIClient):
 
         yield ("done", raw.strip())
 
+    def summarize(self, prompt: str) -> str:
+        """단일 프롬프트를 받아 Bedrock Converse API 응답 텍스트를 반환한다.
+
+        Args:
+            prompt: 전달할 프롬프트 텍스트
+        Returns:
+            AI 응답 텍스트
+        """
+        converse_kwargs = {
+            "modelId": _MODEL_ID,
+            "inferenceConfig": {"maxTokens": 2048},
+        }
+        messages = [{"role": "user", "content": [{"text": prompt}]}]
+        response = self._call_converse(converse_kwargs, messages)
+        return response["output"]["message"]["content"][0]["text"].strip()
+
     def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
         """Bedrock Converse API로 보고서 양식을 채워 완성 보고서를 반환한다.
 

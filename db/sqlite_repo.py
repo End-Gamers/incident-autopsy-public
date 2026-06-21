@@ -14,6 +14,7 @@ _INCIDENT_UPDATE_COLS = frozenset({
     "status", "analysis_result", "report_content",
     "resolution", "rag_context",
     "resolver_role", "resolved_at", "guide_url", "reported_at",
+    "executive_summary",
 })
 _IMPROVEMENT_UPDATE_COLS = frozenset({"title", "description", "assignee", "due_date", "status"})
 
@@ -134,6 +135,11 @@ class SQLiteRepo(BaseDBRepo):
                     conn.execute(f"ALTER TABLE {tbl} ADD COLUMN elapsed_seconds REAL DEFAULT NULL")
                 except Exception:
                     pass
+            # executive_summary 마이그레이션
+            try:
+                conn.execute("ALTER TABLE incident_reports ADD COLUMN executive_summary TEXT DEFAULT NULL")
+            except Exception:
+                pass
 
     def _connect(self) -> sqlite3.Connection:
         """SQLite 연결을 반환한다."""
@@ -458,7 +464,7 @@ class SQLiteRepo(BaseDBRepo):
             filename: 파일명
             file_bytes: 원본 파일 바이트
             file_mime: MIME 타입
-            analysis: AI 분析 결과 딕셔너리
+            analysis: AI 분석 결과 딕셔너리
             is_mismatched: 타입 불일치 여부
             elapsed_seconds: AI 분석 소요 시간(초)
         Returns:
@@ -605,9 +611,9 @@ class SQLiteRepo(BaseDBRepo):
 
         Args:
             type_id: 보고서 타입 UUID
-            content: 종합 분析 딕셔너리
+            content: 종합 분석 딕셔너리
             replace: True이면 기존 히스토리를 모두 삭제 후 저장 (재시도 시 사용)
-            elapsed_seconds: AI 분析 소요 시간(초)
+            elapsed_seconds: AI 분석 소요 시간(초)
         Returns:
             생성된 히스토리 레코드 딕셔너리
         """

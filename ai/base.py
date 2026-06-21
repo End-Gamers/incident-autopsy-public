@@ -90,3 +90,13 @@ class BaseAIClient(ABC):
         Returns:
             분석 결과 딕셔너리 (cause, impact, recommendation)
         """
+
+    @abstractmethod
+    def summarize(self, prompt: str) -> str:
+        """단일 프롬프트를 받아 AI 응답 텍스트를 반환한다.
+
+        Args:
+            prompt: 전달할 프롬프트 텍스트
+        Returns:
+            AI 응답 텍스트
+        """

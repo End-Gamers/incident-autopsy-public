@@ -410,6 +410,76 @@ def get_report(report_id: str):
     return incident
 
 
+class ExecSummaryBody(BaseModel):
+    ai_provider: str
+    aws_cred: str | None = None
+
+
+@router.post("/api/reports/{report_id}/executive-summary")
+async def create_executive_summary(
+    report_id: str,
+    body: ExecSummaryBody,
+    aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
+):
+    """분석 결과를 바탕으로 비개발자 일반 직원용 요약 정보를 AI로 생성하고 저장한다.
+
+    Args:
+        report_id: 장애 분석 이력 UUID
+        body: ai_provider
+        aws_cred: Bedrock 임시 자격증명 암호화 쿠키 (자동 주입)
+    Returns:
+        생성된 요약 딕셔너리 (situation, impact, actions, prevention)
+    """
+    incident = db.get_incident(report_id)
+    if not incident:
+        raise HTTPException(status_code=404, detail="찾을 수 없습니다.")
+
+    analysis_result = incident.get("analysis_result")
+    if isinstance(analysis_result, str):
+        try:
+            analysis_result = json.loads(analysis_result)
+        except Exception:
+            analysis_result = {}
+    if not analysis_result:
+        raise HTTPException(status_code=422, detail="분석 결과가 없습니다.")
+
+    aws_credentials = None
+    if body.ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(body.ai_provider)
+    )
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail="선택한 AI의 API 키가 등록되지 않았습니다. 관리 탭에서 키를 등록하세요.",
+        )
+
+    # 재생성 시작 시점에 기존 요약 데이터를 먼저 삭제한다 (생성 실패해도 이전 데이터는 남기지 않음)
+    db.update_incident(report_id, {"executive_summary": None})
+
+    try:
+        result = await run_in_threadpool(
+            ai_dispatcher.dispatch_executive_summary,
+            body.ai_provider, analysis_result, api_key,
+            aws_credentials=aws_credentials,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"요약 생성 중 오류가 발생했습니다. ({e})",
+        )
+
+    db.update_incident(report_id, {"executive_summary": json.dumps(result, ensure_ascii=False)})
+    return {"executive_summary": result}
+
+
 @router.delete("/api/reports/{report_id}")
 def delete_report(report_id: str):
     """장애 분석 이력을 삭제한다 (연관 생성 보고서 포함).
@@ -1019,7 +1089,7 @@ async def create_completed_report(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail={
-            "message": "완료 보고서 분析 중 오류가 발생했습니다.",
+            "message": "완료 보고서 분석 중 오류가 발생했습니다.",
             "error_type": type(e).__name__,
             "error": str(e),
         })
@@ -1128,14 +1198,14 @@ def synthesize_completed_report(
     except Exception as e:
         import traceback; traceback.print_exc()
         raise HTTPException(status_code=500, detail={
-            "message": "종합 분析 중 오류가 발생했습니다.",
+            "message": "종합 분석 중 오류가 발생했습니다.",
             "error_type": type(e).__name__,
             "error": str(e),
         })
     _elapsed_synth = round(time.monotonic() - _t0, 1)
 
-    if synthesis.get("summary") == "종합 분析 실패":
-        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분析을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
+    if synthesis.get("summary") == "종합 분석 실패":
+        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분석을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
 
     db.create_synthesis(type_id, synthesis, elapsed_seconds=_elapsed_synth)
     db.mark_completed_report_synthesized(report_id)

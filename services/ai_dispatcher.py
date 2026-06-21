@@ -2,14 +2,14 @@ import logging
 import time
 from collections.abc import Generator
 
+from ai.base import extract_json
 from ai.bedrock_client import BedrockClient
 from ai.claude_client import ClaudeClient
 from ai.groq_client import GroqClient
 from ai.prompts import (
     TRIAGE_SYSTEM_PROMPT, RCA_REPORT_SYSTEM_PROMPT,
-    build_triage_prompt, build_rca_report_prompt,
+    build_executive_summary_prompt, build_triage_prompt, build_rca_report_prompt,
 )
-from ai.base import extract_json
 from ai.tool_executor import repo
 
 logger = logging.getLogger(__name__)
@@ -167,6 +167,39 @@ class AIDispatcher:
         else:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
+    def dispatch_executive_summary(
+        self,
+        provider: str,
+        analysis_result: dict,
+        api_key: str,
+        aws_credentials: dict | None = None,
+    ) -> dict:
+        """AI 제공사에 비개발자 일반 직원용 요약 생성 요청을 전달하고 결과를 반환한다.
+
+        Args:
+            provider: AI 제공사 식별자 (claude/groq/bedrock)
+            analysis_result: 로그 분석 결과 딕셔너리
+            api_key: 해당 제공사의 API 키
+            aws_credentials: Bedrock MFA 임시 자격증명 딕셔너리 (선택)
+        Returns:
+            요약 딕셔너리 (situation, impact, actions, prevention)
+        """
+        if provider == "bedrock":
+            client = BedrockClient(
+                api_key,
+                secret=aws_credentials.get("secret_access_key") if aws_credentials else None,
+                token=aws_credentials.get("session_token") if aws_credentials else None,
+            )
+        elif provider in ("claude", "groq"):
+            clients = {"claude": ClaudeClient, "groq": GroqClient}
+            client = clients[provider](api_key)
+        else:
+            raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
+
+        prompt = build_executive_summary_prompt(analysis_result)
+        raw = client.summarize(prompt)
+        return extract_json(raw)
+
     def dispatch_multi_agent(
         self,
         provider: str,
@@ -187,8 +220,6 @@ class AIDispatcher:
         Yields:
             {"agent": "triage"|"rca"|"report", "status": "running"|"done", "result": dict}
         """
-        import anthropic as _anthropic
-
         if provider == "bedrock":
             client_obj = BedrockClient(
                 api_key,

@@ -133,6 +133,20 @@ class GroqClient(BaseAIClient):
 
         return extract_json(raw)
 
+    def summarize(self, prompt: str) -> str:
+        """단일 프롬프트를 받아 Groq API 응답 텍스트를 반환한다.
+
+        Args:
+            prompt: 전달할 프롬프트 텍스트
+        Returns:
+            AI 응답 텍스트
+        """
+        response = self.client.chat.completions.create(
+            model=_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return response.choices[0].message.content.strip()
+
     def fill_report(self, template_text: str, analysis_result: dict, synthesis: dict | None = None, type_id: str = "", similar_report: dict | None = None) -> str:
         """Groq API로 보고서 양식을 채워 완성 보고서를 반환한다."""
         prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)

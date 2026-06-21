@@ -1181,6 +1181,42 @@ function errorBoxHtml(detail, fallback = '오류가 발생했습니다.') {
   return `<div class="error-box">${escHtml(msg)}</div>`;
 }
 
+/** 비개발자 일반 직원용 요약 카드를 렌더링한다.
+ * @param {string|null} raw - DB에서 읽은 executive_summary JSON 문자열 또는 null
+ * @returns {string} 렌더링된 HTML 문자열
+ */
+function renderExecSummary(raw) {
+  if (!raw) return '';
+  let es;
+  try { es = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return ''; }
+  if (!es || (!es.situation && !es.cause && !es.impact && !es.department && !es.actions && !es.prevention)) return '';
+
+  const item = (icon, label, text) => text ? `
+    <div style="display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);">
+      <div style="font-size:20px;flex-shrink:0;width:28px;text-align:center;">${icon}</div>
+      <div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px;">${label}</div>
+        <div style="font-size:13px;color:var(--text);line-height:1.7;">${escHtml(text)}</div>
+      </div>
+    </div>` : '';
+
+  return `
+    <div style="margin-bottom:4px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <div class="modal-section-title" style="margin:0;">장애 요약</div>
+        <span style="font-size:11px;color:var(--text-muted);">장애 현황 요약 보고</span>
+      </div>
+      <div style="background:var(--surface-raised);border:1px solid var(--border);border-radius:10px;padding:4px 16px;">
+        ${item('🔍', '상황 개요', es.situation)}
+        ${item('❗', '발생 원인', es.cause)}
+        ${item('⚠️', '영향 범위', es.impact)}
+        ${item('🏢', '전달 부서', es.department)}
+        ${item('🛠️', '조치 내용', es.actions)}
+        <div style="border-bottom:none;">${item('🛡️', '재발 방지', es.prevention)}</div>
+      </div>
+    </div>`;
+}
+
 /** AI 분석 결과를 9개 필드 행 그리드로 렌더링한다 (이슈 #34 방식).
  * runAnalyze()와 openDetail() 양쪽에서 사용한다.
  * @param {Object|string} ar - 분석 결과 딕셔너리 또는 JSON 문자열
@@ -2451,16 +2487,21 @@ async function openDetail(incidentId, status) {
 
   const _genAutoOpt = _detailProviders.length === 1 ? '' : '<option value="">AI 선택</option>';
   const _genProvOpts = _detailProviders.map(p => `<option value="${p}">${providerLabel(p)}</option>`).join('');
+  const _hasExecSummary = !!incident.executive_summary;
   const generateSection = status === 'completed' ? `
     <hr class="modal-divider">
     <div class="modal-section-title">생성된 보고서</div>
     ${genListHTML}
+    <div class="generate-row" style="margin-bottom:8px;">
+      <select id="generateAiSelect-${incidentId}">${_genAutoOpt}${_genProvOpts}</select>
+      <button class="btn-secondary" id="execSummaryBtn-${incidentId}" onclick="generateExecSummary('${incidentId}')">${_hasExecSummary ? '요약 정보 재생성' : '요약 정보 생성'}</button>
+    </div>
     <div class="generate-row" id="generateRow-${incidentId}">
       <select id="reportTypeSelect-${incidentId}"><option value="">보고서 타입 선택</option></select>
-      <select id="generateAiSelect-${incidentId}">${_genAutoOpt}${_genProvOpts}</select>
       <button class="btn-secondary" onclick="generateReport('${incidentId}')">PDF 보고서 생성</button>
       <button class="btn-primary" onclick="generateTemplateReport('${incidentId}')">docx 보고서 생성</button>
     </div>
+    <div id="execSummaryError-${incidentId}"></div>
     <div id="generateError-${incidentId}"></div>` : '';
 
   // 과거 유사 조치 이력 파싱 (rag_context는 JSON 배열 문자열)
@@ -2554,10 +2595,17 @@ async function openDetail(incidentId, status) {
         <div class="modal-meta-value">${providerLabel(incident.ai_provider)}</div>
       </div>
     </div>
+    <div id="execSummaryCard-${incidentId}">${renderExecSummary(incident.executive_summary)}</div>
     <hr class="modal-divider">
-    <div class="modal-section-title">AI 분석 결과</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;"
+         onclick="const b=document.getElementById('analysisBody-${incidentId}');const open=b.style.display!=='none';b.style.display=open?'none':'block';this.querySelector('.analysis-toggle').textContent=open?'▶ 펼치기':'▼ 접기';">
+      <div class="modal-section-title" style="margin:0;">AI 분석 결과</div>
+      <span class="analysis-toggle" style="font-size:11px;color:var(--text-muted);">${_hasExecSummary ? '▶ 펼치기' : '▼ 접기'}</span>
+    </div>
+    <div id="analysisBody-${incidentId}" style="display:${_hasExecSummary ? 'none' : 'block'};">
     ${analysisHTML}
     ${savedMetricsHTML}
+    </div>
     ${renderPastIncidents(pastIncidents)}
     ${generateSection}
     ${resolutionSection}`;
@@ -2749,6 +2797,55 @@ async function generateTemplateReport(incidentId) {
     progressEl.innerHTML = '';
     errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(e.message, '생성에 실패했습니다.')}</div>`;
     showToast(e.message || '네트워크 오류가 발생했습니다.', 'error');
+  }
+}
+
+/** 비개발자 일반 직원용 요약 정보를 AI로 생성하고 상세 모달 상단에 표시한다.
+ * @param {string} incidentId - 장애 이력 UUID
+ */
+async function generateExecSummary(incidentId) {
+  const provider = document.getElementById(`generateAiSelect-${incidentId}`)?.value;
+  if (!provider) { showToast('AI를 선택하세요.', 'error'); return; }
+
+  const btn = document.getElementById(`execSummaryBtn-${incidentId}`);
+  const errEl = document.getElementById(`execSummaryError-${incidentId}`);
+  const cardEl = document.getElementById(`execSummaryCard-${incidentId}`);
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '생성 중...';
+  errEl.innerHTML = '';
+  if (cardEl) cardEl.innerHTML = '';  // 재생성 시작 시 기존 요약 카드 즉시 제거
+
+  try {
+    const res = await fetch(`/api/reports/${incidentId}/executive-summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ai_provider: provider }),
+    });
+    btn.disabled = false;
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById(`execSummaryCard-${incidentId}`).innerHTML = renderExecSummary(data.executive_summary);
+      btn.textContent = '요약 정보 재생성';
+      const ab = document.getElementById(`analysisBody-${incidentId}`);
+      if (ab) {
+        ab.style.display = 'none';
+        const tg = ab.previousElementSibling?.querySelector('.analysis-toggle');
+        if (tg) tg.textContent = '▶ 펼치기';
+      }
+      showToast('요약 정보가 생성되었습니다.');
+    } else {
+      const data = await res.json();
+      btn.textContent = origText;
+      const msg = typeof data.detail === 'object' ? data.detail?.message : (data.detail || '생성에 실패했습니다.');
+      errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml(data.detail, msg)}</div>`;
+      showToast(msg, 'error');
+    }
+  } catch (_) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    errEl.innerHTML = `<div style="margin-top:8px;">${errorBoxHtml('네트워크 오류가 발생했습니다.')}</div>`;
+    showToast('네트워크 오류가 발생했습니다.', 'error');
   }
 }
 

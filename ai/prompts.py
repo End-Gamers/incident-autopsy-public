@@ -262,6 +262,57 @@ def build_rca_report_prompt(triage_result: dict) -> str:
     return "".join(parts)
 
 
+_EXEC_SUMMARY_SYSTEM = """\
+[참고]
+이 요약은 개발자가 아닌 일반 직원이 장애 상황을 빠르게 파악할 수 있도록 참고하는 자료입니다.
+이 내용만으로 ① 무슨 일이 있었는지 알 수 있고, ② 원인과 조치 내용을 통해
+이 장애를 어느 부서에 전달하면 좋을지 가늠할 수 있으면 좋습니다.
+
+[응답 규칙]
+- 반드시 JSON 객체 하나만 반환하세요. 코드 블록(```)이나 부가 설명을 절대 포함하지 마세요.
+- 전문 용어, 코드, 스택트레이스, 오류 코드를 사용하지 마세요.
+- IT를 모르는 일반 직원도 이해할 수 있는 평이한 한국어로 작성하세요.
+- 각 항목은 2~4문장으로 구체적이고 명확하게 작성하세요.
+- department 항목은 cause·영향 컴포넌트를 근거로 실제 처리해야 할 부서/담당팀을 구체적으로 명시하고,
+  왜 그 부서가 맡아야 하는지 이유를 함께 작성하세요. (예: "결제 모듈에서 발생한 오류이므로 결제팀에 전달 필요")"""
+
+_EXEC_SUMMARY_SCHEMA = """\
+{
+  "situation": "무슨 일이 발생했는지 평이한 언어로 설명. 언제, 어떤 서비스에서 문제가 생겼는지 포함.",
+  "cause": "왜 문제가 발생했는지 비개발자도 이해할 수 있는 수준으로 설명. 문제가 시작된 영역(결제, 로그인, 네트워크, 데이터베이스 등)을 포함.",
+  "impact": "어떤 서비스와 사용자가 영향을 받았는지, 업무에 어떤 지장이 있었는지 구체적으로.",
+  "department": "이 장애를 처리하거나 전달해야 할 부서·담당팀과 그 이유를 cause를 근거로 설명.",
+  "actions": "이 문제를 해결하려면 어떤 조치가 필요한지 안내. '조치를 취함/완료함' 같은 완료형 표현 대신 '~조치가 필요합니다' 형태의 안내문으로 작성.",
+  "prevention": "같은 문제가 재발하지 않으려면 어떤 대책이 필요한지 안내. 확정된 계획을 보고하는 형태가 아니라 '~대책이 필요합니다' 형태의 안내문으로 작성."
+}"""
+
+
+def build_executive_summary_prompt(analysis_result: dict) -> str:
+    """비개발자 일반 직원용 요약 정보 생성 프롬프트를 만든다.
+
+    Args:
+        analysis_result: 로그 분석 결과 딕셔너리
+    Returns:
+        완성된 프롬프트 문자열 (system 지침 포함)
+    """
+    fields = [
+        ("제목", analysis_result.get("title", "")),
+        ("요약", analysis_result.get("summary", "")),
+        ("장애 원인", analysis_result.get("cause", "")),
+        ("영향 범위", analysis_result.get("impact", "")),
+        ("즉시 조치", ", ".join(analysis_result.get("priority_actions") or [])),
+        ("재발 방지", analysis_result.get("recommendation", "")),
+        ("영향 컴포넌트", ", ".join(analysis_result.get("affected_components") or [])),
+    ]
+    context = "\n".join(f"- {k}: {v}" for k, v in fields if v)
+    return (
+        f"{_EXEC_SUMMARY_SYSTEM}\n\n"
+        f"아래 장애 분석 정보를 바탕으로 다음 JSON 형식으로만 응답하세요.\n\n"
+        f"{_EXEC_SUMMARY_SCHEMA}\n\n"
+        f"[장애 분석 정보]\n{context}"
+    )
+
+
 def build_tool_user_prompt(log_content: str, include_tool_hint: bool = False) -> str:
     """Tool Use 클라이언트(Groq, Bedrock)용 사용자 프롬프트를 생성한다.
 
