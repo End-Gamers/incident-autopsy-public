@@ -16,7 +16,7 @@ logging.basicConfig(
 )
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
@@ -60,6 +60,33 @@ _BEDROCK_MODEL_ID = "us.anthropic.claude-sonnet-4-6"
 
 db = SQLiteRepo()
 
+# APP_BASE_PATH가 설정된 환경(dev)에서 HTML 절대경로를 prefix 포함 경로로 치환해 서빙한다.
+# 예: APP_BASE_PATH=/dev → href="/app" → href="/dev/app", fetch('/api/...') → fetch('/dev/api/...')
+_BASE_PATH = os.getenv("APP_BASE_PATH", "")
+
+
+def _html_response(file_path: str) -> HTMLResponse | FileResponse:
+    """HTML 파일을 읽어 APP_BASE_PATH에 맞게 절대경로를 치환하여 반환한다.
+
+    Args:
+        file_path: 서빙할 HTML 파일 경로
+    Returns:
+        APP_BASE_PATH 미설정 시 FileResponse, 설정 시 경로 치환된 HTMLResponse
+    """
+    if not _BASE_PATH:
+        return FileResponse(file_path, headers={"Cache-Control": "no-store"})
+    with open(file_path, encoding="utf-8") as f:
+        content = f.read()
+    b = _BASE_PATH
+    content = content.replace('href="/', f'href="{b}/')
+    content = content.replace("href='/", f"href='{b}/")
+    content = content.replace('src="/', f'src="{b}/')
+    content = content.replace("src='/", f"src='{b}/")
+    content = content.replace("fetch('/", f"fetch('{b}/")
+    content = content.replace('fetch("/', f'fetch("{b}/')
+    return HTMLResponse(content=content, headers={"Cache-Control": "no-store"})
+
+
 # ── Pull 루프 전역 상태 ────────────────────────────────────────────────────────
 _pull_task: asyncio.Task | None = None
 _pull_running: bool = False
@@ -100,28 +127,19 @@ app.include_router(slack_report_router.router)
 @app.get("/chat")
 def chat_page():
     """채팅 페이지를 반환한다."""
-    return FileResponse(
-        "chat.html",
-        headers={"Cache-Control": "no-store"},
-    )
+    return _html_response("chat.html")
 
 
 @app.get("/")
 def landing():
     """루트 경로 접근 시 랜딩 페이지를 반환한다."""
-    return FileResponse(
-        "static/landing.html",
-        headers={"Cache-Control": "no-store"},
-    )
+    return _html_response("static/landing.html")
 
 
 @app.get("/app")
 def index():
     """앱 메인 화면(index.html)을 반환한다."""
-    return FileResponse(
-        "static/index.html",
-        headers={"Cache-Control": "no-store"},
-    )
+    return _html_response("static/index.html")
 
 
 if __name__ == "__main__":
