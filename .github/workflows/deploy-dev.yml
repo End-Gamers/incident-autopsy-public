@@ -20,7 +20,8 @@ jobs:
             cd /opt/incident-autopsy-dev
 
             echo "=== 코드 업데이트 (dev) ==="
-            git pull origin dev
+            git fetch origin dev
+            git reset --hard origin/dev
 
             echo "=== 패키지 설치 ==="
             source venv/bin/activate
