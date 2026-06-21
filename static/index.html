@@ -1835,9 +1835,16 @@ function showAgentOutput(label, result, elapsedMs) {
 
 /** 멀티 에이전트 SSE 스트림으로 로그를 분석하고 결과를 화면에 렌더링한다. */
 async function runAnalyze() {
-  if (_lokiLogText && _inputMode === 'guid') { await lokiAnalyze(); return; }
-  const file = fileInput.files[0];
   const provider = document.getElementById('aiSelect').value;
+
+  let file;
+  if (_lokiLogText && _inputMode === 'guid') {
+    const tag = (document.getElementById('guidStepTagInput')?.value || '').trim();
+    const label = tag ? `${tag}(${_lokiGuid})` : `loki(${_lokiGuid})`;
+    file = new File([_lokiLogText], `${label}.txt`, { type: 'text/plain' });
+  } else {
+    file = fileInput.files[0];
+  }
   if (!file || !provider) return;
 
   document.getElementById('analyzeForm').style.display = 'none';
