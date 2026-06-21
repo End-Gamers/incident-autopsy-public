@@ -42,15 +42,47 @@ def run_analysis_direct(
         dispatcher = AIDispatcher()
         result = dispatcher.dispatch(provider, log_content, api_key, aws_credentials=aws_credentials)
 
+        s3 = S3Client()
         try:
-            S3Client().save_analysis(incident_id, result)
+            s3.save_analysis(incident_id, result)
         except Exception:
             logger.warning("S3 분석 결과 저장 실패 — 로컬 환경에서 계속 진행", exc_info=True)
 
+        incident = db.get_incident(incident_id) or {}
         db.update_incident(incident_id, {
             "status": "completed",
             "analysis_result": json.dumps(result, ensure_ascii=False),
         })
+
+        try:
+            from services.report_generator import ReportGenerator
+            from services.report_file_generator import ReportFileGenerator
+            report_text = ReportGenerator().generate(
+                result,
+                incident.get("log_filename", ""),
+                incident.get("ai_provider", provider),
+            )
+            pdf_bytes, _ = ReportFileGenerator().generate(report_text, "application/pdf")
+            s3.upload_pdf(incident_id, pdf_bytes)
+            logger.info("초안 보고서 PDF S3 저장 완료 — incident_id=%s", incident_id[:8])
+        except Exception:
+            logger.warning("초안 보고서 PDF 저장 실패 — 계속 진행", exc_info=True)
+
+        # 중간보고 Slack 알림 (동기 직접 전송)
+        try:
+            from integrations.slack import SlackNotifier
+            affected = result.get("affected_components", [])
+            if isinstance(affected, str):
+                affected = [affected]
+            SlackNotifier().notify_interim_report(
+                incident_id,
+                result.get("cause", ""),
+                affected,
+                "AI 분석 완료 — RCA 검토 중",
+            )
+        except Exception:
+            logger.warning("중간보고 Slack 알림 실패", exc_info=True)
+
         logger.info("직접 분석 완료 — incident_id=%s", incident_id[:8])
         return result
 
@@ -91,17 +123,34 @@ def analyze_log_task(
         dispatcher = AIDispatcher()
         result = dispatcher.dispatch(provider, log_content, api_key, aws_credentials=aws_credentials)
 
+        s3 = S3Client()
         try:
-            S3Client().save_analysis(incident_id, result)
+            s3.save_analysis(incident_id, result)
         except Exception:
             logger.warning("S3 분석 결과 저장 실패 — 로컬 환경에서 계속 진행", exc_info=True)
 
         # 분석 결과와 완료 상태를 DB에 반영한다 (RCA 승인 흐름에서 status 체크 필요)
         db = SQLiteRepo()
+        incident = db.get_incident(incident_id) or {}
         db.update_incident(incident_id, {
             "status": "completed",
             "analysis_result": json.dumps(result, ensure_ascii=False),
         })
+
+        # 분석 완료 즉시 초안 보고서 PDF를 S3에 저장한다
+        try:
+            from services.report_generator import ReportGenerator
+            from services.report_file_generator import ReportFileGenerator
+            report_text = ReportGenerator().generate(
+                result,
+                incident.get("log_filename", ""),
+                incident.get("ai_provider", provider),
+            )
+            pdf_bytes, _ = ReportFileGenerator().generate(report_text, "application/pdf")
+            s3.upload_pdf(incident_id, pdf_bytes)
+            logger.info("초안 보고서 PDF S3 저장 완료 — incident_id=%s", incident_id[:8])
+        except Exception:
+            logger.warning("초안 보고서 PDF 저장 실패 — 계속 진행", exc_info=True)
 
         _publish_progress(incident_id, "complete", "분석 완료")
 

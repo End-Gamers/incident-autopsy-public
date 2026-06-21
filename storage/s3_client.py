@@ -17,23 +17,30 @@ class S3Client:
     """S3 버킷에 로그·분석결과·보고서를 저장하고 조회하는 클라이언트"""
 
     def __init__(self):
-        """환경변수에서 버킷명을 읽고 싱글턴 boto3 클라이언트를 참조한다."""
-        self.bucket = os.getenv("S3_BUCKET_NAME", "incident-autopsy-prod")
+        """환경변수에서 버킷명과 환경 prefix를 읽고 싱글턴 boto3 클라이언트를 참조한다."""
+        self.bucket = os.getenv("BUCKET_NAME") or os.getenv("S3_BUCKET_NAME", "incident-autopsy-prod")
+        # ENV_PREFIX가 설정되면 S3 키 앞에 prefix를 붙여 prod/dev 데이터를 격리한다
+        # 예: ENV_PREFIX=dev → dev/analysis/..., dev/reports/...
+        self.env_prefix = os.getenv("ENV_PREFIX", "")
         self.client = _get_boto3_client()
+
+    def _prefix(self, path: str) -> str:
+        """ENV_PREFIX가 설정된 경우 S3 키 앞에 환경 구분자를 붙인다."""
+        return f"{self.env_prefix}/{path}" if self.env_prefix else path
 
     # ── 키 생성 헬퍼 ──
 
     def _analysis_key(self, incident_id: str) -> str:
         """AI 분석 결과 S3 키를 반환한다."""
-        return f"analysis/{incident_id}/result.json"
+        return self._prefix(f"analysis/{incident_id}/result.json")
 
     def _report_key(self, incident_id: str, version: int) -> str:
         """보고서 S3 키를 반환한다."""
-        return f"reports/{incident_id}/report_v{version}.json"
+        return self._prefix(f"reports/{incident_id}/report_v{version}.json")
 
     def _log_key(self, incident_id: str, filename: str) -> str:
         """원본 로그 S3 키를 반환한다."""
-        return f"logs/{incident_id}/{filename}"
+        return self._prefix(f"logs/{incident_id}/{filename}")
 
     # ── 공통 I/O 헬퍼 ──
 
@@ -163,6 +170,21 @@ class S3Client:
             보고서 딕셔너리 또는 None
         """
         return self._get_json(self._report_key(incident_id, version))
+
+    def upload_pdf(self, incident_id: str, pdf_bytes: bytes) -> str:
+        """RCA 최종 보고서 PDF를 S3에 업로드한다.
+
+        Args:
+            incident_id: 인시던트 ID
+            pdf_bytes: PDF 파일 바이트
+        Returns:
+            S3 오브젝트 키
+        """
+        key = self._prefix(f"reports/{incident_id}/rca_report.pdf")
+        self.client.put_object(
+            Bucket=self.bucket, Key=key, Body=pdf_bytes, ContentType="application/pdf"
+        )
+        return key
 
     def generate_presigned_url(self, key: str, expires: int = 3600) -> str | None:
         """S3 오브젝트에 대한 서명된 다운로드 URL을 생성한다.

@@ -68,7 +68,12 @@ def approve_rca(incident_id: str, body: RCAApproveBody):
     if incident.get("status") != "completed":
         raise HTTPException(status_code=400, detail="AI 분석이 완료된 인시던트만 승인할 수 있습니다.")
 
-    notify_rca_approved_task.delay(incident_id, body.approver, body.channels)
+    from tasks.celery_app import is_redis_available
+    if is_redis_available(timeout=0.3):
+        notify_rca_approved_task.delay(incident_id, body.approver, body.channels)
+    else:
+        from integrations.slack import SlackNotifier
+        SlackNotifier().notify_rca_approved(incident_id, body.approver, body.channels)
 
     s3 = S3Client()
     # 최종보고용 분석 결과 파싱
@@ -90,21 +95,49 @@ def approve_rca(incident_id: str, body: RCAApproveBody):
     report_url = None
     try:
         s3.save_report(incident_id, report, version=RCA_FINAL_VERSION)
-        report_url = s3.generate_presigned_url(
-            f"reports/{incident_id}/report_v{RCA_FINAL_VERSION}.json"
+
+        # PDF 생성 후 S3 업로드 → presigned URL
+        from services.report_generator import ReportGenerator
+        from services.report_file_generator import ReportFileGenerator
+        log_filename = incident.get("log_filename", "")
+        ai_provider = incident.get("ai_provider", "")
+        report_text = ReportGenerator().generate(_analysis, log_filename, ai_provider)
+        # RCA 정보 추가
+        report_text += (
+            f"\n\n═══════════════════════════════\n"
+            f"[RCA 승인]\n"
+            f"승인자: {body.approver}\n"
+            f"승인 메모: {body.notes or '없음'}\n"
+            f"전파 채널: {', '.join(body.channels) or '없음'}\n"
+            f"═══════════════════════════════"
         )
+        pdf_bytes, _ = ReportFileGenerator().generate(report_text, "application/pdf")
+        pdf_key = s3.upload_pdf(incident_id, pdf_bytes)
+        report_url = s3.generate_presigned_url(pdf_key)
     except Exception:
         logger.warning("RCA 최종 보고서 S3 저장 실패 — 승인 처리는 완료됨", exc_info=True)
 
     resolved_at = incident.get("resolved_at") or datetime.now().isoformat()
-    notify_final_report_task.delay(
-        incident_id,
-        _analysis.get("cause", ""),
-        resolved_at,
-        body.approver,
-        _analysis.get("recommendation", ""),
-        body.channels,
-        report_url,
-    )
+    if is_redis_available(timeout=0.3):
+        notify_final_report_task.delay(
+            incident_id,
+            _analysis.get("cause", ""),
+            resolved_at,
+            body.approver,
+            _analysis.get("recommendation", ""),
+            body.channels,
+            report_url,
+        )
+    else:
+        from integrations.slack import SlackNotifier
+        SlackNotifier().notify_final_report(
+            incident_id,
+            _analysis.get("cause", ""),
+            resolved_at,
+            body.approver,
+            _analysis.get("recommendation", ""),
+            body.channels,
+            report_url,
+        )
 
     return {"ok": True, "incident_id": incident_id, "approver": body.approver}

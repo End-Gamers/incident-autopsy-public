@@ -126,12 +126,27 @@ async def pull_incident_by_guid(guid: str, ai_provider: str = "claude"):
     recognized_at = datetime.now().isoformat()
     db.update_incident(incident_id, {"reported_at": recognized_at})
 
-    notify_analysis_started_task.delay(incident_id, filename)
-    notify_initial_report_task.delay(
-        incident_id, filename, recognized_at,
-        assignee=os.getenv("INCIDENT_ASSIGNEE"),
-    )
-    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
+    from tasks.celery_app import is_redis_available
+    from integrations.slack import SlackNotifier
+    from tasks.analyze_task import run_analysis_direct
+    if is_redis_available(timeout=0.3):
+        notify_analysis_started_task.delay(incident_id, filename)
+        notify_initial_report_task.delay(
+            incident_id, filename, recognized_at,
+            assignee=os.getenv("INCIDENT_ASSIGNEE"),
+        )
+        analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, None)
+    else:
+        SlackNotifier().notify_initial_report(
+            incident_id, filename, recognized_at,
+            assignee=os.getenv("INCIDENT_ASSIGNEE"),
+        )
+        import threading
+        threading.Thread(
+            target=run_analysis_direct,
+            args=(incident_id, log_content, ai_provider, api_key),
+            daemon=True,
+        ).start()
 
     logger.info("pull by guid: %s → incident_id=%s", guid[:16], incident_id[:8])
     return {"incident_id": incident_id, "guid": guid, "status": "pending"}
@@ -201,12 +216,27 @@ async def upload_incident(
     recognized_at = datetime.now().isoformat()
     db.update_incident(incident_id, {"reported_at": recognized_at})
 
-    notify_analysis_started_task.delay(incident_id, file.filename)
-    notify_initial_report_task.delay(
-        incident_id, file.filename, recognized_at,
-        assignee=os.getenv("INCIDENT_ASSIGNEE"),
-    )
-    analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, aws_credentials)
+    from tasks.celery_app import is_redis_available
+    from integrations.slack import SlackNotifier
+    from tasks.analyze_task import run_analysis_direct
+    if is_redis_available(timeout=0.3):
+        notify_analysis_started_task.delay(incident_id, file.filename)
+        notify_initial_report_task.delay(
+            incident_id, file.filename, recognized_at,
+            assignee=os.getenv("INCIDENT_ASSIGNEE"),
+        )
+        analyze_log_task.delay(incident_id, log_content, ai_provider, api_key, aws_credentials)
+    else:
+        SlackNotifier().notify_initial_report(
+            incident_id, file.filename, recognized_at,
+            assignee=os.getenv("INCIDENT_ASSIGNEE"),
+        )
+        import threading
+        threading.Thread(
+            target=run_analysis_direct,
+            args=(incident_id, log_content, ai_provider, api_key, aws_credentials),
+            daemon=True,
+        ).start()
 
     return {"incident_id": incident_id, "status": "pending"}
 
