@@ -49,7 +49,9 @@
 .tab:hover { color: #0C0C1E; }
 .tab.active { color: #0C0C1E; font-weight: 700; border-bottom-color: var(--accent); }
 
-/* 우측 CTA 버튼 */
+/* 우측 CTA 버튼 그룹 */
+.nav-cta-group { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
 .nav-cta {
   display: inline-flex; align-items: center; gap: 6px;
   background: #0C0C1E; color: #fff;

@@ -177,13 +177,21 @@
     <div class="tab" data-tab="rag">조치 이력 관리</div>
     <div class="tab" data-tab="manage">관리</div>
   </div>
-  <a href="/" class="nav-cta">
-    홈으로
-    <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M1 6L6 1L11 6"/>
-      <path d="M2 6v5h3V8h2v3h3V6"/>
-    </svg>
-  </a>
+  <div class="nav-cta-group">
+    <a href="/chat" class="nav-cta">
+      채팅
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 2.5C1 1.67 1.67 1 2.5 1h7C10.33 1 11 1.67 11 2.5v4C11 7.33 10.33 8 9.5 8H5L2 10.5V8H2.5C1.67 8 1 7.33 1 6.5v-4Z"/>
+      </svg>
+    </a>
+    <a href="/" class="nav-cta">
+      홈으로
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 6L6 1L11 6"/>
+        <path d="M2 6v5h3V8h2v3h3V6"/>
+      </svg>
+    </a>
+  </div>
 </nav>
 
 <main>
@@ -614,7 +622,10 @@
         <div class="page-title">조치 이력 관리</div>
         <div class="page-subtitle" id="ragStatsText">ChromaDB 인덱스 현황</div>
       </div>
-      <button class="btn-secondary" onclick="loadRagIncidents()">새로고침</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-secondary" onclick="loadRagIncidents()">새로고침</button>
+        <button class="btn-secondary" onclick="confirmResetRagIndex()">벡터 DB 초기화</button>
+      </div>
     </div>
 
     <div class="filter-bar">
@@ -1347,6 +1358,27 @@ function confirmDeleteResolution(incidentId, title) {
     const res = await fetch(`/api/v2/incidents/${incidentId}/resolution`, { method: 'DELETE' });
     if (res.ok) { showToast('조치 이력이 삭제되었습니다.'); await loadRagIncidents(); }
     else { showToast('삭제에 실패했습니다.', 'error'); }
+  };
+  document.getElementById('deleteConfirmOverlay').classList.add('open');
+}
+
+/** 벡터 DB(ChromaDB) 전체 초기화 확인 다이얼로그를 표시한다.
+ * SQLite에 저장된 조치 이력 원본 데이터는 삭제되지 않는다.
+ */
+function confirmResetRagIndex() {
+  document.getElementById('deleteConfirmMsg').textContent =
+    '벡터 DB의 모든 임베딩을 초기화하시겠습니까? 조치 이력 원본 데이터는 유지되며, RAG 유사도 검색 인덱스만 비워집니다. 이 작업은 되돌릴 수 없습니다.';
+  const btn = document.getElementById('deleteConfirmBtn');
+  btn.onclick = async () => {
+    closeModal('deleteConfirmOverlay');
+    const res = await fetch('/api/v2/rag/reset', { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      showToast(`벡터 DB가 초기화되었습니다. (삭제된 임베딩 ${data.deleted_count}건)`);
+      await loadRagIncidents();
+    } else {
+      showToast('초기화에 실패했습니다.', 'error');
+    }
   };
   document.getElementById('deleteConfirmOverlay').classList.add('open');
 }

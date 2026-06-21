@@ -158,6 +158,18 @@ def rag_stats():
     }
 
 
+@router.post("/rag/reset")
+def reset_rag_index():
+    """ChromaDB 벡터 인덱스를 전체 초기화한다. SQLite 조치 이력 데이터는 보존된다.
+
+    Returns:
+        {"ok": True, "deleted_count": int} 딕셔너리
+    """
+    from db.vector_store import reset_collection
+    deleted_count = reset_collection()
+    return {"ok": True, "deleted_count": deleted_count}
+
+
 @router.get("/rag/incidents")
 def list_rag_incidents():
     """인덱싱된 조치 이력 목록을 최신순으로 반환한다.

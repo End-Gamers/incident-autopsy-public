@@ -124,3 +124,17 @@ def delete_incident(incident_id: str):
     """
     _get_collection().delete(ids=[incident_id])
     logger.debug("[VectorStore] delete 완료: %s", incident_id)
+
+
+def reset_collection() -> int:
+    """컬렉션의 모든 임베딩을 삭제한다. SQLite의 조치 이력 데이터는 영향받지 않는다.
+
+    Returns:
+        삭제 전 저장되어 있던 문서 수
+    """
+    col = _get_collection()
+    ids = col.get(include=[])["ids"]
+    if ids:
+        col.delete(ids=ids)
+    logger.info("[VectorStore] 컬렉션 초기화 완료 (삭제된 문서 수: %d)", len(ids))
+    return len(ids)
