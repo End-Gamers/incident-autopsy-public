@@ -562,13 +562,14 @@ async def _search_transactions_async(identifier: str, hours: int = 2) -> tuple[s
     return "\n".join(lines_out), transactions
 
 
-def _search_incidents_sync(query: str) -> str:
+def _search_incidents_sync(query: str) -> tuple[str, list[dict]]:
     """과거 장애 이력을 자연어 키워드로 검색하고 결과 텍스트를 반환한다.
 
     Args:
         query: 검색 키워드 또는 자연어 쿼리
     Returns:
-        유사 이력 목록 텍스트 또는 오류 메시지
+        (AI에 전달할 텍스트, 참고문서(guide_links) 포함 유사 이력 딕셔너리 리스트) 튜플.
+        오류 시 빈 리스트 반환.
     """
     try:
         from services.rag_service import search_similar_incidents
@@ -580,7 +581,7 @@ def _search_incidents_sync(query: str) -> str:
         }
         results = search_similar_incidents(query_analysis)
         if not results:
-            return f"'{query}'에 해당하는 유사 이력을 찾을 수 없습니다."
+            return f"'{query}'에 해당하는 유사 이력을 찾을 수 없습니다.", []
         lines = []
         for r in results:
             lines.append(
@@ -590,9 +591,9 @@ def _search_incidents_sync(query: str) -> str:
                 f"  조치: {r.get('resolution', '')}\n"
                 f"  일시: {r.get('resolved_at', '')}"
             )
-        return "\n\n".join(lines)
+        return "\n\n".join(lines), results
     except Exception as exc:
-        return f"이력 검색 오류: {exc}"
+        return f"이력 검색 오류: {exc}", []
 
 
 # ── 실행기 ─────────────────────────────────────────────────────────────────────
@@ -621,7 +622,7 @@ def execute_chat_tool_sync(name: str, input_data: dict) -> tuple[str, list[dict]
                 int(input_data.get("hours", 12)),
             )
         if name == "search_incidents":
-            return _search_incidents_sync(input_data.get("query", "")), None
+            return _search_incidents_sync(input_data.get("query", ""))
         if name == "lookup_employee":
             result = _execute_ref_tool("lookup_employee", input_data)
             return json.dumps(result, ensure_ascii=False), None
@@ -661,7 +662,7 @@ async def execute_chat_tool_async(name: str, input_data: dict) -> tuple[str, lis
                 int(input_data.get("hours", 12)),
             )
         if name == "search_incidents":
-            return _search_incidents_sync(input_data.get("query", "")), None
+            return _search_incidents_sync(input_data.get("query", ""))
         if name == "lookup_employee":
             result = _execute_ref_tool("lookup_employee", input_data)
             return json.dumps(result, ensure_ascii=False), None
