@@ -68,7 +68,12 @@ def approve_rca(incident_id: str, body: RCAApproveBody):
     if incident.get("status") != "completed":
         raise HTTPException(status_code=400, detail="AI 분석이 완료된 인시던트만 승인할 수 있습니다.")
 
-    notify_rca_approved_task.delay(incident_id, body.approver, body.channels)
+    from tasks.celery_app import is_redis_available
+    if is_redis_available(timeout=0.3):
+        notify_rca_approved_task.delay(incident_id, body.approver, body.channels)
+    else:
+        from integrations.slack import SlackNotifier
+        SlackNotifier().notify_rca_approved(incident_id, body.approver, body.channels)
 
     s3 = S3Client()
     # 최종보고용 분석 결과 파싱
@@ -113,14 +118,26 @@ def approve_rca(incident_id: str, body: RCAApproveBody):
         logger.warning("RCA 최종 보고서 S3 저장 실패 — 승인 처리는 완료됨", exc_info=True)
 
     resolved_at = incident.get("resolved_at") or datetime.now().isoformat()
-    notify_final_report_task.delay(
-        incident_id,
-        _analysis.get("cause", ""),
-        resolved_at,
-        body.approver,
-        _analysis.get("recommendation", ""),
-        body.channels,
-        report_url,
-    )
+    if is_redis_available(timeout=0.3):
+        notify_final_report_task.delay(
+            incident_id,
+            _analysis.get("cause", ""),
+            resolved_at,
+            body.approver,
+            _analysis.get("recommendation", ""),
+            body.channels,
+            report_url,
+        )
+    else:
+        from integrations.slack import SlackNotifier
+        SlackNotifier().notify_final_report(
+            incident_id,
+            _analysis.get("cause", ""),
+            resolved_at,
+            body.approver,
+            _analysis.get("recommendation", ""),
+            body.channels,
+            report_url,
+        )
 
     return {"ok": True, "incident_id": incident_id, "approver": body.approver}

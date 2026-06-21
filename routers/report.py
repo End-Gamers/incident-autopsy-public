@@ -62,6 +62,17 @@ def update_report(incident_id: str, body: ReportUpdateBody):
         # head_object로 존재 확인 (데이터 다운로드 없음)
         version = 2 if s3.report_exists(incident_id, version=1) else 1
         s3.save_report(incident_id, body.content, version=version)
+
+        # 편집된 보고서를 PDF로도 저장한다
+        from services.report_generator import ReportGenerator
+        from services.report_file_generator import ReportFileGenerator
+        report_text = ReportGenerator().generate(
+            body.content,
+            incident.get("log_filename", ""),
+            incident.get("ai_provider", ""),
+        )
+        pdf_bytes, _ = ReportFileGenerator().generate(report_text, "application/pdf")
+        s3.upload_pdf(incident_id, pdf_bytes)
     except Exception:
         logger.warning("S3 보고서 저장 실패", exc_info=True)
 

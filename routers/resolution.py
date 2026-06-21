@@ -106,6 +106,25 @@ def save_resolution(incident_id: str, body: ResolutionBody):
     except Exception as e:
         logger.warning("[resolution] RAG 인덱싱 실패 (분석은 정상 저장됨): %s", e)
 
+    # 조치 완료 → 최종보고 Slack 알림 (PDF presigned URL 포함)
+    try:
+        from integrations.slack import SlackNotifier
+        from storage.s3_client import S3Client
+        s3 = S3Client()
+        pdf_key = f"reports/{incident_id}/rca_report.pdf"
+        report_url = s3.generate_presigned_url(pdf_key) if s3.client else None
+        SlackNotifier().notify_final_report(
+            incident_id=incident_id,
+            root_cause=analysis.get("cause", "분석 결과 참조"),
+            resolved_at=now_str,
+            approver=body.resolver_role or "운영자",
+            preventive_actions=analysis.get("recommendation", ""),
+            channels=[],
+            report_url=report_url,
+        )
+    except Exception:
+        logger.warning("[resolution] 최종보고 Slack 알림 실패", exc_info=True)
+
     return {"ok": True, "incident_id": incident_id, "resolved_at": now_str}
 
 
