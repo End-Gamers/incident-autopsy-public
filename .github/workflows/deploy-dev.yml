@@ -1,0 +1,35 @@
+name: Deploy dev to EC2
+
+on:
+  push:
+    branches: [dev]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH 배포 (dev)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          timeout: 120s
+          script: |
+            set -e
+            cd /opt/incident-autopsy-dev
+
+            echo "=== 코드 업데이트 (dev) ==="
+            git pull origin dev
+
+            echo "=== 패키지 설치 ==="
+            source venv/bin/activate
+            pip install -q --no-cache-dir -r requirements.txt
+
+            echo "=== 서비스 재시작 ==="
+            sudo systemctl restart incident-autopsy-dev
+            sudo systemctl restart incident-autopsy-dev-celery || true
+
+            echo "=== 배포 완료 ==="
+            sudo systemctl is-active incident-autopsy-dev
+            echo "dev 앱: https://dzalkxxz3a2pd.cloudfront.net/dev/"
