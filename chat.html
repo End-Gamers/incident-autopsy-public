@@ -453,6 +453,69 @@
       font-size: 12px;
       color: var(--text-muted, rgba(8,8,20,.52));
     }
+    .incident-options-wrap {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border, rgba(8,8,20,.08));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .incident-options-header {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted, rgba(8,8,20,.52));
+      margin-bottom: 4px;
+    }
+    .incident-option-card {
+      padding: 8px 12px;
+      background: var(--surface-raised, #F2F2F6);
+      border: 1px solid var(--border, rgba(8,8,20,.08));
+      border-radius: 8px;
+    }
+    .incident-option-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .incident-option-title {
+      font-size: 13px;
+      color: var(--text, rgba(8,8,20,.85));
+      font-weight: 500;
+    }
+    .incident-option-sim {
+      font-size: 11px;
+      color: var(--text-muted, rgba(8,8,20,.52));
+    }
+    .incident-links {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .incident-link {
+      font-size: 12px;
+      color: var(--accent, #5B21B6);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .incident-link:hover { text-decoration: underline; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+    .badge-critical { background: rgba(185,28,28,.08); color: #B91C1C; border: 1px solid rgba(185,28,28,.25); }
+    .badge-high     { background: rgba(194,65,12,.08); color: #C2410C; border: 1px solid rgba(194,65,12,.25); }
+    .badge-medium   { background: rgba(146,64,14,.07); color: #92400E; border: 1px solid rgba(146,64,14,.25); }
+    .badge-low      { background: rgba(22,101,52,.07); color: #166534; border: 1px solid rgba(22,101,52,.25); }
   </style>
 </head>
 <body>
@@ -718,6 +781,46 @@
     draw();
   }
 
+  /**
+   * 유사 사례 참고문서를 정보 카드로 렌더링한다. search_incidents 결과 후 호출된다.
+   * @param {HTMLElement} aiBubble - AI 메시지 버블 요소
+   * @param {object[]} incidents - 백엔드 incident_options 이벤트로 수신한 유사 사례 배열
+   */
+  function renderIncidentOptions(aiBubble, incidents) {
+    if (!incidents || incidents.length === 0) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'incident-options-wrap';
+
+    const header = document.createElement('div');
+    header.className = 'incident-options-header';
+    header.textContent = `📋 유사 사례 참고문서 (총 ${incidents.length}건)`;
+    wrap.appendChild(header);
+
+    for (const inc of incidents) {
+      const severity = (inc.severity || '').toUpperCase();
+      const links = Array.isArray(inc.guide_links) ? inc.guide_links.filter(l => l && l.url) : [];
+
+      const linksHtml = links.map(l =>
+        `<a href="${l.url}" target="_blank" rel="noopener" class="incident-link">📄 ${l.name || l.url}</a>`
+      ).join('');
+
+      const card = document.createElement('div');
+      card.className = 'incident-option-card';
+      card.innerHTML =
+        `<div class="incident-option-head">` +
+        (severity ? `<span class="badge badge-${severity.toLowerCase()}">${severity}</span>` : '') +
+        `<span class="incident-option-title">${inc.title || ''}</span>` +
+        (inc.similarity_pct != null ? `<span class="incident-option-sim">유사도 ${inc.similarity_pct}%</span>` : '') +
+        `</div>` +
+        (linksHtml ? `<div class="incident-links">${linksHtml}</div>` : '');
+      wrap.appendChild(card);
+    }
+
+    aiBubble.appendChild(wrap);
+    scrollToBottom();
+  }
+
   /** 채팅 입력을 전송하고 SSE 스트리밍으로 AI 응답을 수신한다.
    * @param {string} [prefillText] - 문자열 전달 시 input 내용 대신 사용 (GUID 선택 버튼 등)
    */
@@ -764,6 +867,7 @@
     let fullText = '';
     const toolPills = [];   // 호출된 도구 라벨 목록
     let guidOptions = [];   // search_transactions guid_options 이벤트로 수신한 GUID 배열
+    let incidentOptions = [];   // search_incidents incident_options 이벤트로 수신한 유사 사례 배열
 
     try {
       const res = await fetch('/api/chat/stream', {
@@ -799,6 +903,9 @@
             if (parsed.error) throw new Error(parsed.error);
             if (parsed.guid_options) {
               guidOptions = parsed.guid_options;
+            }
+            if (parsed.incident_options) {
+              incidentOptions = parsed.incident_options;
             }
             if (parsed.tool_call) {
               const label = parsed.label || parsed.tool_call;
@@ -836,6 +943,10 @@
         // search_transactions guid_options 이벤트로 받은 GUID가 있으면 선택 버튼 표시
         if (guidOptions.length > 0) {
           renderGuidOptions(aiBubble, guidOptions);
+        }
+        // search_incidents incident_options 이벤트로 받은 유사 사례가 있으면 참고문서 카드 표시
+        if (incidentOptions.length > 0) {
+          renderIncidentOptions(aiBubble, incidentOptions);
         }
       } else if (!document.getElementById('messagesArea').contains(aiRow)) {
         // 이미 제거됨 (에러 케이스)

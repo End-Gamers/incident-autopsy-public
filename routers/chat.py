@@ -35,6 +35,27 @@ def _make_guid_options_event(transactions: list[dict]) -> str:
     ]
     return f"data: {json.dumps({'guid_options': options}, ensure_ascii=False)}\n\n"
 
+
+def _make_incident_options_event(incidents: list[dict]) -> str:
+    """search_similar_incidents 결과를 incident_options SSE 이벤트 문자열로 변환한다.
+
+    Args:
+        incidents: services.rag_service.search_similar_incidents 반환값
+    Returns:
+        incident_options SSE 이벤트 문자열
+    """
+    options = [
+        {
+            "title": i.get("title", ""),
+            "severity": i.get("severity", ""),
+            "similarity_pct": i.get("similarity_pct", 0),
+            "resolved_at": i.get("resolved_at", ""),
+            "guide_links": i.get("guide_links", []),
+        }
+        for i in incidents
+    ]
+    return f"data: {json.dumps({'incident_options': options}, ensure_ascii=False)}\n\n"
+
 from fastapi import APIRouter, Cookie, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -176,10 +197,13 @@ async def _stream_claude(messages: list[dict], api_key: str) -> AsyncGenerator[s
                     continue
                 label = _TOOL_LABEL.get(block.name, block.name)
                 yield f"data: {json.dumps({'tool_call': block.name, 'label': label}, ensure_ascii=False)}\n\n"
-                result, tx_items = await execute_chat_tool_async(block.name, block.input)
+                result, extra_items = await execute_chat_tool_async(block.name, block.input)
                 logger.debug("[Chat Claude] tool=%s result_len=%d", block.name, len(result))
-                if tx_items:
-                    yield _make_guid_options_event(tx_items)
+                if extra_items:
+                    if block.name == "search_transactions":
+                        yield _make_guid_options_event(extra_items)
+                    elif block.name == "search_incidents":
+                        yield _make_incident_options_event(extra_items)
                 tool_results.append({
                     "type": "tool_result",
                     "tool_use_id": block.id,
@@ -266,10 +290,13 @@ def _sync_groq_stream(messages: list[dict], api_key: str):
                     tool_input = json.loads(tc["arguments"]) if tc["arguments"] else {}
                 except json.JSONDecodeError:
                     tool_input = {}
-                result, tx_items = execute_chat_tool_sync(tc["name"], tool_input)
+                result, extra_items = execute_chat_tool_sync(tc["name"], tool_input)
                 logger.debug("[Chat Groq] tool=%s result_len=%d", tc["name"], len(result))
-                if tx_items:
-                    yield _make_guid_options_event(tx_items)
+                if extra_items:
+                    if tc["name"] == "search_transactions":
+                        yield _make_guid_options_event(extra_items)
+                    elif tc["name"] == "search_incidents":
+                        yield _make_incident_options_event(extra_items)
                 full_msgs.append({
                     "role": "tool",
                     "tool_call_id": tc["id"],
@@ -460,10 +487,13 @@ def _sync_bedrock_stream(messages: list[dict], api_key: str, secret: str = "", t
             for block in assistant_content:
                 if block.get("type") != "tool_use":
                     continue
-                result, tx_items = execute_chat_tool_sync(block["name"], block.get("input", {}))
+                result, extra_items = execute_chat_tool_sync(block["name"], block.get("input", {}))
                 logger.debug("[Chat Bedrock] tool=%s result_len=%d", block["name"], len(result))
-                if tx_items:
-                    yield _make_guid_options_event(tx_items)
+                if extra_items:
+                    if block["name"] == "search_transactions":
+                        yield _make_guid_options_event(extra_items)
+                    elif block["name"] == "search_incidents":
+                        yield _make_incident_options_event(extra_items)
                 tool_results.append({
                     "type": "tool_result",
                     "tool_use_id": block["id"],
