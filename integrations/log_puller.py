@@ -20,8 +20,9 @@ logger = logging.getLogger(__name__)
 
 INCIDENT_API_URL = os.getenv("INCIDENT_API_URL", "http://localhost:8001")
 
-# 마지막 pull 시각 + 처리한 GUID 목록을 여기에 저장
-_STATE_FILE = Path(__file__).parent.parent / ".pull_state.json"
+# 마지막 pull 시각 + 처리한 GUID 목록을 여기에 저장 (APP_ENV별로 파일 분리)
+_env = os.getenv("APP_ENV", "production")
+_STATE_FILE = Path(__file__).parent.parent / f".pull_state_{_env}.json"
 
 
 def _load_state() -> dict:

@@ -1,12 +1,13 @@
 from __future__ import annotations
 import json
+import os
 import sqlite3
 import uuid
 from datetime import datetime
 
 from db.base import BaseDBRepo
 
-DB_PATH = "incident_autopsy.db"
+DB_PATH = os.getenv("DB_PATH", "incident_autopsy.db")
 
 # update 허용 컬럼 화이트리스트 — 동적 SQL 컬럼명 삽입을 안전하게 제한한다
 _INCIDENT_UPDATE_COLS = frozenset({
