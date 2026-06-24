@@ -68,7 +68,7 @@ async def loki_query(body: LokiQueryRequest):
         log_text(포맷된 로그 전문), line_count, stream_count
     """
     now_ns = int(time.time() * 1e9)
-    start_ns = int((time.time() - body.hours * 3600) * 1e9)
+    start_ns = int((time.time() - body.hours * 3600 * 24) * 1e9)
 
     params = {
         "query": f'{{job="{body.job}"}} |= "{body.guid}"',
