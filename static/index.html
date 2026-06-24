@@ -4104,8 +4104,10 @@ function _renderErrorTypeChart(list) {
     if (et) counts[et] = (counts[et] || 0) + 1;
   });
 
-  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
   const palette = ['#7c3aed', '#06b6d4', '#f59e0b', '#ef4444', '#22c55e', '#8b5cf6'];
+
+  // 상위 3개만 표시
+  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 3);
 
   if (!keys.length) {
     // 데이터 없을 때 안내 텍스트
