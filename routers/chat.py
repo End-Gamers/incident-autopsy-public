@@ -81,9 +81,9 @@ _SYSTEM_PROMPT = (
     "한국어로 친절하고 명확하게 답변해 주세요.\n\n"
     "## 로그 구조\n"
     "실제 로그 라인에는 다음 정보가 포함되어 있습니다:\n"
-    "- 도메인 코드: [CO01](코어앱), [PK01](포지션원장), [CN01](고객알림) — lookup_domain 도구로 조회\n"
-    "- 거래코드: ACCT010002, SETL010001 등 10자리 코드 — lookup_transaction_code 도구로 조회\n"
-    "- 직원ID: [X026001] 등 X로 시작하는 6자리 — lookup_employee 도구로 조회\n\n"
+    "- 도메인 코드: [CO01](코어뱅킹), [PK01](정산시스템), [CN01](고객알림서비스) — lookup_domain 도구로 조회\n"
+    "- 직원ID: [X026001] 등 X로 시작하는 7자리 — lookup_employee 도구로 조회\n\n"
+    "- 거래코드: [ACCT010001], [SETL010002], [NOTI010001] 등 10자리 코드 — lookup_transaction_code 도구로 조회\n"
     "## 사용 가능한 도구\n"
     "- search_loki: GUID·직원ID·고객번호로 Loki 로그 검색\n"
     "- search_transactions: 직원ID·고객번호로 ##TRANSACTION## 거래결과만 추출\n"
@@ -445,7 +445,7 @@ def _sync_bedrock_stream(messages: list[dict], api_key: str, secret: str = "", t
     bc = BedrockClient(api_key, secret, token)
     model_id = "us.anthropic.claude-sonnet-4-6"
 
-    for _ in range(10):
+    for _ in range(15):
         request_body = json.dumps({
             "anthropic_version": "bedrock-2023-05-31",
             "max_tokens": 4096,
