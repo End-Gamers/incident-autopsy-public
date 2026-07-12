@@ -67,6 +67,32 @@ _TOOLS = [
 
 _MODEL = "llama-3.3-70b-versatile"
 
+# Groq llama-3.3-70b-versatile TPM 한도 12,000.
+# 시스템 프롬프트·JSON 스키마·도구 힌트 오버헤드 약 2,000토큰을 제외한 로그 최대 토큰.
+# 한글 로그 실효 비율 약 2 char/token 기준: 18,000자 → 9,000토큰 + 오버헤드 2,000 = 11,000 < 12,000
+_MAX_LOG_CHARS = 18_000
+
+
+def _truncate_log(log_content: str) -> str:
+    """Groq TPM 한도 초과 방지를 위해 로그 텍스트를 앞부분(최대 27,000자)으로 자른다.
+
+    Loki 역순(backward) 조회 결과는 최신 로그가 앞에 오므로 앞부분을 보존한다.
+    잘린 경우 마지막 줄이 불완전하지 않도록 마지막 개행 위치에서 정리한다.
+
+    Args:
+        log_content: 원본 로그 텍스트
+    Returns:
+        최대 _MAX_LOG_CHARS 이하로 잘린 로그 텍스트 (잘린 경우 안내 문구 포함)
+    """
+    if len(log_content) <= _MAX_LOG_CHARS:
+        return log_content
+    truncated = log_content[:_MAX_LOG_CHARS]
+    # 마지막 줄이 중간에 잘리지 않도록 마지막 개행 위치까지만 사용
+    last_nl = truncated.rfind('\n')
+    if last_nl != -1:
+        truncated = truncated[:last_nl]
+    return truncated + f"\n[로그 뒷부분 생략 - 전체 {len(log_content):,}자 중 앞 {len(truncated):,}자만 분석]"
+
 
 class GroqClient(BaseAIClient):
     """Groq API를 사용하는 AI 클라이언트 (LPU 기반 고속 추론).
@@ -93,6 +119,7 @@ class GroqClient(BaseAIClient):
             분석 결과 딕셔너리 (severity, title, summary, cause, evidence,
                               affected_components, impact, priority_actions, recommendation)
         """
+        log_content = _truncate_log(log_content)
         messages = [
             {"role": "system", "content": TOOL_SYSTEM_PROMPT},
             {"role": "user", "content": build_tool_user_prompt(log_content, include_tool_hint=True)},

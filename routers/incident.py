@@ -103,7 +103,7 @@ async def pull_incident_by_guid(guid: str, ai_provider: str = "claude"):
         log_data = resp.json()
 
     api_key = SettingsService(db).get_api_key(ai_provider)
-    if not api_key:
+    if not api_key and ai_provider != "ollama":
         raise HTTPException(status_code=400, detail=f"{ai_provider} API 키가 등록되지 않았습니다.")
 
     from integrations.log_puller import _merge_logs

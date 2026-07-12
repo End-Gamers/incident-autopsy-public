@@ -751,25 +751,41 @@ class ReportFileGenerator:
             pdf.ln(3)
 
         def render_table(rows):
-            """마크다운 테이블을 셀 격자로 렌더링한다."""
+            """마크다운 테이블을 셀 격자로 렌더링한다. 긴 텍스트는 자동 줄바꿈한다."""
             if not rows:
                 return
             n = max(len(r) for r in rows)
             col_w = ([w * 0.33, w * 0.67] if n == 2 else [w / n] * n)
-            rh = 6.5
+            line_h = 6.5
+            x0 = pdf.l_margin
+
             for ri, row in enumerate(rows):
                 is_h = (ri == 0)
-                pdf.set_fill_color(235, 235, 242) if is_h else pdf.set_fill_color(255, 255, 255)
                 sf(9, is_h)
                 cells = (row + [''] * n)[:n]
+
+                # 행 높이 사전 계산: 가장 많은 줄이 필요한 셀 기준
+                row_h = line_h
                 for ci, txt in enumerate(cells):
                     cw = col_w[ci] if ci < len(col_w) else w / n
-                    is_last = (ci == n - 1)
-                    pdf.cell(
-                        cw, rh, txt, border=1, fill=True,
-                        new_x=XPos.LMARGIN if is_last else XPos.RIGHT,
-                        new_y=YPos.NEXT if is_last else YPos.TOP,
-                    )
+                    avail = max(cw - 4, 1)
+                    sw = pdf.get_string_width(txt) if txt else 0
+                    n_lines = max(1, int((sw - 1) // avail) + 1)
+                    row_h = max(row_h, n_lines * line_h)
+
+                row_y = pdf.get_y()
+                x = x0
+                for ci, txt in enumerate(cells):
+                    cw = col_w[ci] if ci < len(col_w) else w / n
+                    pdf.set_fill_color(235, 235, 242) if is_h else pdf.set_fill_color(255, 255, 255)
+                    # 1. 전체 행 높이(row_h)만큼 배경+테두리를 rect으로 먼저 그리기
+                    pdf.rect(x, row_y, cw, row_h, style='FD')
+                    # 2. 텍스트만 multi_cell로 (테두리·채우기 없음)
+                    pdf.set_xy(x + 1, row_y + 1)
+                    pdf.multi_cell(cw - 2, line_h, txt, border=0, fill=False,
+                                   new_x=XPos.LMARGIN, new_y=YPos.TOP)
+                    x += cw
+                pdf.set_y(row_y + row_h)
             pdf.ln(2)
 
         lines = content.split('\n')

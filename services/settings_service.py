@@ -3,12 +3,14 @@ import os
 
 from db.base import BaseDBRepo
 
-PROVIDERS = ["claude", "groq", "bedrock"]
+PROVIDERS = ["claude", "groq", "bedrock", "ollama"]
 ENV_KEY_MAP = {
     "claude": "ANTHROPIC_API_KEY",
     "groq": "GROQ_API_KEY",
     # bedrock은 AWS_ACCESS_KEY_ID 설정 여부로 사용 가능 여부를 판단한다
     "bedrock": "AWS_ACCESS_KEY_ID",
+    # ollama는 로컬 서버 URL을 저장한다 (빈 값이면 http://localhost:11434 기본값 사용)
+    "ollama": "OLLAMA_BASE_URL",
 }
 
 
@@ -33,7 +35,11 @@ class SettingsService:
         result = {}
         for provider in PROVIDERS:
             key = stored.get(provider) or os.getenv(ENV_KEY_MAP[provider])
-            result[provider] = "••••••••" if key else None
+            if provider == "ollama":
+                # ollama는 URL이 없어도 localhost 기본값으로 동작하므로 항상 표시
+                result[provider] = key if key else "(기본값: http://localhost:11434)"
+            else:
+                result[provider] = "••••••••" if key else None
         return result
 
     def save_settings(self, settings: dict) -> None:
@@ -56,9 +62,11 @@ class SettingsService:
         return self.db.get_api_key(provider) or os.getenv(ENV_KEY_MAP.get(provider, ""))
 
     def get_available_providers(self) -> list[str]:
-        """API 키가 등록된 AI 제공사 목록을 반환한다.
+        """API 키(또는 서버 URL)가 등록된 AI 제공사 목록을 반환한다.
+        ollama는 별도 키 없이 로컬 서버에 연결하므로 항상 사용 가능으로 포함한다.
 
         Returns:
             사용 가능한 제공사 식별자 리스트
         """
-        return [p for p in PROVIDERS if self.get_api_key(p)]
+        result = [p for p in PROVIDERS if p == "ollama" or self.get_api_key(p)]
+        return result

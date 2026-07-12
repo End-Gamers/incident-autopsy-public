@@ -635,6 +635,12 @@ class ReportTypeAnalyzer:
             )
             return resp["output"]["message"]["content"][0]["text"]
 
+        if provider == "ollama":
+            from ai.ollama_client import OllamaClient
+            client = OllamaClient(api_key)
+            response = client._post([{"role": "user", "content": prompt}])
+            return (response["choices"][0]["message"].get("content") or "").strip()
+
         raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
     def _parse_json(self, raw: str, fallback: dict) -> dict:

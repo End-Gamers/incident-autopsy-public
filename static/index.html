@@ -670,7 +670,7 @@
 
     <div class="section-divider section-divider--spaced">API 키 관리</div>
 
-    <!-- Claude / Groq 카드 (2열) + 하단 저장 버튼 묶음 -->
+    <!-- Claude / Groq / Ollama 카드 (2열) + 하단 저장 버튼 묶음 -->
     <div class="api-keys-grid">
       <div class="card" style="margin-bottom:0;">
         <div class="key-card-header">
@@ -696,8 +696,20 @@
           <button class="btn-toggle" onclick="toggleKey('keyGroq', this)">표시</button>
         </div>
       </div>
+      <div class="card" style="margin-bottom:0; grid-column: 1 / -1;">
+        <div class="key-card-header">
+          <div class="card-title title-with-dot">
+            <span class="key-provider-dot" style="background:#059669;"></span>Ollama (로컬, 무료)
+          </div>
+          <span id="badgeOllama"></span>
+        </div>
+        <div class="field-hint">로컬 Ollama 서버를 사용합니다 (llama3.1:8b). URL을 비워두면 기본값(http://localhost:11434)을 사용합니다.</div>
+        <div class="input-row">
+          <input type="text" id="keyOllama" placeholder="http://localhost:11434 (기본값, 비워도 됨)">
+        </div>
+      </div>
     </div>
-    <!-- Claude / Groq 저장 버튼 — 2열 그리드 바로 아래 우측 정렬 -->
+    <!-- 저장 버튼 — 2열 그리드 바로 아래 우측 정렬 -->
     <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:10px; margin-bottom:4px;">
       <div class="save-feedback" id="saveFeedback" style="margin:0;">✓ 저장되었습니다.</div>
       <button class="btn-primary" id="saveApiKeysBtn" onclick="saveApiKeys()">
@@ -705,7 +717,7 @@
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
           <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
         </svg>
-        Claude · Groq 키 저장
+        API 키 저장
       </button>
     </div>
 
@@ -1092,6 +1104,7 @@ const PROVIDERS = {
   claude:  { label: 'Claude',                  color: '#5B21B6' },
   groq:    { label: 'Groq',                    color: '#7C3AED' },
   bedrock: { label: 'Bedrock (Claude Sonnet)', color: '#A78BFA' },
+  ollama:  { label: 'Ollama (llama3.1:8b)',    color: '#059669' },
 };
 /** 제공사 표시명을 반환한다. 없으면 키 그대로 반환.
  * @param {string} key - 제공사 식별자
@@ -3659,17 +3672,17 @@ function showApiKeyError(provider) {
 async function loadApiKeys() {
   const res = await fetch('/api/settings');
   const data = await res.json();
-  ['claude', 'groq', 'bedrock'].forEach(p => {
+  ['claude', 'groq', 'bedrock', 'ollama'].forEach(p => {
     const cap = p.charAt(0).toUpperCase() + p.slice(1);
     const input = document.getElementById('key' + cap);
     const badge = document.getElementById('badge' + cap);
     if (!input) return;
     if (data[p]) {
-      input.value = MASKED;
+      input.value = p === 'ollama' ? data[p] : MASKED;
       badge.innerHTML = '<span class="badge badge-valid">사용가능</span>';
     } else {
       input.value = '';
-      badge.innerHTML = '';
+      badge.innerHTML = p === 'ollama' ? '<span class="badge badge-valid">사용가능 (기본값)</span>' : '';
     }
   });
   loadAwsCredentials();
@@ -3677,7 +3690,7 @@ async function loadApiKeys() {
 
 /** 입력값에 따라 유효성 검사 후 저장 또는 삭제를 수행하고 배지를 갱신한다. */
 async function saveApiKeys() {
-  const providers = ['claude', 'groq', 'bedrock'];
+  const providers = ['claude', 'groq', 'bedrock', 'ollama'];
   const btn = document.getElementById('saveApiKeysBtn');
   btn.disabled = true;
   btn.textContent = '검사 중...';
@@ -3694,6 +3707,13 @@ async function saveApiKeys() {
     if (!val.trim()) {
       toSave[p] = '';
       results[p] = 'deleted';
+      continue;
+    }
+
+    // ollama는 서버 URL이므로 API 검증 없이 바로 저장
+    if (p === 'ollama') {
+      toSave[p] = val;
+      results[p] = 'valid';
       continue;
     }
 
@@ -4338,7 +4358,7 @@ async function fetchByGuid() {
 
 // 페이지 로드 시 상태 조회 + 3초마다 폴링
 refreshPullStatus();
-_pullPolling = setInterval(refreshPullStatus, 3000);
+_pullPolling = setInterval(refreshPullStatus, 30_000);
 </script>
 
 <footer class="site-footer">

@@ -5,6 +5,7 @@ from collections.abc import Generator
 from ai.bedrock_client import BedrockClient
 from ai.claude_client import ClaudeClient
 from ai.groq_client import GroqClient
+from ai.ollama_client import OllamaClient
 from ai.prompts import (
     TRIAGE_SYSTEM_PROMPT, RCA_REPORT_SYSTEM_PROMPT,
     build_triage_prompt, build_rca_report_prompt,
@@ -42,6 +43,7 @@ class AIDispatcher:
             "claude": ClaudeClient,
             "groq": GroqClient,
             "bedrock": BedrockClient,
+            "ollama": OllamaClient,
         }
         if provider not in clients:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
@@ -84,8 +86,8 @@ class AIDispatcher:
                 )
             else:
                 client = BedrockClient(api_key)
-        elif provider in ("claude", "groq"):
-            clients = {"claude": ClaudeClient, "groq": GroqClient}
+        elif provider in ("claude", "groq", "ollama"):
+            clients = {"claude": ClaudeClient, "groq": GroqClient, "ollama": OllamaClient}
             client = clients[provider](api_key)
         else:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
@@ -164,6 +166,14 @@ class AIDispatcher:
             result = client_obj.fill_report(template_text, analysis_result, synthesis, type_id, similar_report)
             yield ("done", result)
 
+        elif provider == "ollama":
+            client_obj = OllamaClient(api_key)
+            raw = ""
+            for chunk in client_obj._post_stream([{"role": "user", "content": prompt}]):
+                raw += chunk
+                yield ("chunk", chunk)
+            yield ("done", raw.strip())
+
         else:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
@@ -195,8 +205,8 @@ class AIDispatcher:
                 secret=aws_credentials.get("secret_access_key") if aws_credentials else None,
                 token=aws_credentials.get("session_token") if aws_credentials else None,
             )
-        elif provider in ("claude", "groq"):
-            client_obj = {"claude": ClaudeClient, "groq": GroqClient}[provider](api_key)
+        elif provider in ("claude", "groq", "ollama"):
+            client_obj = {"claude": ClaudeClient, "groq": GroqClient, "ollama": OllamaClient}[provider](api_key)
         else:
             raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
@@ -375,5 +385,5 @@ class AIDispatcher:
             yield ("done", raw.strip())
 
         else:
-            # Bedrock: converse_stream 지원 (IAM 경로) / 네이티브 키는 비스트리밍 폴백
+            # Bedrock / Ollama: stream_with_system 구현체에 위임
             yield from client_obj.stream_with_system(system_prompt, user_prompt, use_tools=use_tools)
