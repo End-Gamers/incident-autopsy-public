@@ -1611,6 +1611,8 @@ async function loadAvailableProviders() {
 const uploadArea = document.getElementById('uploadArea');
 const fileInput  = document.getElementById('fileInput');
 
+// 드래그 앤 드롭 또는 파일 선택으로 지정된 파일 객체
+let _selectedFile = null;
 // 현재 입력 방식: null(미선택) | 'file' | 'guid'
 let _inputMode = null;
 
@@ -1663,6 +1665,7 @@ fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleLogFi
  * @param {File} file - 선택된 로그 파일 객체
  */
 function handleLogFile(file) {
+  _selectedFile = file;
   uploadArea.classList.add('has-file');
   document.getElementById('uploadText').innerHTML =
     `<div class="file-selected">✓ 파일 선택됨</div>`;
@@ -1689,6 +1692,7 @@ function handleLogFile(file) {
 
 /** 파일 선택을 초기화하고 미리보기를 숨긴다. */
 function clearFile() {
+  _selectedFile = null;
   fileInput.value = '';
   uploadArea.classList.remove('has-file');
   document.getElementById('uploadText').innerHTML =
@@ -1888,7 +1892,7 @@ async function runAnalyze() {
     const label = tag ? `${tag}(${_lokiGuid})` : `loki(${_lokiGuid})`;
     file = new File([_lokiLogText], `${label}.txt`, { type: 'text/plain' });
   } else {
-    file = fileInput.files[0];
+    file = _selectedFile || fileInput.files[0];
   }
   if (!file || !provider) return;
 

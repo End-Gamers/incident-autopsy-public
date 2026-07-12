@@ -860,14 +860,12 @@ async def create_report_type(
     ai_provider: str = Form(...),
     aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
-    """보고서 양식 파일을 업로드하여 보고서 타입을 즉시 등록한다.
-    양식 분석(AI 호출)은 생략하고 빈 분석값으로 저장한다.
-    세부 분석은 완료 보고서 업로드 시 종합 분석을 통해 점진적으로 누적된다.
+    """보고서 양식 파일을 업로드하고 AI로 분석하여 보고서 타입을 등록한다.
 
     Args:
         name: 보고서 타입명
         file: 빈 양식 파일 (.md, .txt, .docx)
-        ai_provider: AI 제공사 식별자 (현재 미사용, 호환성 유지용)
+        ai_provider: AI 제공사 식별자
     """
     name = name.strip()
     if not name:
@@ -875,17 +873,38 @@ async def create_report_type(
     if db.get_type_name_exists(name):
         raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
 
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key and ai_provider != "ollama":
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
     file_bytes = await file.read()
     ext = os.path.splitext(file.filename)[1].lower()
     file_mime = MIME_MAP.get(ext, "application/octet-stream")
 
     try:
-        report_parser.parse(file_bytes, file.filename)
+        template_text = report_parser.parse(file_bytes, file.filename)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # AI 분석 없이 즉시 등록 — 빈 분석값으로 저장
-    analysis = {"is_blank_form": True, "purpose": "", "requirements": [], "notes": ""}
+    try:
+        analysis = await run_in_threadpool(
+            report_type_analyzer.analyze_template,
+            template_text, ai_provider, api_key,
+            aws_credentials=aws_credentials,
+        )
+    except Exception:
+        analysis = {"is_blank_form": True, "purpose": "", "requirements": [], "notes": "분석 실패"}
 
     type_id, _ = db.create_report_type_with_template(
         name, file_bytes, file_mime, file.filename, analysis
