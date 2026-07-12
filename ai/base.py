@@ -74,6 +74,16 @@ def extract_json(raw: str) -> dict:
         except json.JSONDecodeError:
             pass
 
+    # 5단계: json_repair — \~ 등 비표준 이스케이프를 포함한 LLM 출력 자동 보정
+    try:
+        from json_repair import repair_json
+        candidate = raw[raw.find("{"):raw.rfind("}") + 1] if raw.find("{") != -1 else raw
+        repaired = json.loads(repair_json(candidate))
+        if isinstance(repaired, dict) and repaired:
+            return repaired
+    except Exception:
+        pass
+
     # 최종 폴백: cause에 원본 텍스트를 담아 반환
     return {"cause": raw, "evidence": "", "impact": "", "recommendation": ""}
 

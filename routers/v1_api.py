@@ -184,7 +184,7 @@ async def analyze(
         if aws_credentials
         else settings_service.get_api_key(ai_provider)
     )
-    if not api_key:
+    if not api_key and ai_provider != "ollama":
         raise HTTPException(
             status_code=400,
             detail="선택한 AI의 API 키가 등록되지 않았습니다. 관리 탭에서 키를 등록하세요.",
@@ -262,7 +262,7 @@ async def analyze_stream(
         if aws_credentials
         else settings_service.get_api_key(ai_provider)
     )
-    if not api_key:
+    if not api_key and ai_provider != "ollama":
         raise HTTPException(
             status_code=400,
             detail="선택한 AI의 API 키가 등록되지 않았습니다. 관리 탭에서 키를 등록하세요.",
@@ -458,10 +458,14 @@ def generate_report(
         report_id: 장애 이력 UUID
         body: report_type_id
     """
-    incident = db.get_incident(report_id)
+    logger.info("[reports/generated] 보고서 생성: %s", body)
+
+# 이력 조회
+    incident = db.get_incident(report_id) 
     if not incident:
         raise HTTPException(status_code=404, detail="이력을 찾을 수 없습니다.")
 
+# 양식 조회
     report_type = db.get_report_type(body.report_type_id)
     if not report_type:
         raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
@@ -483,11 +487,12 @@ def generate_report(
         else settings_service.get_api_key(ai_provider)
     ) if ai_provider else None
 
-    # 종합 분석 조회 — 보고서 작성 지침·공통 패턴·핵심 항목 기준으로 활용
+# 종합 분석 조회 — 보고서 작성 지침·공통 패턴·핵심 항목 기준으로 활용
     synthesis_list = db.get_synthesis_history(body.report_type_id)
     synthesis = synthesis_list[0]["content"] if synthesis_list else None
 
-    # 양식 파일 기반 생성 시 실제 파일 바이트를 파싱해서 사용
+
+# 양식 파일 기반 생성 시 실제 파일 바이트를 파싱해서 사용
     if body.use_template_file:
         tpl_data = db.get_template_bytes(body.report_type_id)
         if not tpl_data:
@@ -577,11 +582,15 @@ async def generate_report_stream(
     import asyncio
     import concurrent.futures
 
+    logger.info("[reports/generated/stream] 보고서 생성: %s", body)
+
     incident = db.get_incident(report_id)
     if not incident:
         raise HTTPException(status_code=404, detail="이력을 찾을 수 없습니다.")
 
     report_type = db.get_report_type(body.report_type_id)
+    logger.info("[reports/generated/stream] report_type: %s", report_type)
+
     if not report_type:
         raise HTTPException(status_code=404, detail="보고서 타입을 찾을 수 없습니다.")
 
@@ -851,14 +860,12 @@ async def create_report_type(
     ai_provider: str = Form(...),
     aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
-    """보고서 양식 파일을 업로드하여 보고서 타입을 즉시 등록한다.
-    양식 분석(AI 호출)은 생략하고 빈 분석값으로 저장한다.
-    세부 분석은 완료 보고서 업로드 시 종합 분석을 통해 점진적으로 누적된다.
+    """보고서 양식 파일을 업로드하고 AI로 분석하여 보고서 타입을 등록한다.
 
     Args:
         name: 보고서 타입명
         file: 빈 양식 파일 (.md, .txt, .docx)
-        ai_provider: AI 제공사 식별자 (현재 미사용, 호환성 유지용)
+        ai_provider: AI 제공사 식별자
     """
     name = name.strip()
     if not name:
@@ -866,17 +873,38 @@ async def create_report_type(
     if db.get_type_name_exists(name):
         raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
 
+    aws_credentials = None
+    if ai_provider == "bedrock" and aws_cred:
+        try:
+            aws_credentials = aws_cred_service.decrypt(aws_cred)
+        except Exception:
+            pass
+
+    api_key = (
+        aws_credentials["access_key_id"]
+        if aws_credentials
+        else settings_service.get_api_key(ai_provider)
+    )
+    if not api_key and ai_provider != "ollama":
+        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+
     file_bytes = await file.read()
     ext = os.path.splitext(file.filename)[1].lower()
     file_mime = MIME_MAP.get(ext, "application/octet-stream")
 
     try:
-        report_parser.parse(file_bytes, file.filename)
+        template_text = report_parser.parse(file_bytes, file.filename)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # AI 분석 없이 즉시 등록 — 빈 분석값으로 저장
-    analysis = {"is_blank_form": True, "purpose": "", "requirements": [], "notes": ""}
+    try:
+        analysis = await run_in_threadpool(
+            report_type_analyzer.analyze_template,
+            template_text, ai_provider, api_key,
+            aws_credentials=aws_credentials,
+        )
+    except Exception:
+        analysis = {"is_blank_form": True, "purpose": "", "requirements": [], "notes": "분석 실패"}
 
     type_id, _ = db.create_report_type_with_template(
         name, file_bytes, file_mime, file.filename, analysis
@@ -993,7 +1021,7 @@ async def create_completed_report(
         if aws_credentials
         else settings_service.get_api_key(ai_provider)
     )
-    if not api_key:
+    if not api_key and ai_provider != "ollama":
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
     file_bytes = await file.read()
@@ -1019,7 +1047,7 @@ async def create_completed_report(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail={
-            "message": "완료 보고서 분析 중 오류가 발생했습니다.",
+            "message": "완료 보고서 분석 중 오류가 발생했습니다.",
             "error_type": type(e).__name__,
             "error": str(e),
         })
@@ -1102,7 +1130,7 @@ def synthesize_completed_report(
         if aws_credentials
         else settings_service.get_api_key(ai_provider)
     )
-    if not api_key:
+    if not api_key and ai_provider != "ollama":
         raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
 
     type_id = report["type_id"]
@@ -1128,14 +1156,14 @@ def synthesize_completed_report(
     except Exception as e:
         import traceback; traceback.print_exc()
         raise HTTPException(status_code=500, detail={
-            "message": "종합 분析 중 오류가 발생했습니다.",
+            "message": "종합 분석 중 오류가 발생했습니다.",
             "error_type": type(e).__name__,
             "error": str(e),
         })
     _elapsed_synth = round(time.monotonic() - _t0, 1)
 
-    if synthesis.get("summary") == "종합 분析 실패":
-        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분析을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
+    if synthesis.get("summary") == "종합 분석 실패":
+        raise HTTPException(status_code=500, detail="AI가 유효한 종합 분석을 반환하지 못했습니다. 잠시 후 다시 시도해주세요.")
 
     db.create_synthesis(type_id, synthesis, elapsed_seconds=_elapsed_synth)
     db.mark_completed_report_synthesized(report_id)
