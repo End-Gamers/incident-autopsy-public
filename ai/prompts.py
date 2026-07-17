@@ -22,15 +22,15 @@ TOOL_SYSTEM_PROMPT = """\
 - LOW: 경미한 오류, 성능 저하
 
 [Tool Use 지침]
-- 로그에서 X로 시작하는 6자리 직원 ID(예: X026001)가 발견되면 lookup_employee를 호출하세요.
-- TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 발견되면 lookup_transaction_code를 호출하세요.
-- lhs 숫자 형태 도메인 ID(예: lhs1)가 발견되면 lookup_domain을 호출하세요.
+- 로그에서 X로 시작하는 7자리 직원 ID(예: X026001)가 발견되면 lookup_employee를 호출하세요.
+- 10자리 거래코드(예, [ACCT010001], [SETL010002], [NOTI010001] 등) 가 발견되면 lookup_transaction_code를 호출하세요.
+- 영문과 숫자 형태의 도메인 ID(예: CO01, PK01, SETL)가 보이면 lookup_domain을 호출하세요.
 - 조회 결과는 title, cause, evidence, affected_components, impact 분석에 반영하세요."""
 
 # llama 계열 모델이 Tool Use를 건너뛰는 경향을 방지하기 위한 명시적 지침 (Groq 전용)
 _GROQ_TOOL_HINT = """
 ⚠️ 분석 전 반드시 확인하세요:
-- X로 시작하는 6자리 직원 ID(예: X026001)가 있으면 lookup_employee 도구를 즉시 호출하세요.
+- X로 시작하는 7자리 직원 ID(예: X026001)가 있으면 lookup_employee 도구를 즉시 호출하세요.
 - TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 있으면 lookup_transaction_code 도구를 즉시 호출하세요.
 - lhs 숫자 형태 도메인 ID(예: lhs1)가 있으면 lookup_domain 도구를 즉시 호출하세요.
 도구 조회 없이 JSON을 바로 반환하지 마세요.
@@ -75,11 +75,11 @@ TRIAGE_SYSTEM_PROMPT = """\
 - HIGH: 주요 기능 장애, 다수 사용자 영향
 - MEDIUM: 일부 기능 장애, 제한적 영향
 - LOW: 경미한 오류, 성능 저하
-
-[Tool Use 지침]
-- X로 시작하는 6자리 직원 ID(예: X026001)가 발견되면 lookup_employee를 호출하세요.
-- TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 발견되면 lookup_transaction_code를 호출하세요.
-- lhs 숫자 형태 도메인 ID(예: lhs1)가 발견되면 lookup_domain을 호출하세요."""
+"""
+# [Tool Use 지침]
+# - 로그에서 X로 시작하는 7자리 직원 ID(예: X026001)가 발견되면 lookup_employee를 호출하세요.
+# - 10자리 거래코드(예, [ACCT010001], [SETL010002], [NOTI010001] 등) 가 발견되면 lookup_transaction_code를 호출하세요.
+# - 영문과 숫자 형태의 도메인 ID(예: CO01, PK01, SETL)가 보이면 lookup_domain을 호출하세요.
 
 TRIAGE_JSON_SCHEMA = """\
 {

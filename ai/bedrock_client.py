@@ -19,7 +19,7 @@ _TOOL_CONFIG = {
                 "name": "lookup_employee",
                 "description": (
                     "직원 ID로 직원 이름, 부서, 역할 정보를 조회합니다. "
-                    "로그에서 X로 시작하는 6자리 직원 ID(예: X026001)가 보이면 호출하세요."
+                    "로그에서 X로 시작하는 7자리 직원 ID(예: X026001)가 보이면 호출하세요."
                 ),
                 "inputSchema": {
                     "json": {
@@ -36,14 +36,14 @@ _TOOL_CONFIG = {
             "toolSpec": {
                 "name": "lookup_transaction_code",
                 "description": (
-                    "거래코드로 거래명, 시스템, 중요도를 조회합니다. "
-                    "TXN_ 접두사 거래코드(예: TXN_TRANSFER)가 보이면 호출하세요."
+                    "거래코드로 거래명·엔드포인트·담당자·시스템·중요도를 조회합니다. "
+                    "10자리 영문과 숫자 형태의 거래코드(예: CUST010001)가 보이면 호출하세요."
                 ),
                 "inputSchema": {
                     "json": {
                         "type": "object",
                         "properties": {
-                            "code": {"type": "string", "description": "거래코드 (예: TXN_TRANSFER)"}
+                            "code": {"type": "string", "description": "거래코드 (예: CUST010001)"}
                         },
                         "required": ["code"],
                     }
@@ -55,13 +55,13 @@ _TOOL_CONFIG = {
                 "name": "lookup_domain",
                 "description": (
                     "도메인 ID로 도메인명, 담당팀, 주요 기능을 조회합니다. "
-                    "lhs 숫자 형태의 도메인 ID(예: lhs1, lhs2)가 보이면 호출하세요."
+                    "영문과 숫자 형태의 도메인 ID(예: CO01, PK01, SETL)가 보이면 호출하세요."
                 ),
                 "inputSchema": {
                     "json": {
                         "type": "object",
                         "properties": {
-                            "domain_id": {"type": "string", "description": "도메인 ID (예: lhs1)"}
+                            "domain_id": {"type": "string", "description": "도메인 ID (예: CO01)"}
                         },
                         "required": ["domain_id"],
                     }
