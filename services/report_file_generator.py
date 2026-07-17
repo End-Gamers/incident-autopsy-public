@@ -7,8 +7,8 @@ import re
 # 표 행에서 날짜·시간 포맷 플레이스홀더 패턴 (AI가 재생성하는 원본 포맷 문자열)
 _CELL_PLACEHOLDER_RE = re.compile(r"'YY\.MM\.DD\.|hh:mm\.")
 
-# KB 폰트 경로 (프로젝트 루트 기준)
-_FONT_DIR = pathlib.Path(__file__).parent.parent
+# KB 폰트 경로 (프로젝트 루트의 fonts 디렉토리 기준)
+_FONT_DIR = pathlib.Path(__file__).parent.parent / "fonts"
 _KBFG_LIGHT = str(_FONT_DIR / "KBFGText-Light.otf")
 _KBFG_MEDIUM = str(_FONT_DIR / "KBFGText-Medium.otf")
 _KBFG_NAME = "KBFGText"

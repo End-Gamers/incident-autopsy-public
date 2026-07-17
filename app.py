@@ -99,7 +99,7 @@ app.include_router(chat_router.router)
 def chat_page():
     """채팅 페이지를 반환한다."""
     return FileResponse(
-        "chat.html",
+        "static/chat.html",
         headers={"Cache-Control": "no-store"},
     )
 
