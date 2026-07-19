@@ -444,6 +444,7 @@ def _sync_bedrock_stream(messages: list[dict], api_key: str, secret: str = "", t
 
     bc = BedrockClient(api_key, secret, token)
     model_id = "us.anthropic.claude-sonnet-4-6"
+    # anthropic.claude-sonnet-5
 
     for _ in range(15):
         request_body = json.dumps({

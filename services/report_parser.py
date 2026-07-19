@@ -56,7 +56,10 @@ class ReportParser:
         for element in doc.element.body:
             tag = element.tag.split("}")[-1] if "}" in element.tag else element.tag
             if tag == "p":
-                texts.append(Paragraph(element, doc).text)
+                # 단락 안에 소프트 줄바꿈(<w:br/>)이 있으면 .text가 개행 문자를 포함할 수 있다.
+                # 이 파서가 반환하는 각 원소는 "한 줄"이라는 게 호출부(예: report_type_analyzer_new.py의
+                # 플레이스홀더 문자열 검색)의 전제이므로, 개행은 공백으로 치환해 이 전제를 지킨다.
+                texts.append(Paragraph(element, doc).text.replace("\n", " "))
             elif tag == "tbl":
                 # 표 행을 ||| 구분 한 줄로 출력 — ReportFileGenerator와 동일 포맷 유지
                 # 전체 셀을 미리 수집하여 _Cell GC로 인한 id() 재사용 방지
@@ -70,7 +73,12 @@ class ReportParser:
                         if cid in seen:
                             continue
                         seen.add(cid)
-                        row_texts.append(" ".join(p.text for p in cell.paragraphs).strip())
+                        # 셀 안에 소프트 줄바꿈이나 여러 단락이 있어도 "이 셀 = 한 조각"을
+                        # 유지해야 "|||" 구분이 깨지지 않는다 (개행이 남으면 이 행 전체가
+                        # 여러 줄로 쪼개져, 뒤 셀들의 "|||" 구분자가 별개의 줄로 떨어져 나가
+                        # 표 열 순서를 알 수 없게 되는 문제가 실측으로 확인됐다).
+                        cell_text = " ".join(p.text for p in cell.paragraphs).replace("\n", " ")
+                        row_texts.append(" ".join(cell_text.split()))
                     texts.append("|||".join(row_texts))
         return texts
 

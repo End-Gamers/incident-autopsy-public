@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>보고서 양식 관리 (New) — Incident Autopsy</title>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: Pretendard, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+    }
+
+    /* ── 헤더 ── */
+    .rm-header {
+      flex-shrink: 0; display: flex; align-items: center; gap: 12px;
+      padding: 0 20px; height: 56px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .header-back {
+      display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;
+      color: var(--text-muted); text-decoration: none; padding: 6px 10px;
+      border-radius: 7px; border: 1px solid var(--border); transition: background .15s;
+    }
+    .header-back:hover { background: var(--surface-raised, #F2F2F6); }
+    .header-title { font-size: 15px; font-weight: 700; flex: 1; }
+
+    /* ── 레이아웃: 좌측 타입 목록 + 우측 마법사 ── */
+    .rm-body { flex: 1; display: flex; overflow: hidden; min-height: 0; }
+
+    .rm-sidebar {
+      width: 260px; flex-shrink: 0; border-right: 1px solid var(--border);
+      background: var(--surface); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .rm-sidebar-head { padding: 16px 16px 8px; }
+    .rm-new-type-btn { width: 100%; }
+    .rm-type-list { flex: 1; overflow-y: auto; padding: 4px 8px 16px; }
+    .rm-type-item {
+      padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+      color: var(--text); margin-bottom: 2px; transition: background .12s;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .rm-type-item:hover { background: var(--surface-raised, #F2F2F6); }
+    .rm-type-item.active { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
+    .rm-type-empty { padding: 20px 16px; font-size: 12px; color: var(--text-muted); text-align: center; }
+
+    .rm-main { flex: 1; overflow-y: auto; padding: 28px 32px; }
+    .rm-main-inner { max-width: 760px; margin: 0 auto; }
+
+    /* ── 스텝 인디케이터 ── */
+    .rm-steps { display: flex; align-items: center; margin-bottom: 24px; }
+    .rm-step {
+      display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600;
+      color: var(--text-muted); cursor: pointer; padding: 6px 4px;
+    }
+    .rm-step.active { color: var(--accent); }
+    .rm-step.done { color: var(--green, #1a9e5c); }
+    .rm-step.disabled { cursor: not-allowed; opacity: .5; }
+    .rm-step-num {
+      width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-size: 12px; border: 1.5px solid currentColor; flex-shrink: 0;
+    }
+    .rm-step-sep { flex: 1; height: 1px; background: var(--border); margin: 0 12px; max-width: 60px; }
+
+    /* ── 헤더 데이터 계약 버튼/팝오버 ── */
+    .header-guide-wrap { position: relative; }
+    .rm-guide-popover {
+      display: none;
+      position: absolute; top: calc(100% + 8px); right: 0;
+      width: 460px; max-height: 70vh; overflow-y: auto;
+      padding: 18px 20px; z-index: 20; font-size: 12.5px;
+    }
+    .rm-guide-popover.open { display: block; }
+    .rm-guide-section-title { font-size: 13px; font-weight: 700; margin: 18px 0 8px; }
+    .rm-guide-section-title:first-child { margin-top: 0; }
+    .rm-guide-note {
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--text-muted); line-height: 1.6;
+    }
+
+    .rm-empty-state {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100%; color: var(--text-muted); font-size: 13px; gap: 8px; text-align: center;
+    }
+
+    .rm-field-row { margin-bottom: 14px; }
+    .rm-label { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; display: block; }
+
+    .rm-req-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .rm-req-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 12.5px;
+    }
+    .rm-req-field { font-weight: 700; margin-bottom: 2px; }
+    .rm-req-desc { color: var(--text-muted); }
+
+    .rm-cr-list { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+    .rm-cr-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      display: flex; align-items: center; gap: 10px; font-size: 12.5px;
+    }
+    .rm-cr-item .filename { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rm-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; flex-shrink: 0;
+    }
+    .rm-badge.ok { background: var(--green-dim, #e5f5ec); color: var(--green, #1a9e5c); }
+    .rm-badge.warn { background: #fdeaea; color: #c0392b; }
+    .rm-badge.done { background: var(--accent-dim); color: var(--accent); }
+
+    .rm-synth-block { margin-top: 8px; }
+    .rm-synth-section { margin-bottom: 16px; }
+    .rm-synth-section h4 { font-size: 12.5px; margin: 0 0 6px; }
+    .rm-synth-section .body-text { font-size: 12.5px; color: var(--text-muted); line-height: 1.7; white-space: pre-wrap; }
+
+    .rm-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .rm-error-msg { color: #c0392b; font-size: 12.5px; margin-top: 8px; }
+    .rm-loading { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header class="rm-header">
+    <a href="/app" class="header-back">← 뒤로</a>
+    <div class="header-title">보고서 양식 관리 (New)</div>
+    <div class="header-guide-wrap">
+      <button class="btn-secondary" onclick="toggleGuidePanel()">📋 분석 데이터</button>
+      <div class="card rm-guide-popover" id="guidePopover"></div>
+    </div>
+  </header>
+
+  <div class="rm-body">
+    <aside class="rm-sidebar">
+      <div class="rm-sidebar-head">
+        <button class="btn-primary rm-new-type-btn" onclick="startNewType()">+ 새 타입 등록</button>
+      </div>
+      <div class="rm-type-list" id="typeList"></div>
+    </aside>
+
+    <main class="rm-main"><div class="rm-main-inner" id="rmMain"></div></main>
+  </div>
+
+  <script>
+    /** 데이터 계약 — AI가 보고서 항목을 채울 때 참조 가능한 정보 전체 (docs/REPORT_MANAGEMENT_NEW_DESIGN.md 참고) */
+    const DATA_CONTRACT_HTML = `
+      <div class="rm-actions" style="margin:0 0 14px;">
+        <a class="btn-secondary" style="text-decoration:none;" href="/api/report-management-new/sample-template?format=md">📄 MD 템플릿 다운로드</a>
+        <a class="btn-secondary" style="text-decoration:none;" href="/api/report-management-new/sample-template?format=docx">📝 DOCX 템플릿 다운로드</a>
+      </div>
+      <div class="rm-guide-section-title">analysis_result — 로그 분석 결과</div>
+      <div class="rm-req-list">
+        <div class="rm-req-item"><div class="rm-req-field">severity</div><div class="rm-req-desc">심각도 (CRITICAL / HIGH / MEDIUM / LOW)</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">error_type</div><div class="rm-req-desc">오류 유형 분류</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">title</div><div class="rm-req-desc">장애를 한 줄로 설명하는 제목</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">incident_time</div><div class="rm-req-desc">장애 발생 추정 시각</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">error_location</div><div class="rm-req-desc">오류 발생 위치 (클래스·메서드·서버명 등)</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">summary</div><div class="rm-req-desc">비기술적 이해관계자를 위한 요약</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">cause</div><div class="rm-req-desc">기술적 근본 원인</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">evidence</div><div class="rm-req-desc">원인 추정 근거 (로그 인용)</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">affected_components[]</div><div class="rm-req-desc">영향받은 서비스·컴포넌트 목록</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">impact</div><div class="rm-req-desc">영향 범위</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">priority_actions[]</div><div class="rm-req-desc">즉시 조치 사항 목록</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">recommendation</div><div class="rm-req-desc">재발 방지 권고사항</div></div>
+      </div>
+
+      <div class="rm-guide-section-title">rag_context[] — 유사 과거 장애 사례</div>
+      <div class="rm-req-list">
+        <div class="rm-req-item"><div class="rm-req-field">title / cause / resolution</div><div class="rm-req-desc">과거 사례의 제목·원인·조치 내용</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">severity / created_at / resolved_at</div><div class="rm-req-desc">과거 사례의 심각도·발생·조치완료 시각</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">guide_links[]</div><div class="rm-req-desc">참고 문서 링크 목록</div></div>
+      </div>
+
+      <div class="rm-guide-section-title">기타</div>
+      <div class="rm-req-list">
+        <div class="rm-req-item"><div class="rm-req-field">server_metrics</div><div class="rm-req-desc">CPU·메모리·디스크 사용률 등 서버 지표</div></div>
+        <div class="rm-req-item"><div class="rm-req-field">log_filename / ai_provider / created_at</div><div class="rm-req-desc">로그 파일명 · 분석에 사용된 AI · 분석 생성 시각</div></div>
+      </div>
+
+      <div class="rm-guide-note">
+        이 목록 밖의 정보는 AI가 만들어낼 수 없습니다. 양식에 이 데이터로 채울 수 없는 항목이 있다면
+        등록 후에도 공란으로 남게 됩니다.
+      </div>
+    `;
+
+    const PROVIDER_LABEL = { claude: 'Claude', groq: 'Groq', bedrock: 'AWS Bedrock' };
+
+    let _types = [];
+    let _currentTypeId = null;   // null이면 "새 타입 등록" 모드
+    let _currentStep = 1;        // 신규 등록 시 1단계부터 순서 강제
+    let _newTypeFile = null;
+    let _newTypeName = '';
+    let _availableProviders = [];
+
+    /** 공용 드래그앤드롭 컴포넌트 — 기존 구현이 3벌 중복(uploadArea/crUploadArea/typeUploadArea)으로
+     * 존재해 반복적으로 무반응 버그가 발생했던 문제를 하나의 함수로 통합해 방지한다.
+     * @param {HTMLElement} el - 드롭존 컨테이너 엘리먼트
+     * @param {HTMLInputElement} input - 숨겨진 file input
+     * @param {(file: File) => void} onFile - 파일 선택/드롭 시 호출할 콜백
+     */
+    function initDropZone(el, input, onFile) {
+      el.addEventListener('click', () => input.click());
+      el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-over'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', e => {
+        e.preventDefault(); el.classList.remove('drag-over');
+        if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
+      });
+      input.addEventListener('change', () => { if (input.files[0]) onFile(input.files[0]); });
+    }
+
+    function escHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    async function fetchJson(url, opts) {
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        let detail = res.statusText;
+        try { const j = await res.json(); detail = (j.detail && j.detail.message) || j.detail || detail; } catch {}
+        throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      }
+      return res.status === 204 ? null : res.json();
+    }
+
+    function providerSelectHtml(id) {
+      const opts = _availableProviders.map(p => `<option value="${p}">${PROVIDER_LABEL[p] || p}</option>`).join('');
+      return `<select id="${id}" class="rm-label" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);">${opts || '<option value="">등록된 AI 제공사가 없습니다</option>'}</select>`;
+    }
+
+    // ── 초기화 ──────────────────────────────────────────────────────────────
+
+    async function init() {
+      document.getElementById('guidePopover').innerHTML = DATA_CONTRACT_HTML;
+      document.addEventListener('click', e => {
+        const popover = document.getElementById('guidePopover');
+        if (popover.classList.contains('open') && !e.target.closest('.header-guide-wrap')) {
+          popover.classList.remove('open');
+        }
+      });
+      try { _availableProviders = await fetchJson('/api/available-providers'); } catch { _availableProviders = []; }
+      await loadTypeList();
+      if (_types.length) {
+        openType(_types[0].id);
+      } else {
+        startNewType();
+      }
+    }
+
+    async function loadTypeList() {
+      _types = await fetchJson('/api/report-management-new/types');
+      const list = document.getElementById('typeList');
+      if (!_types.length) {
+        list.innerHTML = '<div class="rm-type-empty">등록된 보고서 타입이 없습니다.<br>새 타입을 등록해보세요.</div>';
+        return;
+      }
+      list.innerHTML = _types.map(t => `
+        <div class="rm-type-item ${t.id === _currentTypeId ? 'active' : ''}" onclick="openType('${t.id}')">
+          ${escHtml(t.name)}
+        </div>
+      `).join('');
+    }
+
+    function startNewType() {
+      _currentTypeId = null;
+      _currentStep = 1;
+      _newTypeFile = null;
+      _newTypeName = '';
+      renderTypeListActive();
+      renderStep();
+    }
+
+    async function openType(typeId) {
+      _currentTypeId = typeId;
+      _currentStep = 1;
+      renderTypeListActive();
+      await renderStep();
+    }
+
+    function renderTypeListActive() {
+      document.querySelectorAll('.rm-type-item').forEach(el => el.classList.remove('active'));
+      loadTypeList();
+    }
+
+    function goStep(step) {
+      // 신규 타입 등록 중에는 순서를 강제 — 1단계(양식 등록)가 끝나기 전에는 2단계 이상 진입 불가
+      if (!_currentTypeId && step > 1) return;
+      _currentStep = step;
+      renderStep();
+    }
+
+    function stepsHtml() {
+      const isNew = !_currentTypeId;
+      const labels = ['양식 등록', '완료보고서 등록', '종합분석'];
+      return `
+        <div class="rm-steps">
+          ${labels.map((label, i) => {
+            const n = i + 1;
+            const state = n === _currentStep ? 'active' : (n < _currentStep ? 'done' : '');
+            const disabled = isNew && n > 1 ? 'disabled' : '';
+            return `
+              ${i > 0 ? '<div class="rm-step-sep"></div>' : ''}
+              <div class="rm-step ${state} ${disabled}" onclick="goStep(${n})">
+                <span class="rm-step-num">${n < _currentStep ? '✓' : n}</span>
+                <span>${label}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function toggleGuidePanel() {
+      document.getElementById('guidePopover').classList.toggle('open');
+    }
+
+    // ── 렌더링 라우팅 ──────────────────────────────────────────────────────
+
+    async function renderStep() {
+      const main = document.getElementById('rmMain');
+      if (_currentStep === 1) return renderStep1(main);
+      if (_currentStep === 2) return renderStep2(main);
+      if (_currentStep === 3) return renderStep3(main);
+    }
+
+    // ── 1단계: 양식 등록 ────────────────────────────────────────────────────
+
+    async function renderStep1(main) {
+      if (_currentTypeId) {
+        const detail = await fetchJson(`/api/report-management-new/types/${_currentTypeId}`);
+        main.innerHTML = `
+          ${stepsHtml()}
+          <div class="card">
+            <div class="card-title">${escHtml(detail.name)}</div>
+            <div class="rm-field-row">
+              <span class="rm-label">양식 파일</span>
+              <a href="/api/report-management-new/types/${_currentTypeId}/template/download">${escHtml(detail.template_filename)} 다운로드</a>
+            </div>
+            ${detail.purpose ? `<div class="rm-field-row"><span class="rm-label">목적</span><div style="font-size:12.5px;color:var(--text-muted)">${escHtml(detail.purpose)}</div></div>` : ''}
+            ${(() => {
+              const used = (detail.requirements || []).filter(r => r.used);
+              return `
+                <div class="rm-label">이 양식이 사용하는 데이터 계약 항목 (${used.length}개)</div>
+                <div class="rm-req-list">
+                  ${used.map(r => `
+                    <div class="rm-req-item">
+                      <div class="rm-req-field">${escHtml(r.label || r.field)} <span style="font-weight:400;color:var(--text-muted);">(${escHtml(r.field)})</span> ${r.is_table_cell ? '<span class="rm-badge ok">표 셀</span>' : ''}</div>
+                      <div class="rm-req-desc">${r.label_text ? `레이블: '${escHtml(r.label_text)}' · ` : ''}${escHtml(r.description)}</div>
+                    </div>
+                  `).join('') || '<div class="rm-type-empty">사용 중인 항목이 없습니다.</div>'}
+                </div>
+              `;
+            })()}
+            <div class="rm-actions">
+              <button class="btn-primary" onclick="goStep(2)">다음: 완료보고서 등록 →</button>
+              <button class="btn-secondary" onclick="renameType('${_currentTypeId}')">이름 변경</button>
+              <button class="btn-secondary" onclick="deleteType('${_currentTypeId}')">삭제</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 신규 등록 폼
+      main.innerHTML = `
+        ${stepsHtml()}
+        <div class="card">
+          <div class="card-title">새 보고서 양식 등록</div>
+          <div class="rm-field-row">
+            <span class="rm-label">타입명</span>
+            <input id="newTypeName" type="text" placeholder="예: IT 장애 보고서" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);" value="${escHtml(_newTypeName)}">
+          </div>
+          <div class="rm-field-row">
+            <span class="rm-label">양식 파일 (.docx / .txt / .md, 반드시 빈 양식)</span>
+            <div class="upload-area" id="typeDropZone">
+              <input type="file" id="typeFileInput" accept=".md,.txt,.docx">
+              <div class="upload-icon-wrap">📄</div>
+              <div class="upload-text" id="typeUploadText">
+                파일을 드래그하거나 <span class="upload-link">클릭하여 선택</span>
+              </div>
+            </div>
+          </div>
+          <div class="rm-field-row">
+            <span class="rm-label">AI 제공사</span>
+            ${providerSelectHtml('newTypeProvider')}
+          </div>
+          <div class="rm-actions">
+            <button class="btn-primary" id="submitTypeBtn" onclick="submitNewType()">양식 분석 및 등록</button>
+          </div>
+          <div id="step1Msg"></div>
+        </div>
+      `;
+
+      const zone = document.getElementById('typeDropZone');
+      const input = document.getElementById('typeFileInput');
+      initDropZone(zone, input, file => {
+        _newTypeFile = file;
+        zone.classList.add('has-file');
+        document.getElementById('typeUploadText').innerHTML = `<span class="file-selected">✓ ${escHtml(file.name)}</span>`;
+        if (!document.getElementById('newTypeName').value.trim()) {
+          document.getElementById('newTypeName').value = file.name.replace(/\.(docx|txt|md)$/i, '');
+        }
+      });
+    }
+
+    async function submitNewType() {
+      const name = document.getElementById('newTypeName').value.trim();
+      const provider = document.getElementById('newTypeProvider').value;
+      const msg = document.getElementById('step1Msg');
+      msg.innerHTML = '';
+      if (!name) { msg.innerHTML = '<div class="rm-error-msg">타입명을 입력해주세요.</div>'; return; }
+      if (!_newTypeFile) { msg.innerHTML = '<div class="rm-error-msg">양식 파일을 선택해주세요.</div>'; return; }
+      if (!provider) { msg.innerHTML = '<div class="rm-error-msg">등록된 AI 제공사가 없습니다. 설정에서 API 키를 등록해주세요.</div>'; return; }
+
+      const btn = document.getElementById('submitTypeBtn');
+      btn.disabled = true;
+      msg.innerHTML = '<div class="rm-loading">AI가 양식을 분석하는 중입니다...</div>';
+
+      const formData = new FormData();
+      formData.append('name', name);
+      formData.append('file', _newTypeFile);
+      formData.append('ai_provider', provider);
+
+      try {
+        const result = await fetchJson('/api/report-management-new/types', { method: 'POST', body: formData });
+        _currentTypeId = result.id;
+        _newTypeFile = null; _newTypeName = '';
+        await loadTypeList();
+        await renderStep1(document.getElementById('rmMain'));
+      } catch (e) {
+        btn.disabled = false;
+        msg.innerHTML = `<div class="rm-error-msg">${escHtml(e.message)}</div>`;
+      }
+    }
+
+    async function renameType(typeId) {
+      const name = prompt('새 타입명을 입력하세요.');
+      if (!name || !name.trim()) return;
+      try {
+        await fetchJson(`/api/report-management-new/types/${typeId}/name`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name.trim() }),
+        });
+        await loadTypeList();
+        await renderStep();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteType(typeId) {
+      if (!confirm('이 보고서 타입과 등록된 완료보고서·종합분석 이력이 모두 삭제됩니다. 계속할까요?')) return;
+      try {
+        await fetchJson(`/api/report-management-new/types/${typeId}`, { method: 'DELETE' });
+        _currentTypeId = null;
+        await loadTypeList();
+        if (_types.length) openType(_types[0].id); else startNewType();
+      } catch (e) { alert(e.message); }
+    }
+
+    // ── 2단계: 완료 보고서 등록 ─────────────────────────────────────────────
+
+    let _crFile = null;
+
+    async function renderStep2(main) {
+      if (!_currentTypeId) { goStep(1); return; }
+      const detail = await fetchJson(`/api/report-management-new/types/${_currentTypeId}`);
+      _crFile = null;
+
+      main.innerHTML = `
+        ${stepsHtml()}
+        <div class="card">
+          <div class="card-title">완료 보고서 등록 — ${escHtml(detail.name)}</div>
+          <div class="rm-label">등록된 완료 보고서 (${detail.completed_reports.length}건)</div>
+          <div class="rm-cr-list" id="crList">
+            ${detail.completed_reports.map(r => `
+              <div class="rm-cr-item">
+                <span class="filename">${escHtml(r.filename)}</span>
+                ${r.is_mismatched ? '<span class="rm-badge warn">타입 불일치</span>' : (r.is_synthesized ? '<span class="rm-badge done">종합분석 반영됨</span>' : '<span class="rm-badge ok">분석 완료</span>')}
+                <button class="btn-secondary" onclick="deleteCompletedReport('${r.id}')">삭제</button>
+              </div>
+            `).join('') || '<div class="rm-type-empty">등록된 완료 보고서가 없습니다.</div>'}
+          </div>
+
+          <div class="rm-field-row" style="margin-top:16px;">
+            <span class="rm-label">완료 보고서 파일 추가 (.docx / .txt / .md)</span>
+            <div class="upload-area-sm" id="crDropZone">
+              <input type="file" id="crFileInput" accept=".md,.txt,.docx">
+              <div id="crUploadText">파일을 드래그하거나 클릭하여 선택하세요</div>
+            </div>
+          </div>
+          <div class="rm-field-row">
+            <span class="rm-label">AI 제공사</span>
+            ${providerSelectHtml('crProvider')}
+          </div>
+          <div class="rm-actions">
+            <button class="btn-primary" id="submitCrBtn" onclick="submitCompletedReport()">등록 및 분석</button>
+          </div>
+          <div id="step2Msg"></div>
+
+          <div class="rm-actions" style="margin-top:24px;">
+            <button class="btn-secondary" onclick="goStep(1)">← 이전</button>
+            <button class="btn-primary" onclick="goStep(3)">다음: 종합분석 →</button>
+          </div>
+        </div>
+      `;
+
+      const zone = document.getElementById('crDropZone');
+      const input = document.getElementById('crFileInput');
+      initDropZone(zone, input, file => {
+        _crFile = file;
+        zone.classList.add('has-file');
+        document.getElementById('crUploadText').innerHTML = `<span class="file-selected">✓ ${escHtml(file.name)}</span>`;
+      });
+    }
+
+    async function submitCompletedReport() {
+      const provider = document.getElementById('crProvider').value;
+      const msg = document.getElementById('step2Msg');
+      msg.innerHTML = '';
+      if (!_crFile) { msg.innerHTML = '<div class="rm-error-msg">완료 보고서 파일을 선택해주세요.</div>'; return; }
+      if (!provider) { msg.innerHTML = '<div class="rm-error-msg">등록된 AI 제공사가 없습니다.</div>'; return; }
+
+      const btn = document.getElementById('submitCrBtn');
+      btn.disabled = true;
+      msg.innerHTML = '<div class="rm-loading">AI가 완료 보고서를 분석하는 중입니다...</div>';
+
+      const formData = new FormData();
+      formData.append('file', _crFile);
+      formData.append('ai_provider', provider);
+
+      try {
+        await fetchJson(`/api/report-management-new/types/${_currentTypeId}/completed-reports`, { method: 'POST', body: formData });
+        await renderStep2(document.getElementById('rmMain'));
+      } catch (e) {
+        btn.disabled = false;
+        msg.innerHTML = `<div class="rm-error-msg">${escHtml(e.message)}</div>`;
+      }
+    }
+
+    async function deleteCompletedReport(reportId) {
+      if (!confirm('이 완료 보고서를 삭제할까요?')) return;
+      try {
+        await fetchJson(`/api/report-management-new/completed-reports/${reportId}`, { method: 'DELETE' });
+        await renderStep2(document.getElementById('rmMain'));
+      } catch (e) { alert(e.message); }
+    }
+
+    // ── 3단계: 종합분석 ─────────────────────────────────────────────────────
+
+    async function renderStep3(main) {
+      if (!_currentTypeId) { goStep(1); return; }
+      const detail = await fetchJson(`/api/report-management-new/types/${_currentTypeId}`);
+      const pending = detail.completed_reports.filter(r => !r.is_mismatched && !r.is_synthesized);
+      const s = detail.synthesis_latest;
+
+      main.innerHTML = `
+        ${stepsHtml()}
+        <div class="card">
+          <div class="card-title">종합분석 — ${escHtml(detail.name)}</div>
+          <div class="rm-field-row">
+            <span class="rm-label">누적 종합분석 실행 횟수: ${detail.synthesis_count}건</span>
+          </div>
+
+          ${pending.length ? `
+            <div class="rm-field-row">
+              <span class="rm-label">AI 제공사</span>
+              ${providerSelectHtml('synthProvider')}
+            </div>
+            <div class="rm-field-row">
+              <span class="rm-label">종합분석 미반영 완료 보고서 (${pending.length}건)</span>
+              <div class="rm-cr-list">
+                ${pending.map(r => `
+                  <div class="rm-cr-item">
+                    <span class="filename">${escHtml(r.filename)}</span>
+                    <button class="btn-primary" onclick="runSynthesis('${r.id}')">이 보고서로 종합분석 실행</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : '<div class="rm-type-empty">종합분석에 반영할 새 완료 보고서가 없습니다.</div>'}
+
+          <div id="step3Msg"></div>
+
+          ${s ? `
+            <div class="rm-synth-block">
+              <div class="rm-label" style="margin-top:20px;">최신 종합분석 결과</div>
+              <div class="rm-synth-section">
+                <h4>요약</h4>
+                <div class="body-text">${escHtml(s.summary)}</div>
+              </div>
+              <div class="rm-synth-section">
+                <h4>공통 패턴</h4>
+                <div class="body-text">${escHtml(s.common_patterns)}</div>
+              </div>
+              <div class="rm-synth-section">
+                <h4>항목별 작성 스타일 (${(s.field_styles||[]).length}개)</h4>
+                <div class="rm-req-list">
+                  ${(s.field_styles||[]).map(f => `
+                    <div class="rm-req-item">
+                      <div class="rm-req-field">${escHtml(f.label || f.field)} <span style="font-weight:400;color:var(--text-muted);">(${escHtml(f.field)})</span></div>
+                      <div class="rm-req-desc">${escHtml(f.writing_rule)}</div>
+                    </div>
+                  `).join('') || '<div class="rm-type-empty">없음</div>'}
+                </div>
+              </div>
+              ${s.table_guide && s.table_guide.format_rule ? `
+                <div class="rm-synth-section">
+                  <h4>표 작성 가이드</h4>
+                  <div class="rm-req-list">
+                    <div class="rm-req-item">
+                      <div class="rm-req-field">열 구성·작성 방법</div>
+                      <div class="rm-req-desc">${escHtml(s.table_guide.format_rule)}</div>
+                    </div>
+                    <div class="rm-req-item">
+                      <div class="rm-req-field">행 확장 조건</div>
+                      <div class="rm-req-desc">${escHtml(s.table_guide.row_expansion_rule)}</div>
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
+              <div class="rm-actions">
+                <button class="btn-secondary" onclick="deleteSynthesis('${_currentTypeId}')">종합분석 이력 초기화</button>
+              </div>
+            </div>
+          ` : '<div class="rm-type-empty" style="margin-top:16px;">아직 실행된 종합분석이 없습니다.</div>'}
+
+          <div class="rm-actions" style="margin-top:24px;">
+            <button class="btn-secondary" onclick="goStep(2)">← 이전</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function runSynthesis(reportId) {
+      const provider = document.getElementById('synthProvider').value;
+      const msg = document.getElementById('step3Msg');
+      if (!provider) { msg.innerHTML = '<div class="rm-error-msg">등록된 AI 제공사가 없습니다.</div>'; return; }
+      msg.innerHTML = '<div class="rm-loading">종합분석을 실행하는 중입니다 (수십 초 소요될 수 있습니다)...</div>';
+      try {
+        await fetchJson(`/api/report-management-new/completed-reports/${reportId}/synthesize`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ai_provider: provider }),
+        });
+        await renderStep3(document.getElementById('rmMain'));
+      } catch (e) {
+        msg.innerHTML = `<div class="rm-error-msg">${escHtml(e.message)}</div>`;
+      }
+    }
+
+    async function deleteSynthesis(typeId) {
+      if (!confirm('종합분석 이력을 모두 삭제할까요? 완료 보고서의 반영 상태도 초기화됩니다.')) return;
+      try {
+        await fetchJson(`/api/report-management-new/types/${typeId}/synthesis`, { method: 'DELETE' });
+        await renderStep3(document.getElementById('rmMain'));
+      } catch (e) { alert(e.message); }
+    }
+
+    init();
+  </script>
+</body>
+</html>

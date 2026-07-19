@@ -26,6 +26,7 @@ from db.sqlite_repo import SQLiteRepo
 from routers import incident, report, rca, improvement, dashboard, resolution, pull as pull_router
 from routers import loki as loki_router
 from routers import chat as chat_router
+from routers import report_management_new as report_management_new_router
 from routers.v1_api import router as v1_router
 
 # ── 보안 미들웨어 ──────────────────────────────────────────────────────────────
@@ -93,6 +94,7 @@ app.include_router(dashboard.router)
 app.include_router(pull_router.router)
 app.include_router(loki_router.router)
 app.include_router(chat_router.router)
+app.include_router(report_management_new_router.router)
 
 
 @app.get("/chat")
@@ -100,6 +102,24 @@ def chat_page():
     """채팅 페이지를 반환한다."""
     return FileResponse(
         "static/chat.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/report-management-new")
+def report_management_new_page():
+    """보고서 양식 관리(신규) 페이지를 반환한다."""
+    return FileResponse(
+        "static/report_management_new.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/report-type-analyzer-test")
+def report_type_analyzer_test_page():
+    """보고서 생성(4~5단계) 검증용 테스트 페이지를 반환한다."""
+    return FileResponse(
+        "static/report_type_analyzer_test.html",
         headers={"Cache-Control": "no-store"},
     )
 

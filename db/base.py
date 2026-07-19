@@ -214,3 +214,203 @@ class BaseDBRepo(ABC):
         Returns:
             삭제 성공 여부
         """
+
+    # ── report_types_new (보고서 양식 관리 신규 구현) ──
+
+    @abstractmethod
+    def create_report_type_new(
+        self, name: str, filename: str, file_bytes: bytes, file_mime: str,
+        purpose: str, requirements: list, notes: str,
+    ) -> dict:
+        """보고서 양식(타입)을 등록하고 생성된 항목을 반환한다.
+
+        Args:
+            name: 보고서 타입명
+            filename: 양식 원본 파일명
+            file_bytes: 양식 원본 파일 바이트
+            file_mime: 양식 파일 MIME 타입
+            purpose: AI가 분석한 보고서 목적
+            requirements: AI가 추출한 항목 목록
+            notes: AI가 분석한 특이사항
+        Returns:
+            생성된 타입 딕셔너리 (파일 바이트 제외)
+        """
+
+    @abstractmethod
+    def get_report_type_name_exists_new(self, name: str, exclude_id: str = "") -> bool:
+        """보고서 타입명이 이미 존재하는지 확인한다.
+
+        Args:
+            name: 확인할 타입명
+            exclude_id: 검사에서 제외할 타입 UUID (수정 시 자기 자신 제외)
+        Returns:
+            존재 여부
+        """
+
+    @abstractmethod
+    def get_report_types_new(self) -> list:
+        """등록된 보고서 양식 목록을 최신순으로 반환한다 (파일 바이트 제외).
+
+        Returns:
+            타입 딕셔너리 리스트
+        """
+
+    @abstractmethod
+    def get_report_type_new(self, type_id: str) -> dict | None:
+        """특정 보고서 양식을 반환한다 (파일 바이트 제외).
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            타입 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def get_report_type_template_bytes_new(self, type_id: str) -> dict | None:
+        """보고서 양식의 원본 파일 바이트를 반환한다 (다운로드 전용).
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            {"filename", "file_bytes", "file_mime"} 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def update_report_type_name_new(self, type_id: str, name: str) -> dict | None:
+        """보고서 양식의 타입명을 수정한다.
+
+        Args:
+            type_id: 타입 UUID
+            name: 새 타입명
+        Returns:
+            수정된 타입 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def delete_report_type_new(self, type_id: str):
+        """보고서 양식과 연관된 완료 보고서·종합 분석 이력을 모두 삭제한다.
+
+        Args:
+            type_id: 타입 UUID
+        """
+
+    # ── completed_reports_new ──
+
+    @abstractmethod
+    def create_completed_report_new(
+        self, type_id: str, filename: str, file_bytes: bytes, file_mime: str,
+        analysis: dict, is_mismatched: bool, mismatch_reason: str,
+    ) -> dict:
+        """완료 보고서를 등록하고 생성된 항목을 반환한다.
+
+        Args:
+            type_id: 보고서 타입 UUID
+            filename: 완료 보고서 파일명
+            file_bytes: 완료 보고서 파일 바이트
+            file_mime: 완료 보고서 MIME 타입
+            analysis: AI 분석 결과 딕셔너리
+            is_mismatched: 양식과 타입 불일치 여부
+            mismatch_reason: 불일치 사유
+        Returns:
+            생성된 완료 보고서 딕셔너리 (파일 바이트 제외)
+        """
+
+    @abstractmethod
+    def get_completed_reports_new(self, type_id: str) -> list:
+        """보고서 타입의 완료 보고서 목록을 등록순으로 반환한다 (파일 바이트 제외).
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            완료 보고서 딕셔너리 리스트
+        """
+
+    @abstractmethod
+    def get_completed_report_new(self, report_id: str) -> dict | None:
+        """특정 완료 보고서를 반환한다 (파일 바이트 제외).
+
+        Args:
+            report_id: 완료 보고서 UUID
+        Returns:
+            완료 보고서 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def get_completed_report_bytes_new(self, report_id: str) -> dict | None:
+        """완료 보고서의 원본 파일 바이트를 반환한다 (다운로드 전용).
+
+        Args:
+            report_id: 완료 보고서 UUID
+        Returns:
+            {"filename", "file_bytes", "file_mime"} 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def delete_completed_report_new(self, report_id: str) -> bool:
+        """완료 보고서를 삭제한다.
+
+        Args:
+            report_id: 완료 보고서 UUID
+        Returns:
+            삭제 성공 여부
+        """
+
+    @abstractmethod
+    def get_non_mismatched_completed_reports_new_asc(self, type_id: str) -> list:
+        """양식과 일치하는 완료 보고서 목록을 등록순으로 반환한다 (종합 분석 대상).
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            완료 보고서 딕셔너리 리스트 (파일 바이트 제외)
+        """
+
+    @abstractmethod
+    def mark_completed_report_new_synthesized(self, report_id: str):
+        """완료 보고서를 종합 분석 반영 완료 상태로 표시한다.
+
+        Args:
+            report_id: 완료 보고서 UUID
+        """
+
+    # ── synthesis_history_new ──
+
+    @abstractmethod
+    def create_synthesis_new(self, type_id: str, content: dict, based_on_count: int) -> dict:
+        """종합 분석 결과를 이력에 누적 저장한다.
+
+        Args:
+            type_id: 타입 UUID
+            content: 종합 분석 결과 딕셔너리
+            based_on_count: 이 종합 분석이 반영한 누적 완료 보고서 건수
+        Returns:
+            생성된 종합 분석 딕셔너리
+        """
+
+    @abstractmethod
+    def get_synthesis_history_new(self, type_id: str) -> list:
+        """보고서 타입의 종합 분석 이력을 최신순으로 반환한다.
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            종합 분석 딕셔너리 리스트
+        """
+
+    @abstractmethod
+    def get_latest_synthesis_new(self, type_id: str) -> dict | None:
+        """보고서 타입의 최신 종합 분석 결과를 반환한다.
+
+        Args:
+            type_id: 타입 UUID
+        Returns:
+            종합 분석 딕셔너리 또는 None
+        """
+
+    @abstractmethod
+    def delete_synthesis_new(self, type_id: str):
+        """보고서 타입의 종합 분석 이력을 모두 삭제하고 완료 보고서의 반영 상태를 되돌린다.
+
+        Args:
+            type_id: 타입 UUID
+        """

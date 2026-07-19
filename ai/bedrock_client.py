@@ -438,7 +438,12 @@ class BedrockClient(BaseAIClient):
             AI가 채운 완성 보고서 텍스트
         """
         from ai.utils import build_fill_report_prompt
+        
+        
         prompt = build_fill_report_prompt(template_text, analysis_result, synthesis, type_id, similar_report)
+
+        logging.info(f"Bedrock fill_report prompt: {prompt}...")  # Log the first 200 characters of the prompt
+
         converse_kwargs = {
             "modelId": _MODEL_ID,
             "inferenceConfig": {"maxTokens": 4096},
