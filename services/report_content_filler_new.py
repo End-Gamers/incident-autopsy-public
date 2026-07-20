@@ -159,6 +159,47 @@ def _format_incident_meta(incident_meta: dict) -> str:
     return "\n".join(lines) if lines else "없음"
 
 
+def _deterministic_value_for_field(field_key: str, analysis_result: dict, incident_meta: dict) -> str:
+    """AI 호출 없이, analysis_result/incident_meta의 원본 값을 캐노니컬 필드 키에 맞춰 그대로 꺼낸다.
+
+    레거시 services/report_generator.py가 AI 연결 여부와 무관하게 str.format()으로 값을
+    직접 대입해 항상 보고서를 만들어내던 것과 동일한 역할이다 — 다만 대상이 레거시의 임의
+    필드가 아니라 23개 캐노니컬 필드(REPORT_BODY_FIELDS/RAG_CONTEXT_FIELDS/META_FIELDS) 전체다.
+
+    Args:
+        field_key: 캐노니컬 필드 키 (예: "title", "rag_context.title", "log_filename")
+        analysis_result: 인시던트 로그 분석 결과
+        incident_meta: 결정론적으로 이미 알고 있는 값 (log_filename/ai_provider/created_at/server_metrics/rag_context)
+    Returns:
+        치환할 값 문자열 (근거 없으면 _NO_DATA)
+    """
+    if field_key.startswith("rag_context."):
+        sub_key = field_key.split(".", 1)[1]
+        rag = incident_meta.get("rag_context") or []
+        first = rag[0] if rag and isinstance(rag[0], dict) else {}
+        if sub_key == "guide_links":
+            links = first.get("guide_links") or []
+            joined = ", ".join(f"{g.get('name', '')} ({g.get('url', '')})" for g in links if isinstance(g, dict))
+            return joined or _NO_DATA
+        value = first.get(sub_key)
+        return str(value) if value else _NO_DATA
+
+    if field_key in ("log_filename", "ai_provider", "created_at", "server_metrics"):
+        value = incident_meta.get(field_key)
+        return str(value) if value else _NO_DATA
+
+    value = (analysis_result or {}).get(field_key)
+    if isinstance(value, list):
+        if not value:
+            return _NO_DATA
+        # 레거시 report_generator.py의 목록 포맷 관례를 그대로 재사용
+        # (priority_actions는 번호 목록, 그 외 목록형 필드는 불릿)
+        if field_key == "priority_actions":
+            return "\n".join(f"{i + 1}. {v}" for i, v in enumerate(value))
+        return "\n".join(f"- {v}" for v in value)
+    return str(value) if value else _NO_DATA
+
+
 def _build_fill_prompt(
     type_name: str, plain: list, table_fields: list, field_styles_by_key: dict,
     has_synthesis: bool, analysis_result: dict, incident_meta: dict,
@@ -231,7 +272,7 @@ class ReportContentFillerNew:
             for f in (synthesis.get("field_styles") if synthesis else []) or []
             if isinstance(f, dict) and f.get("writing_rule")
         }
-        logger.info("plain=%s, table_fields=%s, field_styles_by_key=%s", plain, table_fields, field_styles_by_key)
+        # logger.info("plain=%s, table_fields=%s, field_styles_by_key=%s", plain, table_fields, field_styles_by_key)
 
         prompt = _build_fill_prompt(
             type_name, plain, table_fields, field_styles_by_key,
@@ -239,8 +280,7 @@ class ReportContentFillerNew:
         )
         # logger.info("[report_content_filler_new] fill_field_values_new prompt:\n%s", prompt)
 
-        fallback = {"field_values": [{"value": _NO_DATA} for _ in plain], "table_rows": []}
-        result = self._call_ai_tool(provider, api_key, prompt, fallback, aws_credentials=aws_credentials)
+        result = self._call_ai_tool(provider, api_key, prompt, aws_credentials=aws_credentials)
 
         # logger.info("[report_content_filler_new] fill_field_values_new result: %s", result)
 
@@ -263,19 +303,80 @@ class ReportContentFillerNew:
 
         return {"field_values": enriched_fv, "table_rows": result.get("table_rows", [])}
 
-    def _call_ai_tool(self, provider: str, api_key: str, prompt: str, fallback: dict, max_tokens: int = 8192, aws_credentials: dict | None = None) -> dict:
-        """AI에게 submit_field_values 호출을 강제해 구조화된 결과를 받는다. 실패 시 fallback 반환."""
-        try:
-            if provider == "claude":
-                return self._call_claude_tool(api_key, prompt, max_tokens)
-            if provider == "groq":
-                return self._call_groq_tool(api_key, prompt, max_tokens)
-            if provider == "bedrock":
-                return self._call_bedrock_tool(api_key, prompt, max_tokens, aws_credentials)
-            raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
-        except Exception as e:
-            logger.warning("[report_content_filler_new] AI tool 호출 실패 (provider=%s): %s", provider, e)
-            return fallback
+    def fill_field_values_deterministic(self, field_usage: list, analysis_result: dict, incident_meta: dict) -> dict:
+        """AI 호출 없이, analysis_result/incident_meta 원본 값을 캐노니컬 필드에 그대로 채운다.
+
+        레거시 services/report_generator.py가 AI 연결 여부와 무관하게 str.format() 대입만으로
+        항상 보고서를 만들어내던 것과 동일한 보장을 제공한다 — AI가 아예 연결되지 않았거나
+        호출이 실패했을 때의 최종 폴백. 스타일(날짜 포맷·문체 등)은 반영하지 않고 원본 값을
+        그대로 옮긴다는 점만 AI 경로(fill_field_values_new)와 다르다.
+
+        Args:
+            field_usage: 1단계 analyze_template_new 결과 (23개 캐노니컬 필드, 순서 고정)
+            analysis_result: 인시던트 로그 분석 결과
+            incident_meta: 결정론적으로 이미 알고 있는 값
+        Returns:
+            {"field_values": [...], "table_rows": [...]} — fill_field_values_new와 동일한 shape
+        """
+        plain = used_plain_fields(field_usage)
+        table_fields = used_table_fields(field_usage)
+
+        field_values = [
+            {
+                "field": f["field"], "label": f.get("label", ""), "label_text": f.get("label_text", ""),
+                "value": _deterministic_value_for_field(f["field"], analysis_result, incident_meta),
+            }
+            for f in plain
+        ]
+        table_rows = self._build_deterministic_table_rows(table_fields, analysis_result, incident_meta)
+        return {"field_values": field_values, "table_rows": table_rows}
+
+    @staticmethod
+    def _build_deterministic_table_rows(table_fields: list, analysis_result: dict, incident_meta: dict) -> list[list[str]]:
+        """표 셀 필드를 행별로 채운다.
+
+        리스트 값을 가진 필드(예: affected_components)의 최대 길이를 행 수로 삼고, 그 필드는
+        인덱스별 값을, 스칼라 값을 가진 필드(예: impact)는 모든 행에 동일한 값을 반복한다.
+        """
+        if not table_fields:
+            return []
+        analysis_result = analysis_result or {}
+
+        list_values: dict[str, list] = {}
+        row_count = 1
+        for f in table_fields:
+            raw = analysis_result.get(f["field"])
+            if isinstance(raw, list):
+                list_values[f["field"]] = raw
+                row_count = max(row_count, len(raw))
+
+        rows = []
+        for i in range(row_count):
+            row = []
+            for f in table_fields:
+                items = list_values.get(f["field"])
+                if items is not None:
+                    row.append(str(items[i]) if i < len(items) and items[i] else _NO_DATA)
+                else:
+                    row.append(_deterministic_value_for_field(f["field"], analysis_result, incident_meta))
+            rows.append(row)
+        return rows
+
+    def _call_ai_tool(self, provider: str, api_key: str, prompt: str, max_tokens: int = 8192, aws_credentials: dict | None = None) -> dict:
+        """AI에게 submit_field_values 호출을 강제해 구조화된 결과를 받는다.
+
+        실패해도 여기서 삼키지 않고 그대로 예외를 전파한다 — 호출부(routers/report_management_new.py)가
+        이 예외를 잡아 fill_field_values_deterministic()(실제 analysis_result 값)로 폴백하므로,
+        여기서 "_NO_DATA로 채운 빈 결과"를 반환해 실패를 감추는 것보다 실제 값이 채워진 폴백으로
+        넘기는 편이 항상 더 낫다.
+        """
+        if provider == "claude":
+            return self._call_claude_tool(api_key, prompt, max_tokens)
+        if provider == "groq":
+            return self._call_groq_tool(api_key, prompt, max_tokens)
+        if provider == "bedrock":
+            return self._call_bedrock_tool(api_key, prompt, max_tokens, aws_credentials)
+        raise ValueError(f"지원하지 않는 AI 제공사입니다: {provider}")
 
     def _call_claude_tool(self, api_key: str, prompt: str, max_tokens: int) -> dict:
         import anthropic

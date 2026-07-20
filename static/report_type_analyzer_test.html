@@ -84,11 +84,12 @@
       <div class="card">
         <div class="card-title">4. 생성 테스트 (4~5단계 검증)</div>
         <p style="font-size:12.5px;color:var(--text-muted);margin-top:0;">
-          동일한 인시던트·타입·AI로 두 경로를 각각 테스트할 수 있습니다.
-          PDF는 양식 없이 AI가 새로 작성한 문서, DOCX는 등록된 양식 서식을 유지하며 채운 문서입니다.
+          동일한 인시던트·타입·AI로 두 출력 포맷을 각각 테스트할 수 있습니다. 둘 다 등록된 양식을
+          그대로 사용합니다 — DOCX는 원본 파일 서식을 그대로 보존하며 채우고, PDF는 템플릿을
+          텍스트로 치환한 뒤 자체 레이아웃으로 그립니다(원본 폰트·굵기 등 서식은 재현되지 않음).
         </p>
         <div class="rm-actions">
-          <button class="btn-secondary" id="pdfBtn" onclick="runGenerate(false)">PDF 생성 (AI 요약형)</button>
+          <button class="btn-secondary" id="pdfBtn" onclick="runGenerate(false)">PDF 생성 (템플릿 채움)</button>
           <button class="btn-primary" id="docxBtn" onclick="runGenerate(true)">DOCX 생성 (템플릿 채움)</button>
         </div>
         <div id="genMsg"></div>
@@ -171,7 +172,8 @@
     }
 
     /** 선택된 인시던트·타입·AI로 보고서 생성 테스트를 실행하고 결과 파일을 다운로드한다.
-     * @param {boolean} useTemplateFile - true면 등록된 양식 서식을 유지한 docx, false면 AI 요약형 PDF
+     * @param {boolean} useTemplateFile - 출력 포맷 선택 (true=docx, false=pdf). 둘 다 등록된
+     *   양식을 사용하며, docx는 원본 서식을 그대로 보존하고 pdf는 텍스트 치환 후 자체 레이아웃으로 그림.
      */
     async function runGenerate(useTemplateFile) {
       const incidentId = document.getElementById('incidentSelect').value;

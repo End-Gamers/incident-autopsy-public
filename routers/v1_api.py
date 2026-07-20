@@ -665,6 +665,9 @@ async def generate_report_stream(
                             template_text = report_parser.parse(_tpl["file_bytes"], _tpl["filename"])
 
                     if ai_provider and api_key and template_text:
+                        
+                        # logger.info("[reports/generated/stream] AI 채우기 시작: provider=%s, api_key=%s, template_text=%s", ai_provider, api_key, template_text)
+
                         _emit({"step": "ai", "message": "AI가 보고서를 작성하는 중..."})
                         content = ""
                         try:
@@ -679,6 +682,7 @@ async def generate_report_stream(
                                 else:
                                     content = text
                         except Exception:
+                            logger.warning("[reports/generated/stream] AI 채우기 오류 발생, 단순 치환으로 폴백")
                             content = report_generator.generate(
                                 analysis_result, incident["log_filename"], ai_provider,
                                 template=template_text,
@@ -705,6 +709,7 @@ async def generate_report_stream(
                 _emit({"step": "done", "report": result})
 
             except Exception as e:
+                logger.exception("[reports/generated/stream] 보고서 생성 오류: %s", e)
                 _emit({"step": "error", "message": str(e)})
             finally:
                 loop.call_soon_threadsafe(queue.put_nowait, None)

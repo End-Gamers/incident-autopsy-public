@@ -419,8 +419,8 @@ def test_generate_report(body: dict, aws_cred: str = Cookie(default=None, alias=
     type_id = (body.get("type_id") or "").strip()
     ai_provider = (body.get("ai_provider") or "").strip()
     use_template_file = bool(body.get("use_template_file"))
-    if not incident_id or not type_id or not ai_provider:
-        raise HTTPException(status_code=400, detail="incident_id, type_id, ai_provider가 모두 필요합니다.")
+    if not incident_id or not type_id:
+        raise HTTPException(status_code=400, detail="incident_id, type_id가 모두 필요합니다.")
 
     incident = db.get_incident(incident_id)
     if not incident:
@@ -431,9 +431,12 @@ def test_generate_report(body: dict, aws_cred: str = Cookie(default=None, alias=
     if not template_data:
         raise HTTPException(status_code=404, detail="양식 파일을 찾을 수 없습니다.")
 
-    api_key, aws_credentials = _resolve_api_key(ai_provider, aws_cred)
-    if not api_key:
-        raise HTTPException(status_code=400, detail="선택한 AI의 API 키가 등록되지 않았습니다.")
+    # ai_provider가 없거나 해당 AI의 키가 없어도 결정론적 폴백(fill_field_values_deterministic)으로
+    # 항상 생성이 가능하다 — 레거시(routers/v1_api.py)가 AI 미연결 시에도 report_generator.generate()로
+    # 단순 치환 보고서를 만들어내던 것과 동일한 보장.
+    api_key, aws_credentials = (None, None)
+    if ai_provider:
+        api_key, aws_credentials = _resolve_api_key(ai_provider, aws_cred)
 
     analysis_result = json.loads(incident.get("analysis_result") or "{}")
     latest_synthesis = db.get_latest_synthesis_new(type_id)
@@ -456,12 +459,28 @@ def test_generate_report(body: dict, aws_cred: str = Cookie(default=None, alias=
     }
 
     field_usage = report_type.get("requirements", [])
-    result = report_content_filler_new.fill_field_values_new(
-        report_type["name"], field_usage, synthesis,
-        analysis_result, incident_meta, ai_provider, api_key,
-        aws_credentials=aws_credentials,
-    )
-    logger.info("[report_management_new] test_generate_report result: %s", result)
+    filled_by = "deterministic"
+    if ai_provider and api_key:
+        try:
+            result = report_content_filler_new.fill_field_values_new(
+                report_type["name"], field_usage, synthesis,
+                analysis_result, incident_meta, ai_provider, api_key,
+                aws_credentials=aws_credentials,
+            )
+            filled_by = "ai"
+        except Exception as e:
+            logger.warning(
+                "[report_management_new] AI 채우기 실패, 결정론적 폴백으로 전환 (provider=%s): %s",
+                ai_provider, e,
+            )
+            result = report_content_filler_new.fill_field_values_deterministic(
+                field_usage, analysis_result, incident_meta,
+            )
+    else:
+        result = report_content_filler_new.fill_field_values_deterministic(
+            field_usage, analysis_result, incident_meta,
+        )
+    # logger.info("[report_management_new] test_generate_report result (filled_by=%s): %s", filled_by, result)
 
     field_values = result.get("field_values", [])
     table_rows = result.get("table_rows", [])
@@ -471,6 +490,11 @@ def test_generate_report(body: dict, aws_cred: str = Cookie(default=None, alias=
     # table_rows의 각 열이 실제 몇 번째 물리적 열에 대응하는지도 함께 넘긴다.
     table_column_indices = [f.get("table_column_index", i) for i, f in enumerate(table_fields_ordered)]
 
+    # use_template_file은 "템플릿을 쓸지 말지"가 아니라 순수하게 출력 포맷(docx/pdf)만 정한다 —
+    # 두 포맷 모두 항상 등록된 템플릿을 사용한다. docx는 원본 파일 그대로 서식을 보존해 채우고,
+    # pdf는 (docx 서식을 그대로 재현하려면 LibreOffice 같은 외부 변환기가 필요하므로) 레거시
+    # report_generator.py/report_file_generator.py:_to_pdf와 동일하게 템플릿을 텍스트로 평탄화해
+    # {{field}}를 치환한 뒤 자체 PDF 레이아웃 엔진으로 그린다.
     if use_template_file:
         # 원본 양식이 docx인 경우에만 서식 보존 채우기 시도, 아니면 신규 docx 생성으로 폴백
         template_bytes = (
@@ -482,8 +506,14 @@ def test_generate_report(body: dict, aws_cred: str = Cookie(default=None, alias=
         )
         ext = ".docx"
     else:
+        template_text = report_parser.parse(template_data["file_bytes"], template_data["filename"])
+        table_field_keys = [f["field"] for f in table_fields_ordered]
+
+        logger.info("Parsed template text: %s", template_text);
+
         file_bytes, file_mime = report_file_generator.generate(
             field_values, table_rows, table_columns, "application/pdf", title=report_type["name"],
+            template_text=template_text, table_field_keys=table_field_keys,
         )
         ext = ".pdf"
 

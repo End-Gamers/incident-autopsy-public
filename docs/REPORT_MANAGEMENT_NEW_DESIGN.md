@@ -130,7 +130,14 @@ field_usage[i] = {
 
 **AI 호출** (`ReportContentFillerNew.fill_field_values_new`): `submit_field_values` tool로 사용된 필드 개수·순서와 동일한 `field_values[]`(레이블 제외, 값만)와 `table_rows`(행별 셀 값)를 반환받는다(`index` 필드로 `_place_by_index` 배치 — 2·3단계와 동일 패턴). 종합 분석이 있으면 그 `field_styles`를 프롬프트에 포함해 스타일을 따르게 하고, 없으면 "analysis_result를 깔끔한 문구로 정리"만 요청한다. `log_filename`/`ai_provider`/`created_at`/`server_metrics`/`rag_context`처럼 AI가 추측할 수 없는 결정론적 값은 "이미 알고 있는 값"으로 프롬프트에 명시해 그대로 쓰게 한다. **주의(실측으로 발견)**: 이 "이미 알고 있는 값"에 있는 정보는 그와 정확히 대응하는 항목이 [사용된 항목]에 있을 때만 쓰라고 명시해야 한다 — 그렇지 않으면 대응하는 캐노니컬 필드가 없는 메타 정보(예: 로그 파일명)를 AI가 임의로 다른 필드(예: 근거)의 값 안에 끼워 넣는 현상이 실제로 재현됐다.
 
-**렌더링** (`ReportFileGeneratorNew._fill_docx_template_new`): 값을 원본 문서 몇 번째 단락에 넣을지 **순서로도, 레이블 텍스트로도 추측하지 않는다.** 캐노니컬 필드 키로부터 결정적으로 만들어지는 `{{field}}` 플레이스홀더 문자열을 원본 문서에서 **검색**해 찾고, 그 부분만 값으로 치환한다(문단 전체를 재구성하지 않으므로 주변 레이블 텍스트·서식·공백은 그대로 보존됨). 플레이스홀더가 없는 문단(양식 고유 항목)은 애초에 검색에 걸리지 않으므로 건드리지 않는다 — 이 방식 덕분에 "밀림"이 구조적으로 재발할 수 없다. 원본이 진짜 `.docx`가 아니면(`txt`/`md` 업로드) `_to_generic_docx`/`_to_generic_pdf`로 "레이블: 값" 목록 + 표만 그리는 최소 렌더러를 쓴다.
+**렌더링 — DOCX** (`ReportFileGeneratorNew._fill_docx_template_new`): 값을 원본 문서 몇 번째 단락에 넣을지 **순서로도, 레이블 텍스트로도 추측하지 않는다.** 캐노니컬 필드 키로부터 결정적으로 만들어지는 `{{field}}` 플레이스홀더 문자열을 원본 문서에서 **검색**해 찾고, 그 부분만 값으로 치환한다(문단 전체를 재구성하지 않으므로 주변 레이블 텍스트·서식·공백은 그대로 보존됨). 플레이스홀더가 없는 문단(양식 고유 항목)은 애초에 검색에 걸리지 않으므로 건드리지 않는다 — 이 방식 덕분에 "밀림"이 구조적으로 재발할 수 없다. 원본이 진짜 `.docx`가 아니면(`txt`/`md` 업로드) `_to_generic_docx`로 "레이블: 값" 목록 + 표만 그리는 최소 렌더러를 쓴다.
+
+**렌더링 — PDF** (`ReportFileGeneratorNew._fill_text_template_new` + `_text_to_pdf`): PDF도 **항상 등록된 템플릿을 사용한다** — `use_template_file`은 이제 "템플릿을 쓸지 말지"가 아니라 순수하게 출력 포맷(docx/pdf)만 정한다. 다만 docx처럼 원본 서식을 100% 시각적으로 재현하려면 LibreOffice 같은 외부 변환기가 필요하므로, 대신 레거시(`services/report_generator.py` + `services/report_file_generator.py:_to_pdf`)가 이미 검증한 무의존성 방식을 그대로 따른다:
+1. `ReportParser.parse()`로 템플릿(docx/txt/md 무엇이든)을 평탄화된 텍스트로 만든다 — 원본 타입 분기가 필요 없다.
+2. `_fill_text_template_new()`가 그 텍스트에서 `{{field}}`를 검색해 치환한다(DOCX 경로와 동일한 원칙). 표는 `report_parser.py`가 셀을 `"|||"`로 합친 한 줄로 표현하므로, 표 플레이스홀더가 있는 줄을 찾아 `table_rows` 행 수만큼 복제하며 각 줄의 플레이스홀더를 해당 행 값으로 바꾼다(DOCX `_fill_table`의 행 확장을 텍스트 줄 단위로 구현한 것).
+3. `_text_to_pdf()`가 치환된 텍스트를 줄 단위로 그린다 — 첫 줄은 제목으로, `"|||"` 연속 줄은 표 블록으로, 나머지는 문단/불릿/번호 목록으로.
+
+**트레이드오프**: 원본 docx의 폰트·굵기 등 런(run) 단위 서식은 텍스트로 평탄화하는 과정에서 사라진다(진짜 문서 변환기가 아니므로 당연한 대가). 대신 새 의존성 없이, 캐노니컬 필드 값은 정확히 제자리에 들어가고 가독성 있게 렌더링된다. 원본 템플릿을 파싱하지 못하는 예외적 경우에만 `_to_generic_pdf`(필드 배열 나열, 템플릿 무시)로 내부적으로 최종 폴백한다 — 사용자에게 노출되는 선택지가 아니라 안전망이다.
 
 값이 없는 필드는 AI 프롬프트 지시(`- [분석 내용 없음]`)로 통일 표기한다.
 
@@ -142,6 +149,26 @@ field_usage[i] = {
 **부수적으로 발견한 사전 존재 이슈(이번 범위 밖)**: 표 셀은 문단과 달리 플레이스홀더 부분만 치환하는 게 아니라 셀 전체 텍스트를 값으로 덮어쓴다(`_set_cell_text`) — 그래서 `"{{incident_time}}\n%Y%m%d"`처럼 플레이스홀더 옆에 형식 힌트가 함께 있는 셀은 힌트 텍스트가 통째로 사라진다. 문단 수준(플레이스홀더만 치환, 나머지 보존)과의 이 비대칭은 이번 열 순서 수정 범위 밖이라 남겨둔다.
 
 **문단 안에 소프트 줄바꿈이 있으면(`report_parser.py`)**: 표 셀 안에 `<w:br/>` 등 소프트 줄바꿈이 있으면 `.text`에 개행 문자가 섞여, 그 행 전체를 `"|||"`로 합친 한 줄이 개행 지점에서 둘로 쪼개지며 뒤 셀들의 `"|||"` 구분자가 별도의 줄로 떨어져 나가 표 열 순서를 알 수 없게 되는 문제가 실측으로 확인됐다(`ReportParser._iter_docx_texts`가 셀·단락 텍스트의 개행을 공백으로 치환하도록 수정해 해결).
+
+### AI 없이도 항상 생성됨 — 결정론적 폴백 (`fill_field_values_deterministic`)
+
+레거시(`routers/v1_api.py` 517~547행, `services/report_generator.py`)는 AI가 아예 연결되지 않았거나 AI 호출이 실패해도, `analysis_result` 값을 템플릿의 `{field}`(홑중괄호) 자리에 `str.format()`으로 직접 대입해 항상 보고서를 만들어냈다. `report_management_new`도 동일한 보장을 제공한다.
+
+- `ReportContentFillerNew.fill_field_values_deterministic(field_usage, analysis_result, incident_meta)` — `fill_field_values_new`와 동일한 `{"field_values":[...], "table_rows":[...]}` shape을 AI 호출 없이 만든다.
+- `_deterministic_value_for_field(field_key, analysis_result, incident_meta)`가 필드 키에 따라 원본 값을 그대로 꺼낸다: `rag_context.*`는 `incident_meta["rag_context"][0]`에서, META_FIELDS(`log_filename`/`ai_provider`/`created_at`/`server_metrics`)는 `incident_meta`에서, 나머지(REPORT_BODY_FIELDS)는 `analysis_result`에서. 리스트 값은 레거시와 동일한 포맷 관례로 줄바꿈 결합(`priority_actions`는 번호 목록, 그 외는 불릿). 스타일(날짜 포맷·문체 등)은 반영하지 않고 원본을 그대로 옮긴다는 점만 AI 경로와 다르다.
+- 표 셀은 `_build_deterministic_table_rows()`가 채운다: 표 필드 중 리스트 값을 가진 필드(예: `affected_components`)의 최대 길이를 행 수로 삼고, 그 필드는 인덱스별 값을, 스칼라 필드(예: `impact`)는 모든 행에 동일한 값을 반복한다.
+- 라우터(`test_generate_report`)는 이제 `ai_provider`를 더 이상 필수로 요구하지 않는다. `ai_provider`+API 키가 있으면 `fill_field_values_new`(AI)를 `try`로 시도하고, 없거나 예외가 나면 `fill_field_values_deterministic`으로 폴백한다. 이를 위해 `ReportContentFillerNew._call_ai_tool`의 내부 예외 삼킴(실패 시 `_NO_DATA`로 채운 빈 결과를 조용히 반환하던 동작)을 제거했다 — 그 로컬 폴백은 이제 "실제 값이 채워진" 라우터 레벨 폴백보다 못하므로, 예외를 그대로 전파해 라우터가 잡도록 한다.
+
+### PDF 렌더링 — 레거시 `_to_pdf`의 검증된 기법 이식 (`_to_generic_pdf`)
+
+레거시 `services/report_file_generator.py:_to_pdf()`는 자유 텍스트(마크다운/DEFAULT_TEMPLATE)를 파싱해 표 자동 높이 계산·섹션 색상·수평 구분선·불릿/번호 목록 전용 렌더링·`wrapmode="CHAR"`(한글 줄바꿈 필수)를 갖춘 반면, 이 파일의 `_to_generic_pdf`는 필드 배열을 단순 반복하며 `wrapmode` 지정 없이 `multi_cell`을 쓰고 표는 `pdf.cell()` 고정 높이 한 줄만 그렸다 — 실측으로 두 가지 결함이 확인됐다: 한글이 공백 기준으로만 줄바꿈되어 긴 문장이 줄바꿈 없이 이어질 수 있었고, 표 셀은 긴 값이 셀 밖으로 잘릴 수 있었다.
+
+레거시의 검증된 기법을 "필드 배열 + 표" 데이터 모델에 맞게 이식했다(레거시 특유의 CONFIDENTIAL 배너·로마 숫자 섹션·5-Why 등은 23개 캐노니컬 필드 모델과 무관해 이식 대상이 아님):
+- 모든 `multi_cell()` 호출에 `wrapmode="CHAR"` 추가.
+- 표는 `render_table()`로 교체 — 셀별 예상 줄바꿈 수(`get_string_width` 기반)로 행 높이를 먼저 계산하고 `rect()`로 배경/테두리를 그린 뒤 `multi_cell()`로 텍스트를 채운다. 헤더 행은 연보라 배경(`(235,235,242)`).
+- 시각 품질: 제목 아래 얇은 회색 수평선, 각 필드 레이블을 보라색(`(94,74,155)`) 볼드로, 필드 항목 사이 얇은 구분선. 값 문자열 안에 `- `/`숫자.`로 시작하는 줄이 있으면 `render_value()`가 줄 단위로 순회하며 불릿은 "• "로, 번호는 그대로 유지해 들여쓰기 렌더링한다(한 덩어리로 뭉개지 않음).
+
+이 개선은 `_to_generic_pdf`(원본 서식 없을 때의 PDF 최소 렌더러)에만 적용됐다 — `_fill_docx_template_new`(docx 서식 보존 경로)와 `_to_generic_docx`는 이번 변경 대상이 아니다(Word는 셀/문단이 네이티브로 자동 줄바꿈·높이 확장되어 이 클래스의 문제가 애초에 없음).
 
 **과거 설계(현재는 폐기)**: 한때는 1단계 AI가 뽑은 `label_text`(레이블 원문)로 문단을 검색해 찾고, 그 문단 전체를 `f"{label_text} {value}"`로 재구성했다. 실사용 템플릿(스타터 템플릿을 커스터마이즈해 `{{field}}` 마커를 유지한 실제 양식)으로 검증한 결과, 레이블 주변 공백·정렬용 다중 공백(`"제     목 :"` 같은) 등을 AI가 실제 문서와 완전히 동일하게 재현하지 못하면 매칭이 실패하거나, 성공해도 문단을 통째로 새로 쓰면서 원본의 미묘한 서식이 사라지는 문제가 있었다. `{{field}}` 플레이스홀더는 AI 관여 없이 코드가 결정적으로 만들 수 있는 문자열이라 이 문제가 아예 성립하지 않는다.
 
@@ -176,7 +203,7 @@ Provider별 tool_choice 강제 방식은 모든 서비스(`report_type_analyzer_
 | DELETE | `/completed-reports/{id}` | 삭제 |
 | POST | `/completed-reports/{id}/synthesize` | 종합분석 실행 |
 | DELETE | `/types/{id}/synthesis` | 종합분석 이력 삭제 |
-| POST | `/test/generate` | (검증용) 실제 생성 테스트, 비영속 |
+| POST | `/test/generate` | (검증용) 실제 생성 테스트, 비영속. `ai_provider` 선택 사항 — 없거나 실패 시 결정론적 폴백 |
 
 `GET /api/available-providers`(기존 `routers/v1_api.py`)는 그대로 재사용.
 
