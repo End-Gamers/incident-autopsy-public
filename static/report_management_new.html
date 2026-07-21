@@ -331,7 +331,7 @@
         main.innerHTML = `
           ${stepsHtml()}
           <div class="card">
-            <div class="card-title">${escHtml(detail.name)}</div>
+            <div class="card-title">${escHtml(detail.name)} ${detail.audience === 'executive' ? '<span class="rm-badge ok">경영진용 · 쉬운 설명</span>' : ''}</div>
             <div class="rm-field-row">
               <span class="rm-label">양식 파일</span>
               <a href="/api/report-management-new/types/${_currentTypeId}/template/download">${escHtml(detail.template_filename)} 다운로드</a>
@@ -384,6 +384,13 @@
             <span class="rm-label">AI 제공사</span>
             ${providerSelectHtml('newTypeProvider')}
           </div>
+          <div class="rm-field-row">
+            <span class="rm-label">독자 대상</span>
+            <select id="newTypeAudience" class="rm-label" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);">
+              <option value="general">일반/실무자 (기본)</option>
+              <option value="executive">비IT 임원·경영진 (전문 용어를 쉬운 말로 풀어씀)</option>
+            </select>
+          </div>
           <div class="rm-actions">
             <button class="btn-primary" id="submitTypeBtn" onclick="submitNewType()">양식 분석 및 등록</button>
           </div>
@@ -406,6 +413,7 @@
     async function submitNewType() {
       const name = document.getElementById('newTypeName').value.trim();
       const provider = document.getElementById('newTypeProvider').value;
+      const audience = document.getElementById('newTypeAudience').value;
       const msg = document.getElementById('step1Msg');
       msg.innerHTML = '';
       if (!name) { msg.innerHTML = '<div class="rm-error-msg">타입명을 입력해주세요.</div>'; return; }
@@ -420,6 +428,7 @@
       formData.append('name', name);
       formData.append('file', _newTypeFile);
       formData.append('ai_provider', provider);
+      formData.append('audience', audience);
 
       try {
         const result = await fetchJson('/api/report-management-new/types', { method: 'POST', body: formData });

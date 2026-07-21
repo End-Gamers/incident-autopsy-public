@@ -200,9 +200,17 @@ def _deterministic_value_for_field(field_key: str, analysis_result: dict, incide
     return str(value) if value else _NO_DATA
 
 
+_EXECUTIVE_AUDIENCE_INSTRUCTION = (
+    "이 보고서는 비IT 임원·경영진이 읽습니다. 전문적인 IT 용어(예외 클래스명, SQL 오류 코드, "
+    "컬럼·테이블명, 프로토콜/기술 용어 등)를 그대로 쓰지 말고, 기술을 모르는 사람도 이해할 수 "
+    "있는 쉬운 말로 풀어써서 설명하세요. 다만 사실관계·수치·인과관계는 왜곡하지 말고 정확하게 "
+    "전달하세요."
+)
+
+
 def _build_fill_prompt(
     type_name: str, plain: list, table_fields: list, field_styles_by_key: dict,
-    has_synthesis: bool, analysis_result: dict, incident_meta: dict,
+    has_synthesis: bool, analysis_result: dict, incident_meta: dict, audience: str = "general",
 ) -> str:
     """양식 항목을 채우기 위한 프롬프트를 조립한다."""
     style_instruction = (
@@ -211,6 +219,9 @@ def _build_fill_prompt(
         if has_synthesis else
         "종합 분석이 아직 없으므로, 로그 분석 결과를 보고서에 어울리는 깔끔한 문구로 정리해서 작성하세요."
     )
+    # 문체·형식(style_instruction)과는 독립적인 축이라 함께 적용된다 — 종합 분석 스타일을
+    # 따르면서도 동시에 전문 용어만 쉬운 말로 풀어쓸 수 있다.
+    audience_instruction = f"\n- {_EXECUTIVE_AUDIENCE_INSTRUCTION}" if audience == "executive" else ""
     return f"""당신은 IT 장애 분석 보고서 작성 전문가입니다.
 "{type_name}" 보고서 양식의 각 항목을 아래 정보를 근거로 채워 submit_field_values 도구로 제출하세요.
 
@@ -227,7 +238,7 @@ def _build_fill_prompt(
 {_format_incident_meta(incident_meta)}
 
 작성 지침:
-- {style_instruction}
+- {style_instruction}{audience_instruction}
 - value에는 레이블 뒤에 이어질 내용만 작성하세요 (레이블 자체는 포함하지 마세요 — 원본 양식에 이미 있습니다).
 - field_values는 반드시 [사용된 항목] 개수만큼 빠짐없이 반환하고, 각 항목의 index에 그 목록의 번호를 정확히 기입하세요.
 - 목록형·표 항목은 실제 근거 개수만큼 반복 구조(줄바꿈 나열 또는 표 행)로 채우세요.
@@ -250,6 +261,7 @@ class ReportContentFillerNew:
         self, type_name: str, field_usage: list, synthesis: dict | None,
         analysis_result: dict, incident_meta: dict,
         provider: str, api_key: str, aws_credentials: dict | None = None,
+        audience: str = "general",
     ) -> dict:
         """캐노니컬 필드를 채운 구조화된 값을 반환한다.
 
@@ -262,6 +274,9 @@ class ReportContentFillerNew:
             provider: AI 제공사 식별자 (claude/groq/bedrock)
             api_key: API 키
             aws_credentials: Bedrock MFA 임시 자격증명 딕셔너리 (선택)
+            audience: 독자 대상 ("general" 실무자/일반, "executive" 비IT 임원·경영진 —
+                전문 용어를 쉬운 말로 풀어쓰도록 지시. 결정론적 폴백(fill_field_values_deterministic)은
+                원본 값을 그대로 옮기므로 이 개념이 적용되지 않는다)
         Returns:
             {"field_values": [{"field","label","label_text","value"}], "table_rows": [[...]]}
         """
@@ -277,6 +292,7 @@ class ReportContentFillerNew:
         prompt = _build_fill_prompt(
             type_name, plain, table_fields, field_styles_by_key,
             has_synthesis=bool(synthesis), analysis_result=analysis_result, incident_meta=incident_meta,
+            audience=audience,
         )
         # logger.info("[report_content_filler_new] fill_field_values_new prompt:\n%s", prompt)
 

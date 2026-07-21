@@ -115,11 +115,15 @@ def get_report_types_new():
     return db.get_report_types_new()
 
 
+_VALID_AUDIENCES = {"general", "executive"}
+
+
 @router.post("/types")
 async def create_report_type_new(
     name: str = Form(...),
     file: UploadFile = File(...),
     ai_provider: str = Form(...),
+    audience: str = Form("general"),
     aws_cred: str = Cookie(default=None, alias=_AWS_CRED_COOKIE),
 ):
     """보고서 양식 파일을 업로드하고 AI로 분석하여 보고서 타입을 등록한다.
@@ -128,12 +132,16 @@ async def create_report_type_new(
         name: 보고서 타입명
         file: 빈 양식 파일 (.md, .txt, .docx)
         ai_provider: AI 제공사 식별자 (claude/groq/bedrock)
+        audience: 독자 대상 ("general" 실무자/일반, "executive" 비IT 임원·경영진 —
+            실제 생성 시 AI 경로에서 전문 용어를 쉬운 말로 풀어쓰도록 지시하는 데 쓰임)
     """
     name = name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="보고서 타입명을 입력해주세요.")
     if db.get_report_type_name_exists_new(name):
         raise HTTPException(status_code=400, detail="이미 존재하는 보고서 타입명입니다.")
+    if audience not in _VALID_AUDIENCES:
+        raise HTTPException(status_code=400, detail="지원하지 않는 독자 대상입니다.")
 
     api_key, aws_credentials = _resolve_api_key(ai_provider, aws_cred)
     if not api_key:
@@ -163,9 +171,12 @@ async def create_report_type_new(
     field_usage = analysis.get("field_usage", [])
     report_type = db.create_report_type_new(
         name, file.filename, file_bytes, file_mime,
-        analysis.get("purpose", ""), field_usage, analysis.get("notes", ""),
+        analysis.get("purpose", ""), field_usage, analysis.get("notes", ""), audience,
     )
-    result = {"id": report_type["id"], "name": report_type["name"], "requirements": report_type["requirements"]}
+    result = {
+        "id": report_type["id"], "name": report_type["name"],
+        "requirements": report_type["requirements"], "audience": report_type["audience"],
+    }
     if not any(f.get("used") for f in field_usage):
         result["warning"] = "AI가 이 양식에서 사용 중인 항목을 찾지 못했습니다. 완료 보고서 등록 후 종합 분석을 실행하세요."
     return result
@@ -459,13 +470,14 @@ def test_generate_report(body: dict, aws_cred: str = Cookie(default=None, alias=
     }
 
     field_usage = report_type.get("requirements", [])
+    audience = report_type.get("audience", "general")
     filled_by = "deterministic"
     if ai_provider and api_key:
         try:
             result = report_content_filler_new.fill_field_values_new(
                 report_type["name"], field_usage, synthesis,
                 analysis_result, incident_meta, ai_provider, api_key,
-                aws_credentials=aws_credentials,
+                aws_credentials=aws_credentials, audience=audience,
             )
             filled_by = "ai"
         except Exception as e:

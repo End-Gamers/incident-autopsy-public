@@ -112,6 +112,7 @@ class SQLiteRepo(BaseDBRepo):
                     purpose TEXT DEFAULT '',
                     requirements TEXT NOT NULL DEFAULT '[]',
                     notes TEXT DEFAULT '',
+                    audience TEXT NOT NULL DEFAULT 'general',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -167,6 +168,10 @@ class SQLiteRepo(BaseDBRepo):
                     conn.execute(f"ALTER TABLE {tbl} ADD COLUMN elapsed_seconds REAL DEFAULT NULL")
                 except Exception:
                     pass
+            try:
+                conn.execute("ALTER TABLE report_types_new ADD COLUMN audience TEXT DEFAULT 'general'")
+            except Exception:
+                pass
 
     def _connect(self) -> sqlite3.Connection:
         """SQLite 연결을 반환한다."""
@@ -984,12 +989,12 @@ class SQLiteRepo(BaseDBRepo):
 
     _REPORT_TYPE_NEW_LIST_COLS = (
         "id, name, template_filename, template_file_mime, purpose, "
-        "requirements, notes, created_at, updated_at"
+        "requirements, notes, audience, created_at, updated_at"
     )
 
     def create_report_type_new(
         self, name: str, filename: str, file_bytes: bytes, file_mime: str,
-        purpose: str, requirements: list, notes: str,
+        purpose: str, requirements: list, notes: str, audience: str = "general",
     ) -> dict:
         """보고서 양식(타입)을 등록하고 생성된 항목을 반환한다.
 
@@ -1001,6 +1006,8 @@ class SQLiteRepo(BaseDBRepo):
             purpose: AI가 분석한 보고서 목적
             requirements: AI가 추출한 항목 목록
             notes: AI가 분석한 특이사항
+            audience: 독자 대상 ("general" 실무자/일반, "executive" 비IT 임원·경영진 —
+                실제 생성 시 AI 경로에서 전문 용어를 쉬운 말로 풀어쓰도록 지시하는 데 쓰임)
         Returns:
             생성된 타입 딕셔너리 (파일 바이트 제외)
         """
@@ -1011,15 +1018,15 @@ class SQLiteRepo(BaseDBRepo):
             conn.execute(
                 """INSERT INTO report_types_new
                    (id, name, template_filename, template_file_bytes, template_file_mime,
-                    purpose, requirements, notes, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    purpose, requirements, notes, audience, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (type_id, name, filename, file_bytes, file_mime,
-                 purpose, requirements_json, notes, now, now),
+                 purpose, requirements_json, notes, audience, now, now),
             )
         return {
             "id": type_id, "name": name, "template_filename": filename,
             "template_file_mime": file_mime, "purpose": purpose,
-            "requirements": requirements, "notes": notes,
+            "requirements": requirements, "notes": notes, "audience": audience,
             "created_at": now, "updated_at": now,
         }
 

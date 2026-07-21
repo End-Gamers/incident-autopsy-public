@@ -45,7 +45,14 @@ META_FIELDS (4):         log_filename, ai_provider, created_at, server_metrics
 
 이 23개 **밖의** 항목(양식에만 있는 고유 지표 등)은 시스템이 채울 데이터가 없으므로 분석·생성 대상에서 제외한다 — 원본 문서에 그대로 남는다.
 
-`services/sample_template_generator.py`는 이 23개 필드를 `{{field}}` 플레이스홀더로 채운 스타터 템플릿(md/docx, KBFGText 폰트 적용)을 생성해 다운로드할 수 있게 한다 (`GET /api/report-management-new/sample-template?format=md|docx`, 프론트 헤더의 "📋 분석 데이터" 팝오버에서 다운로드). 사용자는 이를 받아 조직 서식에 맞게 다듬어 1단계에 업로드하는 흐름을 권장한다.
+`services/sample_template_generator.py`는 이 23개 필드를 `{{field}}` 플레이스홀더로 채운 스타터 템플릿(md/docx, KBFGText 폰트 적용)을 생성해 다운로드할 수 있게 한다 (`GET /api/report-management-new/sample-template?format=md|docx`, 프론트 헤더의 "📋 분석 데이터" 팝오버에서 다운로드). 사용자는 이를 받아 조직 서식에 맞게 다듬어 1단계에 업로드하는 흐름을 권장한다. CONFIDENTIAL 배너·제목·"보고 일시｜심각도｜분석 시스템" 메타 줄·구분선으로 된 헤더와 "보고 책임·배포 제한·면책 문구" 푸터로 본문(23개 필드 목록)을 감싼다 — 이 구조는 4~5단계 PDF 렌더러(`_text_to_pdf`)가 이미 인식하는 패턴(CONFIDENTIAL 배너, 제목/부제, `｜` 메타 줄, `---` 구분선, 면책 문구)과 정확히 맞아떨어져 렌더링 코드 변경 없이 KB 스타일로 그려진다.
+
+### `{{%name%}}` — 캐노니컬 필드가 아닌 시스템 값
+
+"보고 일시"처럼 23개 데이터 계약에 없지만 보고서 생성 시점에 항상 결정되는 값은 `{{field}}`와 구분되는 `{{%name%}}` 문법으로 표기한다. `created_at`(META_FIELDS, "분석 생성 시각" — 로그 분석이 수행된 시각)과는 별개 개념이다: "보고 일시"는 **이 보고서 문서 자체가 지금 생성되는 시점**이라 분석 시각과 다를 수 있다(분석은 며칠 전에 했는데 오늘 보고서만 다시 뽑는 경우 등).
+
+- `report_file_generator_new.py:_system_values()`가 `{"datetime": "YYYY-MM-DD HH:MM"}`(현재 시각)을 반환 — 필요해지면 이 딕셔너리에 항목을 추가하면 된다.
+- `_fill_docx_template_new()`/`_fill_text_template_new()` 둘 다, 캐노니컬 `{{field}}` 치환 뒤에 `{{%name%}}`도 동일한 "모든 occurrence 치환" 방식으로 채운다. `field_usage`의 "사용 여부"와 무관하게 항상 시도하고, 템플릿에 없어도 경고하지 않는다(선택적 값이므로).
 
 ## 4. DB 스키마 (`_new` 3테이블)
 
@@ -61,6 +68,7 @@ CREATE TABLE IF NOT EXISTS report_types_new (
     purpose TEXT DEFAULT '',
     requirements TEXT NOT NULL DEFAULT '[]',   -- 1단계 field_usage(23개, 캐노니컬 순서 고정) JSON
     notes TEXT DEFAULT '',
+    audience TEXT NOT NULL DEFAULT 'general',  -- "general" | "executive" (4~5단계 AI 경로 전용)
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -159,16 +167,20 @@ field_usage[i] = {
 - 표 셀은 `_build_deterministic_table_rows()`가 채운다: 표 필드 중 리스트 값을 가진 필드(예: `affected_components`)의 최대 길이를 행 수로 삼고, 그 필드는 인덱스별 값을, 스칼라 필드(예: `impact`)는 모든 행에 동일한 값을 반복한다.
 - 라우터(`test_generate_report`)는 이제 `ai_provider`를 더 이상 필수로 요구하지 않는다. `ai_provider`+API 키가 있으면 `fill_field_values_new`(AI)를 `try`로 시도하고, 없거나 예외가 나면 `fill_field_values_deterministic`으로 폴백한다. 이를 위해 `ReportContentFillerNew._call_ai_tool`의 내부 예외 삼킴(실패 시 `_NO_DATA`로 채운 빈 결과를 조용히 반환하던 동작)을 제거했다 — 그 로컬 폴백은 이제 "실제 값이 채워진" 라우터 레벨 폴백보다 못하므로, 예외를 그대로 전파해 라우터가 잡도록 한다.
 
-### PDF 렌더링 — 레거시 `_to_pdf`의 검증된 기법 이식 (`_to_generic_pdf`)
+### 독자 대상(`audience`) — 비IT 임원·경영진용 쉬운 설명
 
-레거시 `services/report_file_generator.py:_to_pdf()`는 자유 텍스트(마크다운/DEFAULT_TEMPLATE)를 파싱해 표 자동 높이 계산·섹션 색상·수평 구분선·불릿/번호 목록 전용 렌더링·`wrapmode="CHAR"`(한글 줄바꿈 필수)를 갖춘 반면, 이 파일의 `_to_generic_pdf`는 필드 배열을 단순 반복하며 `wrapmode` 지정 없이 `multi_cell`을 쓰고 표는 `pdf.cell()` 고정 높이 한 줄만 그렸다 — 실측으로 두 가지 결함이 확인됐다: 한글이 공백 기준으로만 줄바꿈되어 긴 문장이 줄바꿈 없이 이어질 수 있었고, 표 셀은 긴 값이 셀 밖으로 잘릴 수 있었다.
+`report_types_new.audience`("general" 기본 | "executive")는 1단계 등록 시 타입별로 고정 설정하는 속성이다. `executive`면 `_build_fill_prompt()`가 작성 지침에 "전문 IT 용어를 쉬운 말로 풀어쓰라"는 지시를 추가한다 — 종합 분석의 문체·형식 지침(`style_instruction`)과는 독립적인 축이라 함께 적용된다(존댓말 + 쉬운 설명 동시 가능).
 
-레거시의 검증된 기법을 "필드 배열 + 표" 데이터 모델에 맞게 이식했다(레거시 특유의 CONFIDENTIAL 배너·로마 숫자 섹션·5-Why 등은 23개 캐노니컬 필드 모델과 무관해 이식 대상이 아님):
-- 모든 `multi_cell()` 호출에 `wrapmode="CHAR"` 추가.
-- 표는 `render_table()`로 교체 — 셀별 예상 줄바꿈 수(`get_string_width` 기반)로 행 높이를 먼저 계산하고 `rect()`로 배경/테두리를 그린 뒤 `multi_cell()`로 텍스트를 채운다. 헤더 행은 연보라 배경(`(235,235,242)`).
-- 시각 품질: 제목 아래 얇은 회색 수평선, 각 필드 레이블을 보라색(`(94,74,155)`) 볼드로, 필드 항목 사이 얇은 구분선. 값 문자열 안에 `- `/`숫자.`로 시작하는 줄이 있으면 `render_value()`가 줄 단위로 순회하며 불릿은 "• "로, 번호는 그대로 유지해 들여쓰기 렌더링한다(한 덩어리로 뭉개지 않음).
+이 기능은 **AI가 실제로 문장을 다시 쓰는 `fill_field_values_new` 경로에서만** 동작한다. `fill_field_values_deterministic`(AI 미연결/실패 시 폴백)은 `analysis_result` 원본 값을 그대로 옮기므로 전문 용어가 그대로 남는다 — AI 없이는 용어 순화 자체가 불가능하므로 당연한 한계로 받아들인다.
 
-이 개선은 `_to_generic_pdf`(원본 서식 없을 때의 PDF 최소 렌더러)에만 적용됐다 — `_fill_docx_template_new`(docx 서식 보존 경로)와 `_to_generic_docx`는 이번 변경 대상이 아니다(Word는 셀/문단이 네이티브로 자동 줄바꿈·높이 확장되어 이 클래스의 문제가 애초에 없음).
+### PDF 렌더링 — 레거시 `_to_pdf`를 그대로 이식 (`_text_to_pdf`)
+
+레거시 `services/report_file_generator.py:_to_pdf()`는 자유 텍스트(마크다운/DEFAULT_TEMPLATE)를 파싱해 H1~H3 헤더·표 자동 높이 계산·수평 구분선·인용 블록·불릿/번호 목록·CONFIDENTIAL 배너·메타 정보 줄·HTML 정리(`_clean_html_for_pdf`)까지 갖춘, 이미 검증된 렌더러다. 실사용 템플릿이 "레이블: {{field}}" 단순 구조를 넘어 HTML+마크다운이 섞인 훨씬 풍부한 문서일 수 있음이 실측으로 확인되어(예: `<div>`/`<h1>`/`<code>` 태그, 진짜 마크다운 `|...|` 표, `##`/`###` 헤더), 축소판 대신 레거시 `_to_pdf`를 **그대로** `_text_to_pdf`로 이식했다(margins 22/28/22, PURPLE/GRAY/DARK 색상 등 레거시 고유 값 포함).
+
+- `_clean_html_for_pdf()`도 레거시 그대로 이식 — HTML 태그 제거, 엔티티 언이스케이프, 마크다운 볼드 제거, Python list 리터럴을 불릿로 변환.
+- report_parser.py 고유 규칙인 `"|||"`(docx 표를 한 줄로 평탄화)만 추가로 판별한다 — 진짜 마크다운 표(`|`로 줄 시작)와는 서로 겹치지 않아 둘 다 지원된다.
+- **실측으로 발견한 버그 2건도 함께 수정**: (1) 같은 필드의 플레이스홀더가 문서에 여러 번 나오면(예: 상단 요약 + 하단 상세 표에 모두 `{{severity}}`) 기존엔 첫 번째만 채우고 끝났다 — `.format()`처럼 발견되는 모든 곳을 채우도록 `_fill_text_template_new`/`_fill_docx_template_new` 둘 다 수정. (2) HTML 정리 누락으로 `<div>` 등 태그가 그대로 텍스트로 렌더링되던 문제.
+- `_to_generic_pdf`(필드 배열만 나열하는 최소 렌더러, `sf`/`hrule`/`render_value`/`render_table` 헬퍼 공유)는 템플릿 텍스트를 아예 못 만든 예외적 경우에만 쓰이는 내부 안전망으로 남아 있다.
 
 **과거 설계(현재는 폐기)**: 한때는 1단계 AI가 뽑은 `label_text`(레이블 원문)로 문단을 검색해 찾고, 그 문단 전체를 `f"{label_text} {value}"`로 재구성했다. 실사용 템플릿(스타터 템플릿을 커스터마이즈해 `{{field}}` 마커를 유지한 실제 양식)으로 검증한 결과, 레이블 주변 공백·정렬용 다중 공백(`"제     목 :"` 같은) 등을 AI가 실제 문서와 완전히 동일하게 재현하지 못하면 매칭이 실패하거나, 성공해도 문단을 통째로 새로 쓰면서 원본의 미묘한 서식이 사라지는 문제가 있었다. `{{field}}` 플레이스홀더는 AI 관여 없이 코드가 결정적으로 만들 수 있는 문자열이라 이 문제가 아예 성립하지 않는다.
 

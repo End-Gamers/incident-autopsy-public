@@ -220,7 +220,7 @@ class BaseDBRepo(ABC):
     @abstractmethod
     def create_report_type_new(
         self, name: str, filename: str, file_bytes: bytes, file_mime: str,
-        purpose: str, requirements: list, notes: str,
+        purpose: str, requirements: list, notes: str, audience: str = "general",
     ) -> dict:
         """보고서 양식(타입)을 등록하고 생성된 항목을 반환한다.
 
@@ -232,6 +232,7 @@ class BaseDBRepo(ABC):
             purpose: AI가 분석한 보고서 목적
             requirements: AI가 추출한 항목 목록
             notes: AI가 분석한 특이사항
+            audience: 독자 대상 ("general" 실무자/일반, "executive" 비IT 임원·경영진)
         Returns:
             생성된 타입 딕셔너리 (파일 바이트 제외)
         """

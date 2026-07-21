@@ -4,6 +4,7 @@ import io
 import logging
 import pathlib
 import re
+from datetime import datetime
 
 # KB 폰트 경로 (프로젝트 루트의 fonts 디렉토리 기준)
 _FONT_DIR = pathlib.Path(__file__).parent.parent / "fonts"
@@ -17,6 +18,17 @@ _PDF_GRAY = (190, 190, 190)
 _PDF_DARK = (50, 50, 50)
 
 logger = logging.getLogger(__name__)
+
+
+def _system_values() -> dict[str, str]:
+    """23개 캐노니컬 필드에 속하지 않는, 생성 시점에 항상 결정되는 시스템 값을 반환한다.
+
+    `{{field}}`(캐노니컬 데이터 계약)와 구분하기 위해 `{{%name%}}` 문법을 쓴다 — 예를 들어
+    "보고 일시"는 로그 분석이 수행된 시각(캐노니컬 필드 created_at)이 아니라 "이 보고서
+    문서 자체가 지금 생성되는 시점"이라 별도 개념이다. field_usage의 "사용 여부" 판정과
+    무관하게 템플릿에 이 플레이스홀더가 있으면 항상 채운다.
+    """
+    return {"datetime": datetime.now().strftime("%Y-%m-%d %H:%M")}
 
 
 class ReportFileGeneratorNew:
@@ -134,6 +146,14 @@ class ReportFileGeneratorNew:
                     placeholder, field_key,
                 )
 
+        # 캐노니컬 필드가 아닌 시스템 값("{{%name%}}") — field_usage와 무관하게 항상 시도하고,
+        # 없으면 그 템플릿이 이 값을 안 쓴다는 뜻이므로 경고하지 않는다.
+        for name, value in _system_values().items():
+            placeholder = "{{%" + name + "%}}"
+            for para in paragraphs:
+                if placeholder in para.text:
+                    self._set_para_text(para, para.text.replace(placeholder, value))
+
         if table_rows and tables:
             self._fill_table(tables[0], table_rows, table_column_indices)
 
@@ -208,6 +228,14 @@ class ReportFileGeneratorNew:
                         new_line = new_line.replace(p, val)
                     new_rows.append(new_line)
                 lines[template_row_idx:template_row_idx + 1] = new_rows
+
+        # 캐노니컬 필드가 아닌 시스템 값("{{%name%}}") — field_usage와 무관하게 항상 시도하고,
+        # 없으면 그 템플릿이 이 값을 안 쓴다는 뜻이므로 경고하지 않는다.
+        for name, value in _system_values().items():
+            placeholder = "{{%" + name + "%}}"
+            for i, line in enumerate(lines):
+                if placeholder in line:
+                    lines[i] = line.replace(placeholder, value)
 
         return "\n".join(lines)
 
