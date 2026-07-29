@@ -805,13 +805,13 @@ class ReportFileGeneratorNew:
                 i += 1
                 continue
 
-            if any(kw in stripped for kw in
-                   ('분석 일시', '로그 파일', '분석 AI', '심각도', '보고 일시')):
-                sf(8.5, False, GRAY)
-                pdf.multi_cell(w, 5, stripped, align='C', new_x=XPos.LMARGIN, new_y=YPos.NEXT, wrapmode="CHAR")
-                i += 1
-                continue
-
+            # (레거시의 "메타 정보 줄" 키워드 부분 문자열 판별 분기는 여기서 제거했다 —
+            # '분석 일시'/'로그 파일'/'분석 AI'/'심각도'/'보고 일시' 키워드가 레거시
+            # DEFAULT_TEMPLATE의 한 줄짜리 고정 헤더를 감지하려던 것이었는데, 캐노니컬
+            # 필드 레이블("유사 사례 심각도:", "로그 파일명:" 등)이 이 키워드를 부분
+            # 문자열로 우연히 포함해 일반 본문 줄까지 중앙 정렬 회색으로 오탐되는 버그가
+            # 실측으로 확인됐다. 우리 시스템의 실제 메타 줄은 "｜"로 구분되어 있어 바로
+            # 아래 분기가 이미 정확하게 처리한다.)
             if '｜' in stripped:
                 sf(8.5, False, GRAY)
                 pdf.multi_cell(w, 5, stripped, align='C', new_x=XPos.LMARGIN, new_y=YPos.NEXT, wrapmode="CHAR")
